@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DX11 HZB 컬링 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: 기술 레퍼런스 한 장, 결론 먼저, 차분한 문서
+   IDEA 그래픽스 엔지니어의 사내 기술 노트: 파이프라인 도면 + 코드 + 함정 목록
+   PICTURE 한 프레임 동안 GPU 안에서 도는 컬링 → indirect draw 흐름도 (GPU→CPU 화살표 없음)
+   COLOUR 흰 바탕, 잉크 #14161a, 딥 틸 #0b5d63(GPU 작업), 경고용 붉은색 한 가지
+   TYPE Noto Serif KR 700 제목 + Noto Sans KR 본문 + JetBrains Mono 코드
+   LAYOUT 제목·결론 위, 오른쪽에 핵심 수치, 그 아래 전체 폭 흐름도. 폰에서는 세로로 쌓고 도면은 가로 스크롤 */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d1416);
+--ink:light-dark(#14161a,#e4eaec);
+--mute:light-dark(#555b61,#9aa6aa);
+--rule:light-dark(#d9dde0,#263236);
+--teal:light-dark(#0b5d63,#3fa7ad);
+--tealbg:light-dark(#e7f1f1,#12272a);
+--opink:light-dark(#ffffff,#071012);
+--warn:light-dark(#b42318,#f0806f);
+--warnbg:light-dark(#fdf0ee,#2a1513);
+--code:light-dark(#f4f6f7,#111b1e);
+--card:light-dark(#ffffff,#121c1f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:break-word}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Noto Serif KR",serif;font-weight:700;letter-spacing:-.02em;line-height:1.2;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px)}
+h2{font-size:clamp(24px,2.8vw,32px);margin-bottom:14px}
+h3{font-size:18px;margin:28px 0 8px;line-height:1.4}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--teal)}
+code{font-family:"JetBrains Mono","Noto Sans KR",monospace;font-size:.88em;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.mute{color:var(--mute)}
+.top{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:end}
+.lead{font-size:18px;margin-top:16px;max-width:60ch}
+.figs{border-top:2px solid var(--ink)}
+.figs div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--rule);font-size:15px}
+.figs b{font-family:"Noto Serif KR",serif;font-size:20px;color:var(--teal);white-space:nowrap}
+.hero{margin:32px 0 0}
+.dia{overflow-x:auto;border:1px solid var(--rule);border-radius:8px;padding:12px;background:var(--card)}
+.dia svg{display:block;width:100%;height:auto;min-width:640px;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px}
+svg text{font-family:"Noto Sans KR",sans-serif}
+.res{fill:var(--card);stroke:var(--ink);stroke-width:1.4}
+.op{fill:var(--teal)}
+.cpu{fill:none;stroke:var(--mute);stroke-dasharray:5 4}
+.cell{fill:var(--card);stroke:var(--rule)}
+.hit{fill:var(--tealbg);stroke:var(--teal)}
+.obj{fill:none;stroke:var(--warn);stroke-width:2.5}
+.tt{font-size:15px;font-weight:700;fill:currentColor}
+.ts{font-size:12px;fill:var(--mute)}
+.to{font-size:15px;font-weight:700;fill:var(--opink)}
+.tos{font-size:12px;fill:var(--opink);opacity:.85}
+.tm{font-family:"JetBrains Mono",monospace!important}
+.tl{font-size:12.5px;fill:currentColor;paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.ln{stroke:currentColor;stroke-width:1.5;fill:none}
+.dash{stroke:var(--teal);stroke-width:1.8;stroke-dasharray:6 4;fill:none}
+nav{position:relative;z-index:5;background:var(--bg);border-block:1px solid var(--rule)}
+nav .scroll{display:flex;gap:4px;max-width:1240px;margin:0 auto;padding:6px max(5vw,16px);white-space:nowrap}
+nav a{flex:none;text-decoration:none;color:var(--ink);font-size:14px;padding:8px 10px;border-radius:6px}
+nav a:hover,nav a:focus-visible{background:var(--tealbg);outline:none}
+@media(min-width:900px){nav{position:sticky;top:0}}
+section{border-top:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
+.code{margin:14px 0 18px;border:1px solid var(--rule);border-radius:8px;background:var(--code);overflow:hidden}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 6px 4px 14px;border-bottom:1px solid var(--rule);font-size:13px;color:var(--mute)}
+.copy{font:500 13px "Noto Sans KR",sans-serif;color:var(--teal);background:none;border:1px solid var(--rule);border-radius:6px;padding:0 12px;min-height:36px;cursor:pointer}
+.copy:hover,.copy:focus-visible{background:var(--tealbg);outline:2px solid var(--teal);outline-offset:1px}
+pre{margin:0;padding:14px 16px;overflow-x:auto;font:13.5px/1.6 "JetBrains Mono","Noto Sans KR",monospace;tab-size:4}
+pre code{background:none;padding:0;font-size:inherit}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:10px 0 4px}
+th{text-align:left;font-weight:700;border-bottom:2px solid var(--ink);padding:8px 10px;white-space:nowrap}
+td{border-bottom:1px solid var(--rule);padding:8px 10px;vertical-align:top}
+td.n{font-family:"JetBrains Mono",monospace;white-space:nowrap;text-align:right}
+tr.key td{background:var(--tealbg)}
+.note{border-left:3px solid var(--teal);background:var(--tealbg);padding:12px 16px;border-radius:0 6px 6px 0;margin:14px 0}
+.warn{border-left:3px solid var(--warn);background:var(--warnbg);padding:12px 16px;border-radius:0 6px 6px 0;margin:14px 0}
+.note p:last-child,.warn p:last-child{margin:0}
+ol.steps{list-style:none;padding:0;margin:12px 0;counter-reset:s}
+ol.steps>li{counter-increment:s;position:relative;padding:0 0 14px 44px;margin-bottom:12px;border-bottom:1px solid var(--rule)}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;background:var(--teal);color:var(--opink);font-weight:700;font-size:15px;display:grid;place-items:center}
+ol.steps>li:last-child{border-bottom:0}
+.why{color:var(--mute);font-size:15px}
+.why b{color:var(--ink)}
+.map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.map div{border:1px solid var(--rule);border-radius:6px;padding:10px;text-align:center;font-family:"JetBrains Mono",monospace;font-size:14px;background:var(--card)}
+.map span{display:block;font-size:12px;color:var(--mute);font-family:"Noto Sans KR",sans-serif}
+.verdict div{padding:10px 0;border-bottom:1px solid var(--rule);font-size:15px}
+.verdict .bad b{color:var(--warn)}
+.verdict .good b{color:var(--teal)}
+ul{padding-left:20px;margin:8px 0 12px}
+li{margin:4px 0}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.vs h3{margin-top:4px}
+.chk li{margin:8px 0}
+.chk b{display:inline-block;min-width:0}
+footer{font-size:14px;color:var(--mute)}
+@media(max-width:860px){.top,.two,.vs{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 5px}pre{font-size:12.5px}.map{gap:6px}}
+</style>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<div class="top">
+<div>
+<h1>DX11 HZB 오클루전 컬링, readback 없이 끝까지</h1>
+<p class="lead">컬링 compute shader가 보이는 인스턴스 번호를 버퍼에 쌓고, 그 개수를 GPU 안에서 indirect args로 복사한 다음 그 값으로 그린다. CPU는 명령만 쌓고 결과는 몰라도 된다. 이 페이지 하나에 원리, 구현 코드, 바인딩 함정, 2-pass, 대안까지 다 정리했다.</p>
+</div>
+<div class="figs" aria-label="핵심 수치">
+<div><span>GPU→CPU 복사</span><b>0회</b></div>
+<div><span>물체당 컬링 비용</span><b>스레드 1개</b></div>
+<div><span>HZB 테스트당 샘플</span><b>4개 (2×2)</b></div>
+<div><span>draw call 수</span><b>bucket 수</b></div>
+<div><span>popping 없애는 법</span><b>2-pass</b></div>
+</div>
+</div>
+
+<figure class="hero">
+<div class="dia">
+<svg viewBox="0 0 1000 400" role="img" aria-label="한 프레임의 GPU 컬링 흐름: 깊이 버퍼로 HZB를 만들고, 컬링 CS가 보이는 인스턴스 ID를 visibleIDs에 쌓고, CopyStructureCount로 개수를 args에 복사해 indirect draw로 그린다. GPU에서 CPU로 가는 화살표는 없다.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+<marker id="aht" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="op"/></marker></defs>
+<!-- row 1 -->
+<rect class="res" x="20" y="30" width="180" height="64" rx="6"/>
+<text class="tt" x="110" y="57" text-anchor="middle">깊이 버퍼</text>
+<text class="ts" x="110" y="78" text-anchor="middle">D32 / D24S8</text>
+<rect class="op" x="290" y="30" width="190" height="64" rx="6"/>
+<text class="to" x="385" y="57" text-anchor="middle">HZB 빌드 CS</text>
+<text class="tos" x="385" y="78" text-anchor="middle">mip마다 2×2 → 1 max 축소</text>
+<rect class="res" x="570" y="30" width="190" height="64" rx="6"/>
+<text class="tt" x="665" y="57" text-anchor="middle">HZB 텍스처</text>
+<text class="ts" x="665" y="78" text-anchor="middle">R32_FLOAT · mip 체인</text>
+<g class="ln">
+<rect x="800" y="70" width="160" height="24"/><rect x="830" y="52" width="100" height="18"/><rect x="855" y="38" width="50" height="14"/><rect x="870" y="28" width="20" height="10"/>
+</g>
+<text class="ts" x="880" y="112" text-anchor="middle">mip0 (아래) → mipN (위)</text>
+<line class="ln" x1="200" y1="62" x2="288" y2="62" marker-end="url(#ah)"/>
+<text class="tl" x="244" y="52" text-anchor="middle">SRV로 읽기</text>
+<line class="ln" x1="480" y1="62" x2="568" y2="62" marker-end="url(#ah)"/>
+<text class="tl" x="524" y="52" text-anchor="middle">mip0 씀</text>
+<!-- row 2 -->
+<rect class="cpu" x="20" y="170" width="200" height="64" rx="6"/>
+<text class="tt" x="120" y="197" text-anchor="middle">CPU</text>
+<text class="ts" x="120" y="218" text-anchor="middle">명령만 기록, 결과 모름</text>
+<rect class="res" x="290" y="170" width="190" height="64" rx="6"/>
+<text class="tt tm" x="385" y="197" text-anchor="middle">allInstances</text>
+<text class="ts" x="385" y="218" text-anchor="middle">N개 · 월드행렬, AABB</text>
+<rect class="op" x="570" y="170" width="190" height="64" rx="6"/>
+<text class="to" x="665" y="197" text-anchor="middle">컬링 CS</text>
+<text class="tos" x="665" y="218" text-anchor="middle">인스턴스당 스레드 1개</text>
+<rect class="res" x="820" y="170" width="160" height="64" rx="6"/>
+<text class="tt tm" x="900" y="197" text-anchor="middle">visibleIDs</text>
+<text class="ts" x="900" y="218" text-anchor="middle">{3, 7, 12} · 카운터 3</text>
+<line class="ln" x1="665" y1="94" x2="665" y2="168" marker-end="url(#ah)"/>
+<text class="tl" x="674" y="136">2×2 샘플</text>
+<line class="ln" x1="480" y1="202" x2="568" y2="202" marker-end="url(#ah)"/>
+<text class="tl" x="524" y="192" text-anchor="middle">AABB</text>
+<line class="ln" x1="760" y1="202" x2="818" y2="202" marker-end="url(#ah)"/>
+<text class="tl" x="789" y="192" text-anchor="middle">Append</text>
+<!-- row 3 -->
+<rect class="res" x="820" y="310" width="160" height="64" rx="6"/>
+<text class="tt" x="900" y="337" text-anchor="middle">args 버퍼</text>
+<text class="ts tm" x="900" y="358" text-anchor="middle">InstanceCount = 3</text>
+<rect class="op" x="500" y="310" width="240" height="64" rx="6"/>
+<text class="to" x="620" y="337" text-anchor="middle">Indirect Draw</text>
+<text class="tos tm" x="620" y="358" text-anchor="middle">DrawIndexedInstancedIndirect</text>
+<rect class="op" x="150" y="310" width="260" height="64" rx="6"/>
+<text class="to" x="280" y="337" text-anchor="middle">Vertex Shader</text>
+<text class="tos tm" x="280" y="358" text-anchor="middle">visibleIDs[SV_InstanceID]</text>
+<line class="ln" x1="950" y1="234" x2="950" y2="308" marker-end="url(#ah)"/>
+<text class="tl tm" x="940" y="294" text-anchor="end">CopyStructureCount</text>
+<line class="ln" x1="820" y1="342" x2="742" y2="342" marker-end="url(#ah)"/>
+<text class="tl" x="781" y="332" text-anchor="middle">args 읽기</text>
+<line class="ln" x1="500" y1="342" x2="412" y2="342" marker-end="url(#ah)"/>
+<text class="tl" x="456" y="332" text-anchor="middle">인스턴스 0..2</text>
+<polyline class="dash" points="850,234 850,268 380,268 380,306" marker-end="url(#aht)"/>
+<text class="tl" x="615" y="260" text-anchor="middle">같은 버퍼를 SRV로 읽기 (UAV 해제 후)</text>
+<line class="ln" x1="300" y1="234" x2="300" y2="308" marker-end="url(#ah)"/>
+<text class="tl tm" x="292" y="278" text-anchor="end">allInstances[realID]</text>
+</svg>
+</div>
+<figcaption>청록 상자는 GPU가 실행하는 작업, 흰 상자는 GPU 메모리의 리소스다. CPU에서 나가는 화살표도, CPU로 들어오는 화살표도 없다. CPU는 이 명령들을 순서대로 커맨드 버퍼에 쌓기만 한다.</figcaption>
+</figure>
+</div>
+</header>
+
+<nav aria-label="섹션"><div class="scroll">
+<a href="#build">HZB 만들기</a><a href="#test">컬링 테스트</a><a href="#draw">readback 없이 그리기</a><a href="#bind">바인딩 함정</a><a href="#multi">여러 메시·머티리얼</a><a href="#mdi">MultiDraw 확장</a><a href="#twopass">2-pass</a><a href="#readback">readback이 필요할 때</a><a href="#pred">Predicate</a><a href="#compare">방식 비교</a><a href="#bugs">버그 체크리스트</a>
+</div></nav>
+
+<main>
+
+<section class="band" id="build"><div class="wrap">
+<h2>HZB 텍셀 하나 = 그 영역에서 가장 먼 깊이</h2>
+<div class="two">
+<div>
+<p>HZB(Hierarchical Z-Buffer)는 깊이 버퍼로 mip 피라미드를 만든 거다. 위로 올라갈수록 텍셀 하나가 화면의 더 넓은 영역을 대표한다. 그래서 화면의 절반을 덮는 큰 물체도 위쪽 mip에서 텍셀 몇 개만 읽으면 판정이 끝난다.</p>
+<p>축소할 때는 평균이 아니라 <b>가장 먼 값</b>을 고른다. 일반 Z(가까울수록 0)면 <code>max</code>, reverse-Z(가까울수록 1)면 <code>min</code>이다.</p>
+<p class="why"><b>이유:</b> "이 영역 안 어디에서든 가림막은 최소 이 깊이보다는 가깝다"가 보장된다. 물체가 이 값보다 더 멀리 있으면 확실히 가려진 거다. 즉 판정이 <b>보수적</b>이라서, 보이는 물체를 가렸다고 잘못 판정하는 일이 없다.</p>
+</div>
+<div>
+<ol class="steps">
+<li><b>mip0 채우기.</b> 깊이 버퍼에는 UAV를 만들 수 없다. 그래서 깊이 버퍼는 SRV로 읽고(R32_TYPELESS 깊이면 <code>R32_FLOAT</code> 뷰, D24S8이면 <code>R24_UNORM_X8_TYPELESS</code> 뷰), 별도의 R32_FLOAT 텍스처(mip 전체 포함)의 mip0에 CS로 써 넣는다.</li>
+<li><b>mip 축소.</b> mip마다 dispatch를 한 번씩 한다. mip n-1은 SRV로 읽고 mip n은 UAV로 쓴다. 같은 텍스처라도 서브리소스(mip)가 다르면 동시에 바인딩할 수 있다. mip마다 SRV와 UAV를 하나씩 미리 만들어 둔다.</li>
+<li><b>홀수 크기 처리.</b> 크기가 홀수인 mip을 줄일 때 마지막 행·열을 빼먹으면 그 텍셀의 깊이가 사라져서 보수성이 깨진다. 가장자리에서는 3개를 읽는다. 아니면 HZB를 아예 2의 거듭제곱 크기로 만드는 방법도 있다(그 경우 mip0를 만들 때 해당 영역의 max로 채운다).</li>
+</ol>
+</div>
+</div>
+
+<div class="code"><div class="bar"><span>HLSL · mip 축소 CS (mip마다 한 번 dispatch)</span><button class="copy" type="button">복사</button></div>
+<pre><code>Texture2D&lt;float&gt;   srcMip : register(t0);   // mip n-1 (SRV)
+RWTexture2D&lt;float&gt; dstMip : register(u0);   // mip n   (UAV)
+cbuffer DownCB : register(b0) { uint2 srcSize; uint2 dstSize; };
+
+[numthreads(8, 8, 1)]
+void CSDownsample(uint2 p : SV_DispatchThreadID)
+{
+    if (any(p &gt;= dstSize)) return;
+    uint2 s = p * 2;
+    float d = max(max(srcMip[s],              srcMip[s + uint2(1, 0)]),
+                  max(srcMip[s + uint2(0, 1)], srcMip[s + uint2(1, 1)]));
+
+    // 홀수 크기: 마지막 열/행이면 남는 텍셀까지 포함 (보수성 유지)
+    bool oddX = (srcSize.x &amp; 1) &amp;&amp; p.x == dstSize.x - 1;
+    bool oddY = (srcSize.y &amp; 1) &amp;&amp; p.y == dstSize.y - 1;
+    if (oddX)         d = max(d, max(srcMip[s + uint2(2, 0)], srcMip[s + uint2(2, 1)]));
+    if (oddY)         d = max(d, max(srcMip[s + uint2(0, 2)], srcMip[s + uint2(1, 2)]));
+    if (oddX &amp;&amp; oddY) d = max(d, srcMip[s + uint2(2, 2)]);
+
+    dstMip[p] = d;   // reverse-Z면 max를 전부 min으로
+}</code></pre></div>
+<p class="mute">dstSize = max(1, srcSize / 2). mip 사이에는 UAV 바인딩을 풀고 다음 mip의 SRV/UAV를 바인딩한다. 디버그 레이어가 같은 텍스처라고 경고하면 텍스처 두 개를 번갈아 쓰는(ping-pong) 방식으로 바꾸면 된다.</p>
+</div></section>
+
+<section class="band" id="test"><div class="wrap">
+<h2>컬링 테스트는 딱 맞는 mip에서 2×2 텍셀을 읽는다</h2>
+<div class="two">
+<div>
+<ol class="steps">
+<li><b>AABB의 8개 꼭짓점을 화면에 투영한다.</b> 하나라도 <code>w ≤ 0</code>이면(near plane에 걸치거나 카메라 뒤에 있으면) 투영이 깨진다. 그러니 판정하지 말고 그냥 보이는 걸로 처리한다.</li>
+<li><b>화면 사각형과 가장 가까운 깊이를 구한다.</b> 꼭짓점들의 UV min/max가 사각형이 되고, 깊이 중 가장 가까운 값(일반 Z면 min)이 물체의 깊이가 된다. 사각형이 화면 밖이면 frustum 밖이니까 컬링한다.</li>
+<li><b>mip을 고른다.</b> <code>mip = ceil(log2(max(w, h)))</code>(w, h는 mip0 텍셀 단위). 그 mip에서 사각형은 1텍셀 이하가 된다. 예: 폭 3텍셀 → mip2 → 0.75텍셀.</li>
+<li><b>2×2를 읽어서 비교한다.</b> 사각형의 네 모서리 UV로 4번 샘플하면 걸쳐 있는 텍셀들을 정확히 다 읽는다. 그중 가장 먼 값보다 물체가 더 멀면 가려진 거다.</li>
+</ol>
+</div>
+<figure style="margin:0">
+<div class="two" style="gap:16px;align-items:center">
+<div class="dia" style="padding:8px"><svg viewBox="0 0 280 290" role="img" aria-label="1텍셀보다 작은 물체 사각형이 텍셀 경계에 걸쳐 2x2 텍셀을 덮는 예" style="min-width:0">
+<g>
+<rect class="cell" x="20" y="10" width="60" height="60"/><rect class="cell" x="80" y="10" width="60" height="60"/><rect class="cell" x="140" y="10" width="60" height="60"/><rect class="cell" x="200" y="10" width="60" height="60"/>
+<rect class="cell" x="20" y="70" width="60" height="60"/><rect class="hit" x="80" y="70" width="60" height="60"/><rect class="hit" x="140" y="70" width="60" height="60"/><rect class="cell" x="200" y="70" width="60" height="60"/>
+<rect class="cell" x="20" y="130" width="60" height="60"/><rect class="hit" x="80" y="130" width="60" height="60"/><rect class="hit" x="140" y="130" width="60" height="60"/><rect class="cell" x="200" y="130" width="60" height="60"/>
+<rect class="cell" x="20" y="190" width="60" height="60"/><rect class="cell" x="80" y="190" width="60" height="60"/><rect class="cell" x="140" y="190" width="60" height="60"/><rect class="cell" x="200" y="190" width="60" height="60"/>
+</g>
+<text class="tl tm" x="100" y="92" text-anchor="middle">0.30</text>
+<text class="tl tm" x="182" y="92" text-anchor="middle">0.31</text>
+<text class="tl tm" x="100" y="180" text-anchor="middle">0.32</text>
+<text class="tl tm" x="182" y="180" text-anchor="middle" style="font-weight:700">0.95</text>
+<rect class="obj" x="116" y="106" width="48" height="48"/>
+<text class="ts" x="140" y="276" text-anchor="middle">빨간 상자 = 물체, 가장 가까운 깊이 0.60</text>
+</svg></div>
+<div class="verdict">
+<div class="bad">왼쪽 위 1텍셀(0.30)만 읽으면<br>0.60 &gt; 0.30 → <b>가려짐. 틀림</b></div>
+<div class="good">2×2를 읽고 max = 0.95<br>0.60 &lt; 0.95 → <b>보임. 맞음</b></div>
+<p class="mute" style="margin-top:10px;font-size:14px">0.95는 가림막에 뚫린 구멍(먼 배경)이다. 물체는 그 구멍으로 보인다.</p>
+</div>
+</div>
+</figure>
+</div>
+
+<div class="note">
+<p><b>왜 딱 맞는 mip의 1텍셀만 읽으면 안 되나?</b> 크기가 1텍셀 이하여도 <b>위치</b>가 텍셀 경계에 걸칠 수 있어서다. 그러면 걸친 텍셀 중 일부만 보게 되고, 못 본 쪽에 구멍이 있으면 보이는 물체를 지워버린다. HZB에서 제일 치명적인 버그다.</p>
+<p><b>mip을 하나 더 올리면?</b> 그래도 경계에 걸칠 수 있다. 크기를 아무리 줄여도 위치 문제는 안 없어진다. 반면 1텍셀 이하인 사각형은 아무리 걸쳐도 최대 2×2까지만 걸친다. 그래서 "1텍셀 이하가 되는 mip + 2×2 읽기"가 항상 안전한 조합이다.</p>
+</div>
+
+<div class="code"><div class="bar"><span>HLSL · 가시성 판정 함수 (frustum + HZB)</span><button class="copy" type="button">복사</button></div>
+<pre><code>Texture2D&lt;float&gt; hzb        : register(t1);
+SamplerState     pointClamp : register(s0);
+cbuffer CullCB : register(b1)
+{
+    float4x4 viewProj;
+    float2   hzbSize;       // mip0 크기
+    float    hzbMaxMip;
+    uint     numInstances;
+};
+
+bool IsVisible(float3 bmin, float3 bmax)   // 월드 공간 AABB
+{
+    float2 uvMin = 1, uvMax = 0;
+    float  zNear = 1;
+    [unroll] for (uint i = 0; i &lt; 8; i++)
+    {
+        float3 c = float3((i &amp; 1) ? bmax.x : bmin.x,
+                          (i &amp; 2) ? bmax.y : bmin.y,
+                          (i &amp; 4) ? bmax.z : bmin.z);
+        float4 clip = mul(float4(c, 1), viewProj);
+        if (clip.w &lt;= 0) return true;              // near plane 걸침 → 그냥 보이는 걸로
+        float3 ndc = clip.xyz / clip.w;
+        float2 uv  = ndc.xy * float2(0.5, -0.5) + 0.5;
+        uvMin = min(uvMin, uv);
+        uvMax = max(uvMax, uv);
+        zNear = min(zNear, ndc.z);                 // reverse-Z면 max
+    }
+    // frustum 밖
+    if (any(uvMax &lt; 0) || any(uvMin &gt; 1)) return false;
+
+    uvMin = saturate(uvMin);
+    uvMax = saturate(uvMax);
+    float2 sizeTex = (uvMax - uvMin) * hzbSize;   // mip0 텍셀 단위 크기
+    float  mip = ceil(log2(max(max(sizeTex.x, sizeTex.y), 1)));
+    mip = min(mip, hzbMaxMip);
+
+    // 네 모서리 = 걸쳐 있는 2x2 텍셀
+    float4 d;
+    d.x = hzb.SampleLevel(pointClamp, uvMin, mip);
+    d.y = hzb.SampleLevel(pointClamp, float2(uvMax.x, uvMin.y), mip);
+    d.z = hzb.SampleLevel(pointClamp, float2(uvMin.x, uvMax.y), mip);
+    d.w = hzb.SampleLevel(pointClamp, uvMax, mip);
+    float zFar = max(max(d.x, d.y), max(d.z, d.w));  // reverse-Z면 min
+
+    return zNear &lt;= zFar;                          // reverse-Z면 zNear &gt;= zFar
+}</code></pre></div>
+<p class="mute">더 정밀하게 하고 싶으면 mip을 하나 낮춰서 사각형이 여전히 2×2 안에 들어가는지 확인하고, 들어가면 그 낮은 mip에서 읽는 refinement를 붙인다. 작은 물체가 덜 보수적으로 판정된다.</p>
+</div></section>
+
+<section class="band" id="draw"><div class="wrap">
+<h2>args에는 "몇 개"만, "어떤 것"은 별도 버퍼로 넘긴다</h2>
+<div class="two">
+<div>
+<h3 style="margin-top:0">Indirect args 버퍼 구조</h3>
+<p><code>DrawIndexedInstancedIndirect</code>의 args는 <code>DrawIndexedInstanced()</code> 함수 인자 5개를 그대로 버퍼에 넣은 거다. UINT 5개, 20바이트.</p>
+<div class="scroll"><table>
+<thead><tr><th>오프셋</th><th>필드</th><th>의미</th></tr></thead>
+<tbody>
+<tr><td class="n">0</td><td><code>IndexCountPerInstance</code></td><td>메시 인덱스 개수</td></tr>
+<tr class="key"><td class="n">4</td><td><code>InstanceCount</code></td><td>그릴 인스턴스 수. 컬링 결과가 여기 들어감</td></tr>
+<tr><td class="n">8</td><td><code>StartIndexLocation</code></td><td>IB에서 시작 위치</td></tr>
+<tr><td class="n">12</td><td><code>BaseVertexLocation</code> (INT)</td><td>VB 시작 오프셋</td></tr>
+<tr><td class="n">16</td><td><code>StartInstanceLocation</code></td><td>인스턴스 데이터 시작 오프셋</td></tr>
+</tbody></table></div>
+<div class="code"><div class="bar"><span>표 복사용</span><button class="copy" type="button">복사</button></div>
+<pre><code>| 오프셋 | 필드 | 의미 |
+|---|---|---|
+| 0 | IndexCountPerInstance | 메시 인덱스 개수 |
+| 4 | InstanceCount | 그릴 인스턴스 수. 컬링 결과가 여기 들어감 |
+| 8 | StartIndexLocation | IB에서 시작 위치 |
+| 12 | BaseVertexLocation (INT) | VB 시작 오프셋 |
+| 16 | StartInstanceLocation | 인스턴스 데이터 시작 오프셋 |</code></pre></div>
+<ul>
+<li><code>DrawInstancedIndirect</code>: VertexCountPerInstance, InstanceCount, StartVertexLocation, StartInstanceLocation (16바이트)</li>
+<li><code>DispatchIndirect</code>: ThreadGroupCountX, Y, Z (12바이트)</li>
+<li>버퍼는 <code>D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS</code>로 만든다. CS에서 직접 쓰려면 structured가 아니라 raw(<code>ALLOW_RAW_VIEWS</code>)나 R32_UINT typed UAV로 만들어야 한다. 둘은 같이 못 쓴다.</li>
+</ul>
+</div>
+<div>
+<h3 style="margin-top:0">어떤 인스턴스를 그릴지는 SV_InstanceID로 찾는다</h3>
+<p>인스턴스를 3개 그리면 VS에 <code>SV_InstanceID</code>가 0, 1, 2로 들어온다. 이 값을 진짜 번호가 아니라 <b>visibleIDs의 인덱스</b>로 쓴다.</p>
+<div class="map">
+<div><span>SV_InstanceID</span>0 → 3</div>
+<div><span>SV_InstanceID</span>1 → 7</div>
+<div><span>SV_InstanceID</span>2 → 12</div>
+</div>
+<p>VS는 <code>realID = visibleIDs[SV_InstanceID]</code>를 구하고, <code>allInstances[realID]</code>에서 월드행렬을 꺼낸다. 입력 레이아웃의 per-instance VB는 안 쓴다. 인스턴스 데이터는 VS가 StructuredBuffer에서 직접 읽는다.</p>
+<h3>CopyStructureCount가 하는 일</h3>
+<p>Append UAV에는 숨겨진 카운터가 있어서 <code>Append()</code>할 때마다 1씩 올라간다. <code>CopyStructureCount(args, 4, uav)</code>는 그 카운터 값을 args의 4바이트 위치(InstanceCount)로 복사하라는 <b>GPU 명령</b>이다. CPU는 그 값이 뭔지 모른다.</p>
+<p>이어지는 <code>DrawIndexedInstancedIndirect(args, 0)</code>는 인자를 CPU가 주지 않고 GPU가 실행 시점에 args 버퍼에서 읽는다. 그래서 GPU→CPU 왕복이 아예 없다.</p>
+<div class="warn"><p>args의 나머지 필드(IndexCount 등)는 버퍼를 만들 때 미리 채워둔다. CopyStructureCount는 4바이트만 덮어쓴다. 카운터는 매 프레임 바인딩할 때 <code>initialCount = 0</code>으로 리셋한다.</p></div>
+</div>
+</div>
+
+<div class="two">
+<div class="code"><div class="bar"><span>HLSL · 컬링 CS</span><button class="copy" type="button">복사</button></div>
+<pre><code>struct InstanceData
+{
+    float4x4 world;
+    float3   bmin;  uint bucket;   // 월드 AABB
+    float3   bmax;  uint pad;
+};
+StructuredBuffer&lt;InstanceData&gt; allInstances : register(t0);
+AppendStructuredBuffer&lt;uint&gt;   visibleIDs   : register(u0);
+
+[numthreads(64, 1, 1)]
+void CSCull(uint id : SV_DispatchThreadID)
+{
+    if (id &gt;= numInstances) return;
+    InstanceData inst = allInstances[id];
+    if (IsVisible(inst.bmin, inst.bmax))
+        visibleIDs.Append(id);    // 순서는 매번 섞이지만 상관없음
+}</code></pre></div>
+<div class="code"><div class="bar"><span>HLSL · Vertex Shader</span><button class="copy" type="button">복사</button></div>
+<pre><code>StructuredBuffer&lt;InstanceData&gt; allInstances : register(t0);
+StructuredBuffer&lt;uint&gt;         visibleIDs   : register(t1);
+
+struct VSIn  { float3 pos : POSITION; };
+struct VSOut
+{
+    float4 pos : SV_Position;
+    nointerpolation uint matIndex : MATINDEX;  // PS에 넘길 값
+};
+
+VSOut main(VSIn v, uint instID : SV_InstanceID)
+{
+    uint realID = visibleIDs[instID];          // 0,1,2 → 3,7,12
+    float4x4 world = allInstances[realID].world;
+
+    VSOut o;
+    o.pos = mul(mul(float4(v.pos, 1), world), viewProj);
+    o.matIndex = allInstances[realID].bucket;
+    return o;
+}</code></pre></div>
+</div>
+</div></section>
+
+<section class="band" id="bind"><div class="wrap">
+<h2>같은 버퍼에 view 두 개, 쓰는 쪽을 풀고 나서 읽는 쪽에 건다</h2>
+<p>CS가 Append로 쓴 visibleIDs를 VS가 StructuredBuffer로 읽는 건 그냥 된다. <code>ID3D11Buffer</code> 하나에 UAV(append 플래그)와 SRV를 하나씩 만들면 된다. 버퍼 메모리가 같으니 CS가 쓴 걸 VS가 그대로 읽는다.</p>
+<div class="vs">
+<div class="warn">
+<h3>안 되는 순서: 미리 VS에 SRV를 걸어두기</h3>
+<p>DX11 런타임은 같은 리소스가 입력(SRV)과 출력(UAV/RTV)에 동시에 걸리는 걸 막는다. <code>CSSetUnorderedAccessViews</code>로 UAV를 거는 순간 <b>VS의 SRV 슬롯이 몰래 NULL이 된다.</b> 그 상태로 그리면 VS는 전부 0을 읽어서, 모든 인스턴스가 0번 자리에 겹치거나 아무것도 안 보인다. 반대로 UAV가 걸린 상태에서 SRV를 걸면 SRV 쪽이 NULL로 들어간다. 에러가 안 나고 조용히 깨진다.</p>
+</div>
+<div class="note">
+<h3>되는 순서</h3>
+<p>dispatch → CopyStructureCount → <b>UAV 바인딩 해제</b> → VS에 SRV 바인딩 → draw. 매 프레임 이 순서를 지키면 된다.</p>
+<p><code>D3D11_CREATE_DEVICE_DEBUG</code>로 디버그 레이어를 켜면 <code>Forcing VS shader resource slot 1 to NULL</code> 같은 경고가 떠서 바로 잡을 수 있다.</p>
+</div>
+</div>
+
+<div class="code"><div class="bar"><span>C++ · 한 프레임 순서</span><button class="copy" type="button">복사</button></div>
+<pre><code>// --- 0) 지난 프레임 바인딩 정리 ---
+ID3D11ShaderResourceView* nullSRV[2] = {};
+ctx-&gt;VSSetShaderResources(0, 2, nullSRV);
+
+// --- 1) 컬링 ---
+UINT zero = 0;
+ctx-&gt;CSSetShader(cullCS, nullptr, 0);
+ID3D11ShaderResourceView* csSRV[] = { allInstances_SRV, hzb_SRV };
+ctx-&gt;CSSetShaderResources(0, 2, csSRV);
+ctx-&gt;CSSetUnorderedAccessViews(0, 1, &amp;visibleIDs_UAV, &amp;zero);   // 카운터 0으로 리셋
+ctx-&gt;Dispatch((numInstances + 63) / 64, 1, 1);
+
+// --- 2) 개수를 args.InstanceCount로 (GPU 안에서) ---
+ctx-&gt;CopyStructureCount(argsBuffer, 4, visibleIDs_UAV);
+
+// --- 3) UAV 해제 → SRV 바인딩 (핵심) ---
+ID3D11UnorderedAccessView* nullUAV = nullptr;
+ctx-&gt;CSSetUnorderedAccessViews(0, 1, &amp;nullUAV, nullptr);
+ID3D11ShaderResourceView* nullCS[2] = {};
+ctx-&gt;CSSetShaderResources(0, 2, nullCS);
+
+ID3D11ShaderResourceView* vsSRV[] = { allInstances_SRV, visibleIDs_SRV };
+ctx-&gt;VSSetShaderResources(0, 2, vsSRV);
+
+// --- 4) 그리기 ---
+ctx-&gt;DrawIndexedInstancedIndirect(argsBuffer, 0);</code></pre></div>
+
+<div class="two">
+<div>
+<h3>동기화는 신경 안 써도 된다</h3>
+<p>DX11 드라이버가 "CS가 이 버퍼에 쓰고 draw가 읽는다"를 추적해서 dispatch가 끝난 뒤에 읽게 해준다. CopyStructureCount → indirect args 읽기도 마찬가지다. DX12처럼 barrier를 직접 넣을 필요가 없다.</p>
+<h3>VS만 바인딩하면 된다</h3>
+<p>월드행렬은 VS에서만 쓴다. PS가 인스턴스별 값(색, 머티리얼 인덱스)을 써야 하면 VS에서 읽어 <code>nointerpolation</code>으로 넘기는 게 보통이다. PS에 SRV를 직접 걸어도 되지만, 그때도 UAV를 푼 다음에 건다.</p>
+<h3>버퍼 크기</h3>
+<p>최대 인스턴스 수 N으로 잡는다. VS는 <code>SV_InstanceID &lt; count</code> 범위만 읽으니 뒤쪽 쓰레기 값은 상관없다. SRV에는 append 카운터가 안 보이니 신경 안 써도 된다.</p>
+</div>
+<div class="code"><div class="bar"><span>C++ · 버퍼와 view 만들기</span><button class="copy" type="button">복사</button></div>
+<pre><code>// visibleIDs: UAV(CS가 씀) + SRV(VS가 읽음)
+D3D11_BUFFER_DESC bd = {};
+bd.ByteWidth           = sizeof(UINT) * maxInstances;
+bd.Usage               = D3D11_USAGE_DEFAULT;
+bd.BindFlags           = D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE;
+bd.MiscFlags           = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+bd.StructureByteStride = sizeof(UINT);
+device-&gt;CreateBuffer(&amp;bd, nullptr, &amp;visibleIDsBuf);
+
+D3D11_UNORDERED_ACCESS_VIEW_DESC ud = {};
+ud.Format             = DXGI_FORMAT_UNKNOWN;
+ud.ViewDimension      = D3D11_UAV_DIMENSION_BUFFER;
+ud.Buffer.NumElements = maxInstances;
+ud.Buffer.Flags       = D3D11_BUFFER_UAV_FLAG_APPEND;   // 숨겨진 카운터
+device-&gt;CreateUnorderedAccessView(visibleIDsBuf, &amp;ud, &amp;visibleIDs_UAV);
+
+D3D11_SHADER_RESOURCE_VIEW_DESC sd = {};
+sd.Format             = DXGI_FORMAT_UNKNOWN;
+sd.ViewDimension      = D3D11_SRV_DIMENSION_BUFFER;
+sd.Buffer.NumElements = maxInstances;
+device-&gt;CreateShaderResourceView(visibleIDsBuf, &amp;sd, &amp;visibleIDs_SRV);
+
+// args: 인덱스 수 등은 여기서 미리 채움, InstanceCount는 0
+UINT args[5] = { indexCount, 0, 0, 0, 0 };
+D3D11_BUFFER_DESC ad = {};
+ad.ByteWidth = sizeof(args);
+ad.Usage     = D3D11_USAGE_DEFAULT;
+ad.MiscFlags = D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS;
+D3D11_SUBRESOURCE_DATA init = { args };
+device-&gt;CreateBuffer(&amp;ad, &amp;init, &amp;argsBuffer);</code></pre></div>
+</div>
+</div></section>
+
+<section class="band" id="multi"><div class="wrap">
+<h2>메시·머티리얼이 여러 종류면 bucket마다 indirect를 고정 루프로 돈다</h2>
+<p>indirect draw 한 번은 메시 하나 + 머티리얼 하나만 그린다. 여러 종류를 진짜 draw 한 번으로 처리하려면 텍스처를 array나 atlas로 묶고 메시를 합쳐야 하는 게 맞다. 하지만 <b>"readback 없이 컬링하기"와 "draw call을 하나로 합치기"는 다른 문제</b>다. 앞의 것은 그런 작업 없이도 된다.</p>
+
+<div class="two">
+<div>
+<h3>bucket 방식</h3>
+<ul>
+<li>메시+머티리얼 조합마다 bucket을 하나씩 두고, args도 bucket마다 20바이트씩 둔다.</li>
+<li>컬링 CS는 보이는 인스턴스의 bucket InstanceCount에 <code>InterlockedAdd</code>를 하고, 받은 slot 번호로 visibleIDs의 그 bucket 구간에 쓴다.</li>
+<li>CPU는 가시성과 상관없이 <b>매 프레임 똑같은 루프</b>를 돈다. 다 가려진 bucket은 InstanceCount가 0이라 GPU에서는 사실상 공짜고, CPU API 호출 비용만 남는다.</li>
+<li>대가는 draw call 수가 "보이는 수"가 아니라 "종류 수"가 된다는 것이다. 몇백 개 수준이면 DX11에서도 버틸 만하다.</li>
+<li>args의 InstanceCount는 매 프레임 0으로 돌려놔야 한다. 0이 들어간 템플릿 args 버퍼를 <code>CopyResource</code>로 덮어쓰면 간단하다.</li>
+</ul>
+<h3>오해 바로잡기</h3>
+<ul>
+<li><b>정점 개수를 맞출 필요는 없다.</b> 큰 VB/IB 하나에 메시를 몰아넣어도 args마다 <code>StartIndexLocation</code>, <code>BaseVertexLocation</code>이 따로 있다. 이득은 IA 재바인딩이 줄어드는 정도다.</li>
+<li>정점 수를 맞추는 건 클러스터(meshlet) 단위로 <code>SV_VertexID</code> vertex pulling을 해서 진짜 draw 하나로 끝내는 방식의 얘기다(AC Unity 방식). 머티리얼 수가 수천 개라서 CPU 루프 자체가 병목일 때만 고민하면 된다.</li>
+</ul>
+</div>
+<div>
+<div class="code"><div class="bar"><span>HLSL · bucket별 컬링 CS</span><button class="copy" type="button">복사</button></div>
+<pre><code>StructuredBuffer&lt;InstanceData&gt; allInstances : register(t0);
+StructuredBuffer&lt;uint&gt;   bucketOffset : register(t2);  // bucket 구간 시작
+RWByteAddressBuffer      args         : register(u0);  // bucket마다 20바이트
+RWStructuredBuffer&lt;uint&gt; visibleIDs   : register(u1);
+
+[numthreads(64, 1, 1)]
+void CSCullBuckets(uint id : SV_DispatchThreadID)
+{
+    if (id &gt;= numInstances) return;
+    InstanceData inst = allInstances[id];
+    if (!IsVisible(inst.bmin, inst.bmax)) return;
+
+    uint b = inst.bucket, slot;
+    args.InterlockedAdd(b * 20 + 4, 1, slot);   // InstanceCount++
+    visibleIDs[bucketOffset[b] + slot] = id;
+}</code></pre></div>
+<div class="code"><div class="bar"><span>C++ · 고정 루프</span><button class="copy" type="button">복사</button></div>
+<pre><code>ctx-&gt;CopyResource(argsBuffer, argsTemplate);   // InstanceCount 전부 0
+// ... CSCullBuckets dispatch, UAV 해제, SRV 바인딩 ...
+
+for (UINT b = 0; b &lt; numBuckets; ++b)          // 가시성과 상관없이 항상 같은 루프
+{
+    BindMaterial(buckets[b].material);           // 텍스처, 셰이더는 평소처럼
+    ctx-&gt;DrawIndexedInstancedIndirect(argsBuffer, b * 20);
+}</code></pre></div>
+</div>
+</div>
+
+<div class="warn">
+<p><b>함정: <code>SV_InstanceID</code>에는 <code>StartInstanceLocation</code>이 안 더해진다.</b> bucket마다 visibleIDs의 다른 구간을 읽어야 하는데, args의 StartInstanceLocation에 오프셋을 넣어도 SV_InstanceID는 0부터 시작한다. 해결책은 두 가지다.</p>
+</div>
+<div class="two">
+<div>
+<h3>해결 1: cbuffer로 오프셋 넘기기</h3>
+<p>bucket마다 cbuffer에 <code>bucketBase</code>를 넣고 VS에서 <code>visibleIDs[bucketBase + instID]</code>로 읽는다. 가장 간단하지만 bucket마다 cbuffer를 업데이트하는 비용이 든다.</p>
+<h3>해결 2: per-instance VB 트릭</h3>
+<p>per-instance 데이터 VB는 StartInstanceLocation만큼 오프셋이 <b>적용된다.</b> 그래서 {0, 1, 2, … N-1}이 담긴 VB를 per-instance 스트림으로 걸고 args[b].StartInstanceLocation = bucketOffset[b]로 두면, VS 입력값이 그대로 <code>bucketOffset[b] + instID</code>가 된다. MultiDraw 확장에서 DrawID 대신 쓰는 방법도 이거다.</p>
+</div>
+<div class="code"><div class="bar"><span>해결 2 · 입력 레이아웃과 VS</span><button class="copy" type="button">복사</button></div>
+<pre><code>// C++: slot 1에 iota 버퍼 {0,1,2,...,maxInstances-1}
+D3D11_INPUT_ELEMENT_DESC layout[] = {
+    { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+      D3D11_INPUT_PER_VERTEX_DATA, 0 },
+    { "SLOT",     0, DXGI_FORMAT_R32_UINT,        1, 0,
+      D3D11_INPUT_PER_INSTANCE_DATA, 1 },
+};
+// args[b].StartInstanceLocation = bucketOffset[b];  (버퍼 만들 때 미리 기록)
+
+// HLSL
+struct VSIn { float3 pos : POSITION; uint slot : SLOT; };
+VSOut main(VSIn v)
+{
+    uint realID = visibleIDs[v.slot];   // slot = bucketOffset[b] + instID
+    ...
+}</code></pre></div>
+</div>
+</div></section>
+
+<section class="band" id="mdi"><div class="wrap">
+<h2>MultiDrawIndirect는 DX11 표준에 없어서 제조사 확장으로 메운다</h2>
+<div class="two">
+<div>
+<p>NVAPI(NVIDIA)와 AGS(AMD GPU Services)는 <b>D3D11용 GPU 제조사 전용 드라이버 확장 라이브러리</b>다. args 구조체 N개가 연속으로 담긴 버퍼를 주면 indirect draw N번을 <b>API 호출 한 번</b>으로 처리한다.</p>
+<ul>
+<li>NVIDIA: <code>NvAPI_D3D11_MultiDrawIndexedInstancedIndirect(ctx, drawCount, argsBuf, offset, stride)</code></li>
+<li>AMD: <code>agsDriverExtensionsDX11_MultiDrawIndexedInstancedIndirect(...)</code>, 개수까지 GPU 버퍼에서 읽는 <code>...CountIndirect</code> 버전도 있다.</li>
+</ul>
+<h3>한계</h3>
+<ul>
+<li>제조사마다 코드가 따로 필요하고, Intel처럼 확장이 없는 환경을 위한 fallback 루프도 있어야 한다.</li>
+<li>호출 하나 안에서 셰이더나 텍스처를 못 바꾼다. 그래서 머티리얼 단위로는 여전히 나누고, 메시 종류만 하나로 합쳐진다.</li>
+<li>DrawID가 없다. 몇 번째 draw인지 알려면 위의 per-instance VB 트릭을 쓴다.</li>
+</ul>
+</div>
+<div>
+<div class="scroll"><table>
+<thead><tr><th>환경</th><th>여러 indirect를 한 번에</th><th>DrawID</th></tr></thead>
+<tbody>
+<tr><td>DX11 표준</td><td>없음. bucket마다 1번씩 호출</td><td>없음</td></tr>
+<tr><td>DX11 + NVAPI</td><td><code>NvAPI_D3D11_MultiDrawIndexedInstancedIndirect</code></td><td>없음 (VB 트릭)</td></tr>
+<tr><td>DX11 + AMD AGS</td><td><code>agsDriverExtensionsDX11_MultiDraw…Indirect</code> (+CountIndirect)</td><td>없음 (VB 트릭)</td></tr>
+<tr><td>DX12</td><td><code>ExecuteIndirect</code> (count 버퍼 지원)</td><td>draw마다 루트 상수로 넣을 수 있음</td></tr>
+<tr><td>OpenGL</td><td><code>glMultiDrawElementsIndirect</code> (4.3), Count 버전 (4.6)</td><td><code>gl_DrawID</code> (4.6)</td></tr>
+</tbody></table></div>
+<div class="code"><div class="bar"><span>표 복사용</span><button class="copy" type="button">복사</button></div>
+<pre><code>| 환경 | 여러 indirect를 한 번에 | DrawID |
+|---|---|---|
+| DX11 표준 | 없음. bucket마다 1번씩 호출 | 없음 |
+| DX11 + NVAPI | NvAPI_D3D11_MultiDrawIndexedInstancedIndirect | 없음 (VB 트릭) |
+| DX11 + AMD AGS | agsDriverExtensionsDX11_MultiDrawIndexedInstancedIndirect (+CountIndirect) | 없음 (VB 트릭) |
+| DX12 | ExecuteIndirect (count 버퍼 지원) | draw마다 루트 상수로 넣을 수 있음 |
+| OpenGL | glMultiDrawElementsIndirect (4.3), Count 버전 (4.6) | gl_DrawID (4.6) |</code></pre></div>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="twopass"><div class="wrap">
+<h2>2-pass: 지난 프레임에 보였던 걸 먼저 그려서 그 깊이로 나머지를 거른다</h2>
+<div class="two">
+<div>
+<h3 style="margin-top:0">풀어야 하는 문제</h3>
+<p>HZB를 만들려면 깊이가 필요한데, 깊이는 물체를 그려야 생긴다. 그런데 뭘 그릴지는 HZB로 정해야 한다. 닭과 달걀 문제다.</p>
+</div>
+<div>
+<h3 style="margin-top:0">흔한 해결책과 약점</h3>
+<ul>
+<li><b>지난 프레임 HZB 재사용:</b> 간단하다. 하지만 이번 프레임에 새로 드러난 물체가 1프레임 동안 컬링돼서 깜빡인다(popping). 문 열 때, 모퉁이 돌 때, 카메라를 빨리 돌릴 때 잘 보인다.</li>
+<li><b>큰 occluder만 depth prepass:</b> 정확하지만 occluder를 골라야 하고 두 번 그리는 비용이 든다.</li>
+</ul>
+</div>
+</div>
+
+<figure style="margin:18px 0">
+<div class="dia">
+<svg viewBox="0 0 1000 250" role="img" aria-label="2-pass 흐름: 1차 그리기, HZB 빌드, 전체 컬링, 2차 그리기. 전체 컬링이 visible 플래그를 갱신하고 다음 프레임의 1차 그리기가 그것을 읽는다.">
+<defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<rect class="op" x="20" y="30" width="200" height="80" rx="6"/>
+<text class="to" x="120" y="64" text-anchor="middle">① 1차 그리기</text>
+<text class="tos" x="120" y="88" text-anchor="middle">지난 프레임에 보였던 것</text>
+<rect class="op" x="270" y="30" width="200" height="80" rx="6"/>
+<text class="to" x="370" y="64" text-anchor="middle">② HZB 빌드</text>
+<text class="tos" x="370" y="88" text-anchor="middle">①이 만든 깊이로</text>
+<rect class="op" x="520" y="30" width="200" height="80" rx="6"/>
+<text class="to" x="620" y="64" text-anchor="middle">③ 전체 컬링</text>
+<text class="tos" x="620" y="88" text-anchor="middle">모든 인스턴스를 새 HZB로</text>
+<rect class="op" x="770" y="30" width="210" height="80" rx="6"/>
+<text class="to" x="875" y="64" text-anchor="middle">④ 2차 그리기</text>
+<text class="tos" x="875" y="88" text-anchor="middle">새로 보이게 된 것만</text>
+<line class="ln" x1="220" y1="70" x2="268" y2="70" marker-end="url(#ah2)"/>
+<line class="ln" x1="470" y1="70" x2="518" y2="70" marker-end="url(#ah2)"/>
+<line class="ln" x1="720" y1="70" x2="768" y2="70" marker-end="url(#ah2)"/>
+<rect class="res" x="420" y="180" width="230" height="50" rx="6"/>
+<text class="tt tm" x="535" y="210" text-anchor="middle">visible[] 플래그</text>
+<line class="ln" x1="620" y1="110" x2="620" y2="178" marker-end="url(#ah2)"/>
+<text class="tl" x="628" y="150">갱신</text>
+<polyline class="dash" points="420,205 120,205 120,114" marker-end="url(#aht)"/>
+<text class="tl" x="270" y="196" text-anchor="middle">다음 프레임 ①이 읽음</text>
+</svg>
+</div>
+<figcaption>GPU에 인스턴스별 visible[] 플래그 버퍼를 하나 두고, 매 프레임 ③이 갱신하고 다음 프레임 ①이 읽는다. 전부 GPU 안에서 돈다.</figcaption>
+</figure>
+
+<p>핵심 아이디어는 <b>"지난 프레임에 보였던 건 이번에도 대부분 보인다"</b>(시간적 일관성)이다.</p>
+<ol class="steps">
+<li><b>1차 그리기: visible[i] == 1이고 frustum 안에 있는 것만 그린다.</b> occlusion 테스트는 안 한다.
+<p class="why"><b>이유:</b> 이번 화면의 대부분이 이걸로 채워진다. 그리고 이 깊이는 <b>이번 프레임에 실제로 그린 지오메트리</b>라서 가림막으로 믿을 수 있다.</p></li>
+<li><b>①이 만든 깊이로 HZB를 만든다.</b>
+<p class="why"><b>이유:</b> 지난 프레임 HZB와 달리 현재 카메라 기준이라 어긋나지 않는다. 빠진 물체 때문에 깊이에 구멍이 있을 수는 있는데, 그러면 덜 가려질 뿐이고 보이는 걸 잘못 가리는 일은 없다. 보수적이다.</p></li>
+<li><b>모든 인스턴스를 새 HZB로 테스트한다(frustum + HZB).</b> 결과로 visible[i]를 갱신하고, 보이는데 ①에서 안 그린 것(이전 visible == 0)만 draw 리스트에 넣는다.
+<p class="why"><b>이유:</b> 이게 새로 드러난 물체다. popping 원인이 여기서 잡힌다. ①에서 이미 그린 건 다시 그리면 낭비라서 뺀다.</p></li>
+<li><b>2차 그리기: 새로 보이게 된 것만 같은 깊이 버퍼 위에 이어서 그린다.</b>
+<p class="why"><b>이유:</b> 새로 드러난 물체도 같은 프레임 안에서 그려지니까 깜빡임이 없다.</p></li>
+</ol>
+<div class="note">
+<p>①에서 그렸지만 이제 가려진 물체는 ③에서 visible = 0이 돼서 다음 프레임부터 빠진다. 이번 프레임에는 한 번 더 그린 셈인데 정확성 문제는 아니고 약간의 낭비다. 비용은 컬링 dispatch 2번과 indirect 호출 세트 2번이다. 첫 프레임은 visible[]을 전부 1로 초기화하면 된다. readback은 끝까지 없다.</p>
+</div>
+</div></section>
+
+<section class="band" id="readback"><div class="wrap">
+<h2>readback은 CPU가 가시성을 알아야 할 때만 쓰고, 2~3프레임 늦게 받는다</h2>
+<div class="two">
+<div>
+<h3 style="margin-top:0">"CPU에서 draw call 자체를 뺀다"의 뜻</h3>
+<p>draw 함수를 아예 호출하지 않는다는 뜻이다. GPU-driven 방식에서는 다 가려진 bucket도 CPU가 매 프레임 <code>BindMaterial</code>과 <code>DrawIndexedInstancedIndirect</code>를 호출한다. GPU는 0개라서 아무것도 안 하지만 CPU 쪽 API·드라이버 오버헤드는 그대로 남고, DX11은 이게 크다.</p>
+<p>이걸 if문으로 건너뛰려면 CPU가 가시성을 알아야 하고, 그래서 readback이 필요하다.</p>
+<h3>그 밖에 readback이 필요한 경우</h3>
+<p>안 보이는 캐릭터의 애니메이션 업데이트를 생략하거나, 안 보이는 물체는 고해상도 텍스처 스트리밍을 안 하는 것처럼 <b>CPU 쪽 게임 로직</b>에 가시성을 쓰고 싶을 때다.</p>
+</div>
+<div>
+<div class="code"><div class="bar"><span>C++ · stall 없는 지연 readback (3프레임 링)</span><button class="copy" type="button">복사</button></div>
+<pre><code>// staging 버퍼 3개: USAGE_STAGING, CPU_ACCESS_READ
+// 매 프레임: 이번 결과를 링의 현재 칸에 복사
+ctx-&gt;CopyResource(staging[frame % 3], visibleFlagsBuf);
+
+// 2프레임 전 결과를 기다리지 않고 시도
+UINT old = (frame + 1) % 3;
+D3D11_MAPPED_SUBRESOURCE m;
+HRESULT hr = ctx-&gt;Map(staging[old], 0, D3D11_MAP_READ,
+                      D3D11_MAP_FLAG_DO_NOT_WAIT, &amp;m);
+if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
+{
+    // 아직 GPU가 안 끝남 → 이전 결과 계속 사용
+}
+else if (SUCCEEDED(hr))
+{
+    memcpy(cpuVisible, m.pData, flagBytes);
+    ctx-&gt;Unmap(staging[old], 0);
+}</code></pre></div>
+<div class="warn"><p>복사하자마자 그 버퍼를 Map하면 CPU가 GPU를 기다리는 stall이 걸린다. 결과는 1~2프레임 늦게 오니까, 빠르게 움직이는 물체는 보수적으로(보이는 쪽으로) 판정한다.</p></div>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="pred"><div class="wrap">
+<h2>Predicate는 GPU가 쿼리 결과를 보고 스스로 draw를 건너뛰게 한다</h2>
+<div class="two">
+<div>
+<p><code>ID3D11Predicate</code>는 하드웨어 occlusion query의 결과를 CPU로 가져오지 않고 GPU 안에서 바로 쓰는 버전이다.</p>
+<ol class="steps">
+<li>가림막(occluder)을 먼저 그려서 깊이를 채운다. 프록시 판정은 지금 깊이 버퍼에 대고 하기 때문이다.</li>
+<li>물체의 바운딩 박스(프록시)를 color write off, depth write off, depth test on으로 그리면서 그 앞뒤를 <code>Begin</code>/<code>End</code>로 감싼다.</li>
+<li><code>SetPredication(pred, FALSE)</code>를 걸고 진짜 물체를 그린다. 박스 픽셀이 하나도 통과 못 했으면(결과 FALSE) GPU가 그 draw들을 무시한다.</li>
+</ol>
+<p class="mute">CPU는 결과를 기다리지 않는다. <code>D3D11_QUERY_MISC_PREDICATEHINT</code> 플래그를 주면 힌트 모드가 돼서, 결과가 아직 안 나왔을 때 GPU가 기다리지 않고 그냥 그려버릴 수 있다.</p>
+</div>
+<div class="code"><div class="bar"><span>C++ · Predicate 사용법</span><button class="copy" type="button">복사</button></div>
+<pre><code>// 생성 (한 번)
+D3D11_QUERY_DESC qd = {};
+qd.Query     = D3D11_QUERY_OCCLUSION_PREDICATE;
+qd.MiscFlags = 0;            // 또는 D3D11_QUERY_MISC_PREDICATEHINT
+device-&gt;CreatePredicate(&amp;qd, &amp;pred);
+
+// 매 프레임 (occluder는 이미 그려져 있어야 함)
+// 1) 프록시: color write off, depth write off, depth test on
+ctx-&gt;Begin(pred);
+DrawBoundingBox(obj);
+ctx-&gt;End(pred);
+
+// 2) 진짜 물체를 predicate 걸고 그리기
+ctx-&gt;SetPredication(pred, FALSE);   // 결과 FALSE(통과 픽셀 0개)면 이후 draw 스킵
+DrawObject(obj);                    // draw 여러 개 걸어도 됨
+ctx-&gt;SetPredication(nullptr, FALSE); // 해제</code></pre></div>
+</div>
+</div></section>
+
+<section class="band" id="compare"><div class="wrap">
+<h2>물체가 많으면 HZB, 비싼 큰 물체 몇 개면 Predicate</h2>
+<div class="scroll"><table>
+<thead><tr><th></th><th>HW Query (GetData readback)</th><th>Predicate</th><th>HZB (CS 컬링)</th></tr></thead>
+<tbody>
+<tr><td><b>GPU→CPU</b></td><td>있음 (지연, stall 위험)</td><td>없음</td><td>없음</td></tr>
+<tr><td><b>물체당 비용</b></td><td>프록시 draw 1회</td><td>프록시 draw 1회</td><td>스레드 1개</td></tr>
+<tr><td><b>CPU draw call 감소</b></td><td>가능</td><td>불가 (다 호출함)</td><td>불가 (bucket 수만큼)</td></tr>
+<tr><td><b>정확도</b></td><td>픽셀 단위로 정확</td><td>픽셀 단위로 정확</td><td>보수적, 대략적</td></tr>
+<tr><td><b>물체 수천~수만 개</b></td><td>감당 못 함</td><td>감당 못 함</td><td>잘 버팀</td></tr>
+<tr><td><b>적합한 상황</b></td><td>큰 물체 소수 + CPU 로직 활용</td><td>큰, 비싼 물체 소수</td><td>물체가 많을 때</td></tr>
+</tbody></table></div>
+<div class="code"><div class="bar"><span>표 복사용</span><button class="copy" type="button">복사</button></div>
+<pre><code>| | HW Query (GetData readback) | Predicate | HZB (CS 컬링) |
+|---|---|---|---|
+| GPU→CPU | 있음 (지연, stall 위험) | 없음 | 없음 |
+| 물체당 비용 | 프록시 draw 1회 | 프록시 draw 1회 | 스레드 1개 |
+| CPU draw call 감소 | 가능 | 불가 (다 호출함) | 불가 (bucket 수만큼) |
+| 정확도 | 픽셀 단위로 정확 | 픽셀 단위로 정확 | 보수적, 대략적 |
+| 물체 수천~수만 개 | 감당 못 함 | 감당 못 함 | 잘 버팀 |
+| 적합한 상황 | 큰 물체 소수 + CPU 로직 활용 | 큰, 비싼 물체 소수 | 물체가 많을 때 |</code></pre></div>
+<div class="two" style="margin-top:12px">
+<p><b>Predicate vs readback 쿼리:</b> predicate는 stall과 지연이 없어서 대체로 낫다. 대신 CPU가 모든 draw를 호출해야 해서 CPU 비용은 안 줄어든다.</p>
+<p><b>쿼리 계열 vs HZB:</b> 쿼리는 물체마다 프록시 draw가 필요하고, 결과를 쓰는 draw가 그 프록시에 의존한다. 물체가 많아지면 HZB가 압도적으로 유리하다. 섞어 쓰기도 한다. 대량 인스턴스는 HZB, 특수한 큰 물체 몇 개는 predicate.</p>
+</div>
+</div></section>
+
+<section class="band" id="bugs"><div class="wrap">
+<h2>증상으로 찾는 버그 체크리스트</h2>
+<div class="two">
+<ul class="chk">
+<li><b>보이는 물체가 사라진다</b> → 2×2가 아니라 1텍셀만 읽음 / reverse-Z인데 max·min 또는 비교 방향을 안 뒤집음 / near plane(<code>w ≤ 0</code>) 처리 누락 / 홀수 크기 mip에서 가장자리 텍셀 누락</li>
+<li><b>모든 인스턴스가 한 곳(0번 자리)에 겹친다, 또는 아무것도 안 보인다</b> → SRV가 NULL로 바인딩됨. UAV를 안 풀고 SRV를 걸었거나 SRV를 미리 걸어둠. 디버그 레이어 출력을 확인</li>
+<li><b>인스턴스 수가 프레임마다 계속 늘어난다</b> → Append 카운터를 리셋 안 함(<code>initialCount = 0</code>) / bucket 방식에서 args InstanceCount를 0으로 안 돌려놓음</li>
+</ul>
+<ul class="chk">
+<li><b>bucket끼리 인스턴스 데이터가 섞인다</b> → <code>SV_InstanceID</code>에 StartInstanceLocation이 더해진다고 착각함. cbuffer 오프셋이나 per-instance VB 트릭을 쓴다</li>
+<li><b>카메라를 돌리면 1프레임 동안 물체가 깜빡인다</b> → 지난 프레임 HZB를 쓰고 있음. 2-pass로 바꾼다</li>
+<li><b>readback 붙이고 프레임이 튄다</b> → 복사하자마자 Map함. 3프레임 링 + <code>D3D11_MAP_FLAG_DO_NOT_WAIT</code></li>
+<li><b>indirect draw가 아무것도 안 그린다</b> → args의 IndexCountPerInstance 등을 초기값으로 안 채움 / args 버퍼에 <code>DRAWINDIRECT_ARGS</code> 플래그 누락</li>
+</ul>
+</div>
+</div></section>
+
+</main>
+
+<footer class="band" style="border-top:1px solid var(--rule)"><div class="wrap">
+<p>정리 순서: 깊이 → HZB → 컬링 CS → visibleIDs → CopyStructureCount → args → indirect draw → VS가 visibleIDs[SV_InstanceID]로 진짜 인스턴스를 찾는다. 이 전 과정이 GPU 안에서 끝난다.</p>
+</div></footer>
+
+<script>
+{
+  const btns = document.querySelectorAll('.copy');
+  for (const b of btns) {
+    b.addEventListener('click', async () => {
+      const pre = b.closest('.code').querySelector('pre');
+      const text = pre.textContent;
+      let ok = false;
+      try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+      if (!ok) {
+        const r = document.createRange();
+        r.selectNodeContents(pre);
+        const s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+        b.textContent = '선택됨, Ctrl+C';
+      } else {
+        b.textContent = '복사됨';
+      }
+      setTimeout(() => { b.textContent = '복사'; }, 1600);
+    });
+  }
+}
+</script>
+</body>
+</html>
