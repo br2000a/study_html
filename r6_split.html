@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>R6 분할면 고르기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* layout: 단일 컬럼 노트, 섹션마다 그림 → 짧은 설명 */
+:root{
+  --bg:#f5f7fa; --panel:#ffffff; --fg:#1b2230; --muted:#5b6577; --line:#c3cad6;
+  --accent:#2f6fd6; --ok:#1f8a57; --bad:#c2412d; --warn:#b06f12; --tint:#e9eff9;
+  --sans:"IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;
+  --mono:"JetBrains Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161d; --panel:#1a1f28; --fg:#e6e9ef; --muted:#9aa4b5; --line:#3a4351;
+  --accent:#6ea1ff; --ok:#45c486; --bad:#ff7a63; --warn:#e0aa4a; --tint:#1f2a3c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161d; --panel:#1a1f28; --fg:#e6e9ef; --muted:#9aa4b5; --line:#3a4351;
+  --accent:#6ea1ff; --ok:#45c486; --bad:#ff7a63; --warn:#e0aa4a; --tint:#1f2a3c; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15.5px;line-height:1.7;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:48px}
+h1{font-size:1.7rem;margin:0;text-wrap:balance}
+h2{font-size:1.25rem;margin:0 0 4px;text-wrap:balance}
+.q{color:var(--muted);font-size:.95rem;margin:0}
+p,li{max-width:66ch}
+section{display:flex;flex-direction:column;gap:14px}
+code{font-family:var(--mono);font-size:.88em;background:var(--tint);padding:1px 5px;border-radius:4px}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:480px;height:auto}
+.cap{font-size:.85rem;color:var(--muted);margin:6px 2px 0}
+.key{border-left:3px solid var(--accent);padding:4px 0 4px 14px;margin:0}
+.key b{color:var(--accent)}
+ul{margin:0;padding-left:20px}
+svg text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+svg .m{fill:var(--muted);font-size:12px}
+svg .mono{font-family:var(--mono);font-size:12px}
+svg .okt{fill:var(--ok);font-weight:600}
+svg .badt{fill:var(--bad);font-weight:600}
+svg .act{fill:var(--accent);font-weight:600}
+.node{fill:none;stroke:var(--fg);stroke-width:2}
+.shrink{fill:var(--tint);stroke:var(--accent);stroke-width:1.5;stroke-dasharray:6 4}
+.band{fill:var(--bad);opacity:.12}
+.ok{stroke:var(--ok);stroke-width:5;stroke-linecap:round}
+.bad{stroke:var(--bad);stroke-width:5;stroke-linecap:round}
+.warn{stroke:var(--warn);stroke-width:5;stroke-linecap:round}
+.wall{fill:var(--accent);fill-opacity:.25;stroke:var(--accent);stroke-width:2}
+.wallB{fill:var(--muted);fill-opacity:.2;stroke:var(--muted);stroke-width:2}
+.aabb{fill:none;stroke:var(--fg);stroke-width:1.2;stroke-dasharray:5 4}
+.diag{stroke:var(--warn);stroke-width:2.5}
+.split{stroke:var(--accent);stroke-width:2;stroke-dasharray:8 5}
+.tri{fill:var(--muted);fill-opacity:.25;stroke:var(--muted);stroke-width:1.5}
+.triL{fill:var(--ok);fill-opacity:.25;stroke:var(--ok);stroke-width:1.5}
+.triX{fill:var(--warn);fill-opacity:.3;stroke:var(--warn);stroke-width:1.5}
+.fb{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.fbA{fill:var(--tint);stroke:var(--accent);stroke-width:2}
+.fbB{fill:var(--panel);stroke:var(--bad);stroke-width:2}
+.arr{stroke:var(--muted);stroke-width:1.5;fill:none}
+.ah{fill:var(--muted)}
+</style>
+
+<main>
+<header>
+  <h1>R6 분할면 고르기, 그림으로</h1>
+  <p class="q"><code>CPCRenderTreeNode::GetSplitAxis()</code> :1425 / <code>ReduceTriCount()</code> :1523 (Packer_PC/PCRenderTreeNode.cpp)</p>
+</header>
+
+<!-- ───────── 1 ───────── -->
+<section>
+  <h2>1. 점수에 쓰는 AABB는 "오클루더 폴리 한 장"의 박스다</h2>
+  <p class="q">노드 박스와는 관계없다. 폴리 정점들의 min/max를 모은 것 (PCRenderTreeNode.h:314-322)</p>
+  <div class="fig">
+  <svg viewBox="0 0 560 290" role="img" aria-label="오클루더 폴리와 그 AABB, 대각선 비교">
+    <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+    <!-- wall A -->
+    <polygon class="aabb" points="80,250 280,160 280,30 80,120"/>
+    <polygon class="wall" points="80,250 280,160 280,70 220,57 110,126"/>
+    <line class="diag" x1="80" y1="250" x2="280" y2="30"/>
+    <text x="150" y="215" class="act">벽 A (오클루더 폴리)</text>
+    <text x="196" y="112" fill="var(--warn)" style="fill:var(--warn);font-weight:600">대각선 = 점수</text>
+    <text x="40" y="22" class="m">점선 = A의 AABB (정점 min/max)</text>
+    <!-- normal arrow -->
+    <line class="arr" x1="185" y1="150" x2="120" y2="178" marker-end="url(#a1)"/>
+    <text x="20" y="196" class="m">법선 N = ±X</text>
+    <text x="20" y="212" class="m">→ X 두께 0 (납작한 판)</text>
+    <!-- wall B -->
+    <polygon class="aabb" points="360,250 450,210 450,150 360,190"/>
+    <polygon class="wallB" points="360,250 450,210 450,150 360,190"/>
+    <line class="diag" x1="360" y1="250" x2="450" y2="150"/>
+    <text x="350" y="275">벽 B</text>
+    <text x="290" y="60" class="okt">A 대각선 길다 → A 선택</text>
+    <text x="290" y="80" class="badt">B 짧다 → 탈락</text>
+    <text x="290" y="110" class="m">폴리가 사각형이 아니어도</text>
+    <text x="290" y="126" class="m">박스는 꼭짓점을 감싼 직사각형</text>
+  </svg>
+  </div>
+  <p class="key"><b>점수 = 그 벽이 얼마나 큰가.</b> 후보 중 제일 큰 벽의 평면으로 노드를 자른다. 큰 벽일수록 뒤를 많이 가리니까 그 벽 기준으로 공간을 나누는 게 컬링에 유리하다는 휴리스틱이다.</p>
+</section>
+
+<!-- ───────── 2 ───────── -->
+<section>
+  <h2>2. 99% 박스: "노드 안을 실제로 관통하는 벽"만 후보로</h2>
+  <p class="q">위에서 내려다본 그림. 벽은 축 정렬 판이라 위에서 보면 선분이다.</p>
+  <div class="fig">
+  <svg viewBox="0 0 580 300" role="img" aria-label="노드 박스, 99퍼센트 축소 박스와 후보 벽 네 개">
+    <rect class="band" x="120" y="40" width="320" height="220"/>
+    <rect class="shrink" x="140" y="60" width="280" height="180"/>
+    <rect class="node" x="120" y="40" width="320" height="220"/>
+    <text x="122" y="32" class="m">실선 = 노드 박스</text>
+    <text x="300" y="32" class="m" style="fill:var(--accent)">점선 = 99% 축소 박스</text>
+    <text x="250" y="232" class="m">빨간 띠 = 버리는 1% (그림은 과장)</text>
+    <!-- A -->
+    <line class="ok" x1="290" y1="15" x2="290" y2="190"/>
+    <text x="298" y="120" class="okt">A 후보 ✔</text>
+    <text x="298" y="137" class="m">안쪽을 관통</text>
+    <!-- B -->
+    <line class="bad" x1="120" y1="90" x2="120" y2="220"/>
+    <text x="10" y="150" class="badt">B 제외 ✘</text>
+    <text x="10" y="167" class="m">경계면 위에 딱</text>
+    <text x="10" y="183" class="m">붙어 있음</text>
+    <!-- C -->
+    <line class="bad" x1="510" y1="70" x2="510" y2="230"/>
+    <text x="465" y="60" class="badt">C 제외 ✘</text>
+    <text x="465" y="252" class="m">조상 목록에서</text>
+    <text x="465" y="268" class="m">온 먼 벽</text>
+    <!-- D -->
+    <line class="warn" x1="200" y1="251" x2="380" y2="251"/>
+    <text x="200" y="285" style="fill:var(--warn);font-weight:600">D 제외 ✘</text>
+    <text x="268" y="285" class="m">경계 1% 이내 → 잘라봐야 종잇장 노드</text>
+  </svg>
+  </div>
+  <p>이 검사가 막는 건 세 종류다.</p>
+  <ul>
+    <li><b>C</b>: 후보를 조상 노드에서도 긁어오기 때문에 멀리 있는 벽이 섞여 들어온다. 박스와 안 겹치면 버린다.</li>
+    <li><b>B</b>: 그냥 겹침 검사(<code>&gt;=</code>)는 경계에 닿기만 해도 통과다. 두께 0인 판이 경계면 위에 있으면 원래 박스와는 "겹침"이 된다. 축소 박스와는 안 겹쳐서 걸러진다.</li>
+    <li><b>D</b>: 경계에 아주 가까운 면으로 자르면 얇은 판 같은 자식만 생긴다.</li>
+  </ul>
+</section>
+
+<!-- ───────── 2b ───────── -->
+<section>
+  <h2>2-1. "쓴 폴리에 표시하기"로는 왜 안 되나</h2>
+  <p class="q">벽 하나가 오클루더 폴리 두 장(A1, A2)으로 되어 있는 흔한 경우</p>
+  <div class="fig">
+  <svg viewBox="0 0 580 330" role="img" aria-label="같은 평면의 두 폴리가 자식 경계에 남는 과정">
+    <text x="20" y="22" style="font-weight:700">① 부모 노드: A1로 x=100에서 자름</text>
+    <rect class="node" x="30" y="50" width="220" height="200"/>
+    <line class="split" x1="140" y1="36" x2="140" y2="264"/>
+    <line class="ok" x1="140" y1="50" x2="140" y2="150"/>
+    <line class="warn" x1="140" y1="150" x2="140" y2="250"/>
+    <text x="148" y="100" class="okt">A1</text>
+    <text x="148" y="205" style="fill:var(--warn);font-weight:600">A2</text>
+    <text x="80" y="282" class="m mono">x=0</text><text x="128" y="282" class="m mono">x=100</text><text x="215" y="282" class="m mono">x=200</text>
+    <text x="20" y="306" class="m">A1, A2 둘 다 min.x = max.x = 100 → 걸침</text>
+    <text x="20" y="322" class="m">→ 둘 다 <tspan class="mono">부모</tspan>의 목록에 남는다</text>
+
+    <text x="300" y="22" style="font-weight:700">② 오른쪽 자식이 조상을 뒤짐</text>
+    <rect class="shrink" x="342" y="56" width="98" height="188"/>
+    <rect class="node" x="330" y="50" width="120" height="200"/>
+    <line class="warn" x1="330" y1="150" x2="330" y2="250"/>
+    <line class="ok" x1="330" y1="50" x2="330" y2="150" style="opacity:.35"/>
+    <text x="456" y="90" class="m">A1: "사용됨" 표시</text>
+    <text x="456" y="106" class="m">→ 걸러짐</text>
+    <text x="456" y="180" style="fill:var(--warn);font-weight:600">A2: 표시 없음</text>
+    <text x="456" y="196" class="m">→ 그대로 후보!</text>
+    <text x="318" y="282" class="m mono">x=100</text><text x="430" y="282" class="m mono">x=200</text>
+    <text x="300" y="306" class="badt">축소 없으면: A2로 x=100에서 또 자름</text>
+    <text x="300" y="322" class="m">= 박스 왼쪽 끝. 폭 0인 자식, ASSERT(:1561)</text>
+  </svg>
+  </div>
+  <p class="key"><b>표시는 폴리 단위라서 같은 평면 위의 다른 폴리를 못 막는다.</b> 막으려면 "쓴 평면"을 기록해두고 epsilon으로 비교해야 한다. 축소 박스는 그 비교를 위치만으로 공짜로 해준다. A2의 x는 [100,100]이고 축소 박스의 x는 [101,199]라서 안 겹친다.</p>
+  <p>그 외에, 분할에 쓴 적 없는 벽도 경계에 붙을 수 있다. 자식 박스는 <code>UpdateBounds()</code>가 삼각형에 딱 맞게 줄인다. 그래서 지오메트리가 벽에서 끝나면 그 벽 평면이 그대로 박스 경계가 된다. 이것도 표시 방식으로는 못 걸러낸다.</p>
+</section>
+
+<!-- ───────── 3 ───────── -->
+<section>
+  <h2>3. 2048 검사와 "둘 다 0개" 검사는 서로 다른 길에 있다</h2>
+  <div class="fig">
+  <svg viewBox="0 0 600 450" role="img" aria-label="ReduceTriCount 흐름도">
+    <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+    <rect class="fb" x="200" y="10" width="200" height="38" rx="6"/>
+    <text x="300" y="34" text-anchor="middle" class="mono">GetSplitAxis()</text>
+    <line class="arr" x1="300" y1="48" x2="300" y2="76" marker-end="url(#a2)"/>
+    <rect class="fb" x="180" y="78" width="240" height="44" rx="6"/>
+    <text x="300" y="105" text-anchor="middle">오클루더/스플리터 후보가 있나?</text>
+
+    <line class="arr" x1="230" y1="122" x2="130" y2="168" marker-end="url(#a2)"/>
+    <text x="100" y="146" class="act">있음 (bForced)</text>
+    <rect class="fbA" x="20" y="170" width="220" height="48" rx="6"/>
+    <text x="130" y="192" text-anchor="middle" class="act">2048 검사를 거치지 않음</text>
+    <text x="130" y="209" text-anchor="middle" class="m">삼각형이 5개든 0개든 자름</text>
+
+    <line class="arr" x1="370" y1="122" x2="470" y2="168" marker-end="url(#a2)"/>
+    <text x="440" y="146" class="m">없음</text>
+    <rect class="fb" x="370" y="170" width="200" height="48" rx="6"/>
+    <text x="470" y="199" text-anchor="middle">삼각형 ≥ 2048?</text>
+    <line class="arr" x1="570" y1="194" x2="590" y2="194"/>
+    <line class="arr" x1="590" y1="194" x2="590" y2="250"/>
+    <line class="arr" x1="590" y1="250" x2="572" y2="250" marker-end="url(#a2)"/>
+    <rect class="fb" x="460" y="232" width="110" height="36" rx="6"/>
+    <text x="515" y="255" text-anchor="middle" class="m">아니오 → 리프</text>
+
+    <line class="arr" x1="130" y1="218" x2="250" y2="290" marker-end="url(#a2)"/>
+    <line class="arr" x1="420" y1="218" x2="350" y2="290" marker-end="url(#a2)"/>
+    <text x="400" y="262" class="m">예 → 박스 중앙</text>
+    <rect class="fb" x="180" y="292" width="240" height="44" rx="6"/>
+    <text x="300" y="319" text-anchor="middle">삼각형을 왼/오/걸침으로 나눠 담기</text>
+
+    <line class="arr" x1="300" y1="336" x2="300" y2="362" marker-end="url(#a2)"/>
+    <rect class="fbB" x="180" y="364" width="240" height="44" rx="6"/>
+    <text x="300" y="391" text-anchor="middle">왼쪽 0개 &amp;&amp; 오른쪽 0개?</text>
+    <line class="arr" x1="420" y1="386" x2="458" y2="386" marker-end="url(#a2)"/>
+    <text x="465" y="382" class="badt">예 → 분할 취소</text>
+    <text x="465" y="399" class="m">자식 delete, 리프</text>
+    <line class="arr" x1="300" y1="408" x2="300" y2="432" marker-end="url(#a2)"/>
+    <text x="310" y="444" class="m">아니오 → 자식마다 ReduceTriCount() 재귀</text>
+  </svg>
+  </div>
+  <p class="key"><b>왼쪽 길(bForced)은 2048 검사를 아예 안 지난다.</b> 그래서 아래쪽 빨간 검사가 이 길의 유일한 브레이크다.</p>
+
+  <p>또 하나 헷갈리기 쉬운 점이 있다. "양쪽 0개"는 <b>삼각형이 적다</b>는 뜻이 아니다. 분할선에 걸친 삼각형은 자식으로 안 가고 부모에 남는다(<code>eSide_Intersect</code>). 그래서 이 조건은 "모든 삼각형이 분할선에 걸쳐 있다"는 뜻이다.</p>
+  <div class="fig">
+  <svg viewBox="0 0 580 250" role="img" aria-label="보통 분할과 모든 삼각형이 걸친 분할 비교">
+    <text x="20" y="20" style="font-weight:700">보통 경우</text>
+    <rect class="node" x="20" y="34" width="240" height="170"/>
+    <line class="split" x1="140" y1="26" x2="140" y2="212"/>
+    <polygon class="triL" points="40,60 105,62 72,112"/>
+    <polygon class="triL" points="175,150 245,172 205,100"/>
+    <polygon class="triX" points="105,140 185,145 150,192"/>
+    <text x="20" y="232" class="m">왼 1 · 오 1 · 걸침 1(부모에 남음) → 진행</text>
+
+    <text x="310" y="20" style="font-weight:700">전부 걸친 경우</text>
+    <rect class="node" x="310" y="34" width="240" height="170"/>
+    <line class="split" x1="430" y1="26" x2="430" y2="212"/>
+    <polygon class="triX" points="345,52 520,70 395,92"/>
+    <polygon class="triX" points="365,112 500,104 470,146"/>
+    <polygon class="triX" points="330,160 535,168 440,196"/>
+    <text x="310" y="232" class="badt">왼 0 · 오 0 · 걸침 3 → 분할 취소</text>
+  </svg>
+  </div>
+  <ul>
+    <li><b>bForced 길:</b> 큰 벽 평면이 이 노드의 삼각형을 전부 관통하는 경우. 예를 들어 바닥 폴리 몇 장이 전부 그 벽 아래를 지나간다.</li>
+    <li><b>2048 길:</b> 삼각형 3000개가 전부 박스 중앙선에 걸치는 경우. 드물지만 길쭉한 삼각형이 많으면 생길 수 있다.</li>
+  </ul>
+  <p>정리하면, 2048 검사는 <b>나누기 전에</b> "나눌 이유가 있나"를 보고, 둘 다 0개 검사는 <b>나눈 뒤에</b> "실제로 내려간 게 있나"를 본다.</p>
+</section>
+</main>
+
+</body>
+</html>

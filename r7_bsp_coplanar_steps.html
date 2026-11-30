@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>BSP 레이 한 걸음씩</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* layout: 규칙 3개 → 레이 선택 + 장면/트리 나란히 + 단계 설명(이전/다음) → 요약. r7_bsp_coplanar.html과 같은 토큰 */
+:root{
+  --bg:#f5f7fa; --panel:#ffffff; --fg:#1b2230; --muted:#5b6577; --line:#c3cad6; --faint:#dfe4eb;
+  --accent:#d6452f; --ok:#1f8a57; --bad:#c2412d; --warn:#b06f12; --tint:#e9eff9; --solid:#d9dde4; --wait:#8a5cd6;
+  --stone:#a0662a; --metal:#2f6fd6; --wall:#1f8a57;
+  --sans:"IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;
+  --mono:"JetBrains Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161d; --panel:#1a1f28; --fg:#e6e9ef; --muted:#9aa4b5; --line:#3a4351; --faint:#2c333e;
+  --accent:#ff7a63; --ok:#45c486; --bad:#ff7a63; --warn:#e0aa4a; --tint:#1f2a3c; --solid:#2a303b; --wait:#b496ff;
+  --stone:#e0a060; --metal:#6ea1ff; --wall:#45c486; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161d; --panel:#1a1f28; --fg:#e6e9ef; --muted:#9aa4b5; --line:#3a4351; --faint:#2c333e;
+  --accent:#ff7a63; --ok:#45c486; --bad:#ff7a63; --warn:#e0aa4a; --tint:#1f2a3c; --solid:#2a303b; --wait:#b496ff;
+  --stone:#e0a060; --metal:#6ea1ff; --wall:#45c486; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15.5px;line-height:1.7;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+main{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:44px}
+h1{font-size:1.7rem;margin:0;text-wrap:balance}
+h2{font-size:1.2rem;margin:0;text-wrap:balance}
+h3{font-size:1.05rem;margin:0}
+p{margin:0;max-width:70ch}
+.sub{color:var(--muted)}
+section{display:flex;flex-direction:column;gap:14px}
+code{font-family:var(--mono);font-size:.88em;background:var(--tint);padding:1px 5px;border-radius:4px}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:760px){.rules{grid-template-columns:1fr}}
+.rule{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.rule .k{font-family:var(--mono);font-size:.8rem;color:var(--muted)}
+.rule ol{margin:0;padding-left:20px}
+.note{border-left:3px solid var(--warn);padding:4px 0 4px 12px}
+.note b{color:var(--warn)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+.tabs button,.nav button{font:inherit;font-size:.95rem;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:6px 14px;cursor:pointer}
+.tabs button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:700}
+.tabs button:focus-visible,.nav button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nav button:disabled{opacity:.4;cursor:default}
+.dots{display:flex;gap:6px}
+.dots i{width:9px;height:9px;border-radius:50%;background:var(--faint);display:block}
+.dots i.on{background:var(--accent)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:760px){.stage{grid-template-columns:1fr}}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;overflow-x:auto;min-width:0}
+.fig .cap{font-size:.8rem;color:var(--muted);padding:0 4px 4px}
+.fig svg{display:block;width:100%;min-width:340px;height:auto}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.step h3 .n{font-family:var(--mono);color:var(--accent);margin-right:8px}
+.stack{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:.85rem;color:var(--muted)}
+.chip{font-family:var(--mono);font-size:.8rem;border-radius:6px;padding:1px 8px;border:1px solid var(--line)}
+.chip.wait{border-color:var(--wait);color:var(--wait)}
+.chip.cur{border-color:var(--accent);color:var(--accent);font-weight:700}
+.calc{font-family:var(--mono);font-size:.85rem;background:var(--tint);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:pre}
+.tw{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.93rem}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.84rem;color:var(--muted);font-weight:600}
+svg text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+svg .m{fill:var(--muted);font-size:11.5px}
+svg .lb{font-family:var(--mono);font-weight:600;font-size:13px}
+.solidf{fill:var(--solid)}
+.pa{stroke:var(--stone);stroke-width:6;stroke-linecap:round}
+.pb{stroke:var(--metal);stroke-width:6;stroke-linecap:round}
+.pw{stroke:var(--wall);stroke-width:6;stroke-linecap:round}
+.ghost{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 5;fill:none;opacity:.7}
+.seg{stroke:var(--accent);stroke-width:4;stroke-linecap:round;fill:none}
+.hl{fill:none;stroke-width:16;stroke-linecap:round;opacity:.28}
+.edge{stroke:var(--line);stroke-width:1.5}
+.edge.on{stroke:var(--accent);stroke-width:3}
+.nd{fill:var(--panel);stroke:var(--fg);stroke-width:1.5}
+.nd.leafin{fill:var(--tint)} .nd.leafout{fill:var(--solid)} .nd.ph{fill:none;stroke-dasharray:5 4;stroke:var(--muted)}
+.nd.cur{stroke:var(--accent);stroke-width:3.5}
+.nd.wait{stroke:var(--wait);stroke-width:3;stroke-dasharray:6 3}
+.tag{font-size:11px;font-weight:700}
+@media (prefers-reduced-motion:no-preference){.seg,.nd,.edge{transition:all .2s}}
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:10px">
+  <h1>BSP 레이 한 걸음씩</h1>
+  <p class="sub"><code>r7_bsp_coplanar.html</code> 3번 표를 단계별로 풀어 쓴 페이지. 장면과 트리는 그 페이지와 같다(바닥 A 돌, 바닥 B 금속, 벽 W). 따라가는 코드는 <code>InternalIntersectLineNode</code> (intersect_line.cpp:54).</p>
+</header>
+
+<section>
+  <h2>1. 노드 하나에서 하는 일은 딱 세 가지</h2>
+  <p>레이는 선분 <code>point1 → point2</code>다. 노드에 오면 두 끝점이 노드 평면에서 얼마나 떨어졌는지(<code>DistTo</code>, 법선 쪽이 +)를 재고, 결과에 따라 셋 중 하나를 한다.</p>
+  <div class="rules">
+    <div class="rule"><span class="k">:71 둘 다 +</span><h3>둘 다 앞</h3><p>앞 자식으로 그냥 내려간다. 이 노드 폴리는 볼 필요 없다(평면을 안 건드리니까).</p></div>
+    <div class="rule"><span class="k">:75 둘 다 −</span><h3>둘 다 뒤</h3><p>뒤 자식으로 그냥 내려간다.</p></div>
+    <div class="rule"><span class="k">:79 부호가 다름</span><h3>평면을 가로지름</h3>
+      <ol>
+        <li><b>시작점 쪽 자식</b>을 먼저 판다. 선분을 평면 조금 너머까지 잘라서 넘긴다(재귀, :97).</li>
+        <li>거기서 명중이 나오면 끝.</li>
+        <li>없으면, 앞→뒤로 지나갔을 때만 교차점이 <b>이 노드 폴리 안</b>인지 본다(<code>InsideConvex</code>, :112). 안이면 명중.</li>
+        <li>아니면 평면 너머 남은 조각을 들고 반대쪽 자식으로 간다(:141).</li>
+      </ol></div>
+  </div>
+  <p><b>리프(IN/OUT)에 닿으면 아무것도 안 하고 "못 찾음"을 돌려준다.</b> 막힌 리프(OUT)에 들어가도 멈추지 않는다. 멈추는 건 오직 3번, 폴리 안에 교차점이 들었을 때뿐이다.</p>
+  <p class="note"><b>핵심은 1번의 "기다림"이다.</b> 가로지르는 노드는 자기 폴리를 바로 검사하지 않는다. 시작점 쪽 자식을 끝까지 다 판 뒤에야 검사한다. 시작점 쪽에 있는 것이 레이 시작에 더 가까우니, 가까운 면부터 맞히기 위해서다. 아래 단계에서 보라색 점선 노드가 이렇게 기다리는 노드다.</p>
+</section>
+
+<section>
+  <h2>2. 직접 따라가기</h2>
+  <div class="tabs" role="group" aria-label="레이 선택" id="tabs"></div>
+  <div class="stage">
+    <div class="fig"><div class="cap">장면 (옆에서 본 모습). 빨간 실선 = 지금 노드가 받은 선분</div>
+      <svg id="scene" viewBox="0 0 540 320" role="img" aria-label="장면과 현재 선분"></svg></div>
+    <div class="fig"><div class="cap">트리. 빨강 = 지금 노드, 보라 점선 = 결과 기다리는 노드</div>
+      <svg id="tree" viewBox="0 0 540 320" role="img" aria-label="BSP 트리와 현재 위치"></svg></div>
+  </div>
+  <div class="step" aria-live="polite">
+    <h3 id="stitle"></h3>
+    <div class="stack" id="sstack"></div>
+    <div class="calc" id="scalc"></div>
+    <p id="sbody"></p>
+  </div>
+  <div class="nav">
+    <button id="prev" type="button">← 이전</button>
+    <button id="next" type="button">다음 →</button>
+    <div class="dots" id="dots"></div>
+    <span class="sub" style="font-size:.85rem">키보드 ← → 도 된다</span>
+  </div>
+</section>
+
+<section>
+  <h2>3. 세 발 요약</h2>
+  <div class="tw"><table>
+    <tr><th>레이</th><th>방문 순서</th><th>무슨 일이 있었나</th><th>결과</th></tr>
+    <tr><td>① x=15 아래로</td><td>A → B → W → IN, B로 복귀</td><td>A가 기다리는 동안 B가 먼저 자기 폴리를 검사. (15,0)은 B 안</td><td><b>B · 금속</b></td></tr>
+    <tr><td>② x=5 아래로</td><td>A → B → W → IN, B로 복귀 → 허상 OUT, A로 복귀</td><td>B 검사 실패 → B 뒤로 갔지만 리프라 못 찾음 → 기다리던 A가 검사. (5,0)은 A 안</td><td><b>A · 돌</b></td></tr>
+    <tr><td>③ y=5 오른쪽으로</td><td>A → B → W → IN, W로 복귀</td><td>A, B 평면은 안 건드림(둘 다 앞). W만 가로지름. (20,5)는 W 안</td><td><b>W · 벽</b></td></tr>
+  </table></div>
+  <p>같은 평면 y=0을 A와 B가 공유해도 재질이 섞이지 않는 이유: 평면이 같아도 <b>검사하는 윤곽은 각 노드 자기 폴리</b>다. ①에서 A는 아예 검사할 기회가 없었고, ②에서 B는 검사했지만 윤곽 밖이라 넘겼다.</p>
+</section>
+</main>
+
+<script>
+(function(){
+const X = x => 40 + 18*x, Y = y => 230 - 15*y;
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent, text){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(text!=null) e.textContent=text; if(parent) parent.appendChild(e); return e; }
+
+const POLY = { A:[[0,0],[10,0]], B:[[10,0],[20,0]], W:[[20,0],[20,10]] };
+const PCOL = { A:'var(--stone)', B:'var(--metal)', W:'var(--wall)' };
+
+const T = {
+  A:{x:305,y:46,w:150,label:'A · y=0',cls:'',parent:null},
+  OUTA:{x:435,y:126,w:90,label:'OUT',cls:'leafout',parent:'A',side:'뒤'},
+  B:{x:185,y:126,w:150,label:'B · y=0',cls:'',parent:'A',side:'앞'},
+  PH:{x:290,y:206,w:120,label:'OUT (허상)',cls:'ph',parent:'B',side:'뒤'},
+  W:{x:105,y:206,w:130,label:'W · x=20',cls:'',parent:'B',side:'앞'},
+  IN:{x:60,y:286,w:80,label:'IN',cls:'leafin',parent:'W',side:'앞'},
+  OUTW:{x:170,y:286,w:80,label:'OUT',cls:'leafout',parent:'W',side:'뒤'}
+};
+
+const R = {
+ 1:{name:'① x=15 아래로', from:[15,8], to:[15,-4], steps:[
+  {node:'A', seg:[[15,8],[15,-0.12]], path:['A'], wait:[],
+   t:'A 노드: 평면 y=0을 가로지른다',
+   c:'시작 (15,8)  → 거리 +8  (앞)\n끝   (15,-4) → 거리 −4  (뒤)\n부호가 다름 → 가로지름. 시작이 앞이니 앞 자식(B)부터',
+   b:'규칙 3-1. A는 자기 폴리를 <b>지금 검사하지 않는다</b>. 선분을 y=0 바로 아래(y=−0.12)까지 잘라 앞 자식 B에게 넘기고, B 쪽 결과를 기다린다. 빨간 실선이 B가 받는 선분이다.'},
+  {node:'B', seg:[[15,8],[15,-0.08]], path:['A','B'], wait:['A'],
+   t:'B 노드: 같은 평면 y=0, 또 가로지른다',
+   c:'시작 (15,8)     → 거리 +8\n끝   (15,−0.12) → 거리 −0.12\n부호가 다름 → 가로지름. 앞 자식(W)부터',
+   b:'B는 A의 앞 자식인데 평면이 A와 똑같이 y=0이다. A가 선분을 평면 <b>조금 너머</b>까지 넘겨줬기 때문에 B 입장에서도 끝점이 뒤에 있다. 그래서 B도 가로지름으로 처리하고, 자기 폴리 검사를 미룬 채 앞 자식 W로 간다.'},
+  {node:'W', seg:[[15,8],[15,-0.08]], path:['A','B','W'], wait:['A','B'],
+   t:'W 노드: 평면 x=20은 안 건드린다',
+   c:'W 평면 x=20, 법선은 왼쪽(−x)\n시작·끝 모두 x=15 → 거리 +5, +5\n둘 다 앞 → 앞 자식으로 그냥 이동',
+   b:'규칙 1. 선분이 x=20 평면에 닿지도 않으니 W 폴리는 볼 필요가 없다. 앞 자식(IN 리프)으로 내려간다.'},
+  {node:'IN', seg:[[15,8],[15,-0.08]], path:['A','B','W','IN'], wait:['A','B'],
+   t:'IN 리프: 아무것도 없음',
+   c:'리프 → while 루프 종료 → return FALSE',
+   b:'리프에는 폴리가 없다. "여기선 못 찾았다"를 돌려준다. W는 가로지른 게 아니라 그냥 지나간 노드라 기다리지 않았으므로, 결과는 기다리던 <b>B</b>에게 돌아간다.'},
+  {node:'B', seg:[[15,8],[15,-0.08]], path:['A','B'], wait:['A'], test:{pt:[15,0], poly:'B', ok:true},
+   t:'B로 복귀: 이제야 B 폴리 검사',
+   c:'앞 자식 결과: 못 찾음\n앞→뒤로 지나감? 예\n교차점 (15,0) 이 B 폴리(x 10~20) 안? 예',
+   b:'규칙 3-3. 앞쪽에서 아무것도 못 찾았으니 B가 자기 폴리를 검사한다. 교차점이 B 윤곽 안에 들었다 → <b>명중</b>. <code>m_pNodeHit = B</code>.'},
+  {node:'A', seg:null, path:['A'], wait:[], hit:'B',
+   t:'A로 복귀: 결과를 그대로 위로 전달',
+   c:'앞 자식 결과: 명중(B) → return TRUE',
+   b:'규칙 3-2. 앞 자식에서 이미 명중이 나왔으니 <b>A 폴리는 검사조차 하지 않고</b> 끝낸다. 최종 결과 <b>B · 금속</b>.'}
+ ]},
+ 2:{name:'② x=5 아래로', from:[5,8], to:[5,-4], steps:[
+  {node:'A', seg:[[5,8],[5,-0.12]], path:['A'], wait:[],
+   t:'A 노드: 가로지른다 (①과 같음)',
+   c:'시작 (5,8) → +8,  끝 (5,−4) → −4\n가로지름. 앞 자식(B)부터',
+   b:'①과 똑같다. A는 기다리고, 잘린 선분을 B에게 넘긴다.'},
+  {node:'B', seg:[[5,8],[5,-0.08]], path:['A','B'], wait:['A'],
+   t:'B 노드: 가로지른다 (①과 같음)',
+   c:'시작 +8, 끝 −0.12 → 가로지름. 앞 자식(W)부터',
+   b:'B도 기다리고 W로 간다. B 폴리(x 10~20)는 이 레이와 상관없지만, 여기선 평면 y=0만 보고 판단하니 B는 아직 그걸 모른다.'},
+  {node:'W', seg:[[5,8],[5,-0.08]], path:['A','B','W'], wait:['A','B'],
+   t:'W 노드: 안 건드림 → 앞으로',
+   c:'x=5 → 거리 +15, +15 → 둘 다 앞',
+   b:'규칙 1. 앞 자식으로 그냥 이동.'},
+  {node:'IN', seg:[[5,8],[5,-0.08]], path:['A','B','W','IN'], wait:['A','B'],
+   t:'IN 리프: 못 찾음',
+   c:'return FALSE → B로',
+   b:'①과 같다. 결과는 기다리던 B로 돌아간다.'},
+  {node:'B', seg:[[5,0.08],[5,-0.08]], path:['A','B'], wait:['A'], test:{pt:[5,0], poly:'B', ok:false},
+   t:'B로 복귀: B 폴리 검사 → 실패',
+   c:'교차점 (5,0) 이 B 폴리(x 10~20) 안? 아니오\n→ 선분 앞부분을 평면 바로 위(y=0.08)까지 버림\n→ 남은 조각 (5,0.08)→(5,−0.08) 들고 뒤 자식으로',
+   b:'여기서 ①과 갈린다. 교차점이 B 윤곽 밖이라 명중이 아니다. 규칙 3-4: 평면 너머 남은 조각을 들고 B의 <b>뒤 자식</b>으로 간다. 빨간 선분은 y=0 근처의 아주 짧은 조각이다(그림에선 동그라미로 표시).'},
+  {node:'PH', seg:[[5,0.08],[5,-0.08]], path:['A','B','PH'], wait:['A'],
+   t:'B의 뒤 = 허상 OUT 리프: 못 찾음',
+   c:'리프 → return FALSE\nB 호출 전체가 FALSE로 끝남 → A로',
+   b:'B 뒤 리프는 "y&lt;0 이면서 A 앞(y&gt;0)"인 공간이라 실제로는 존재하지 않는다. 하지만 레이 입장에선 그냥 리프다. 아무것도 안 하고 "못 찾음". 이걸로 A가 앞 자식(B 서브트리)에 맡긴 일이 <b>못 찾음</b>으로 끝났다.'},
+  {node:'A', seg:null, path:['A'], wait:[], test:{pt:[5,0], poly:'A', ok:true}, hit:'A',
+   t:'A로 복귀: 드디어 A 폴리 검사 → 명중',
+   c:'앞 자식 결과: 못 찾음\n앞→뒤로 지나감? 예\n교차점 (5,0) 이 A 폴리(x 0~10) 안? 예',
+   b:'맨 처음부터 기다리던 A가 이제 자기 폴리를 검사한다. (5,0)은 A 윤곽 안 → <b>명중</b>. 최종 결과 <b>A · 돌</b>. 같은 평면을 B가 먼저 봤지만 윤곽이 달라 넘겼기 때문에 재질이 섞이지 않았다.'}
+ ]},
+ 3:{name:'③ y=5 오른쪽으로', from:[12,5], to:[24,5], steps:[
+  {node:'A', seg:[[12,5],[24,5]], path:['A'], wait:[],
+   t:'A 노드: 평면 y=0을 안 건드린다',
+   c:'시작 (12,5) → +5,  끝 (24,5) → +5\n둘 다 앞 → 앞 자식(B)으로 그냥 이동',
+   b:'규칙 1. 레이가 바닥 높이에 닿지 않으니 A는 기다리지도, 검사하지도 않는다. 선분은 그대로 B에게 간다.'},
+  {node:'B', seg:[[12,5],[24,5]], path:['A','B'], wait:[],
+   t:'B 노드: 역시 안 건드림',
+   c:'+5, +5 → 둘 다 앞 → W로',
+   b:'B도 평면 y=0이라 결과가 A와 같다. 같은 평면 노드를 하나 더 지나가는 비용이 여기서 드는 거리 계산 두 번이다.'},
+  {node:'W', seg:[[12,5],[20.12,5]], path:['A','B','W'], wait:[],
+   t:'W 노드: 평면 x=20을 가로지른다',
+   c:'W 법선은 왼쪽(−x), 거리 = 20 − x\n시작 x=12 → +8 (앞),  끝 x=24 → −4 (뒤)\n가로지름. 앞 자식(IN)부터',
+   b:'규칙 3-1. W가 기다리고, x=20 조금 너머(x=20.12)까지 자른 선분을 앞 자식 IN에게 넘긴다.'},
+  {node:'IN', seg:[[12,5],[20.12,5]], path:['A','B','W','IN'], wait:['W'],
+   t:'IN 리프: 못 찾음',
+   c:'return FALSE → W로',
+   b:'리프라서 못 찾음. 기다리던 W로 돌아간다.'},
+  {node:'W', seg:null, path:['A','B','W'], wait:[], test:{pt:[20,5], poly:'W', ok:true}, hit:'W',
+   t:'W로 복귀: W 폴리 검사 → 명중',
+   c:'앞→뒤로 지나감? 예\n교차점 (20,5) 가 W 폴리(y 0~10) 안? 예',
+   b:'<b>명중</b>. A와 B는 지나가기만 했고 기다리는 노드가 아니었으므로 TRUE가 그대로 위로 올라간다. 최종 결과 <b>W · 벽</b>.'}
+ ]}
+};
+
+let cur = 1, idx = 0;
+const scene = document.getElementById('scene'), tree = document.getElementById('tree');
+
+function drawScene(r, s){
+  scene.textContent='';
+  el('rect',{class:'solidf',x:40,y:230,width:450,height:80},scene);
+  el('rect',{class:'solidf',x:400,y:80,width:90,height:150},scene);
+  if(s.test){ const p=POLY[s.test.poly]; el('line',{class:'hl',x1:X(p[0][0]),y1:Y(p[0][1]),x2:X(p[1][0]),y2:Y(p[1][1]),stroke:PCOL[s.test.poly]},scene); }
+  el('line',{class:'pa',x1:X(0),y1:Y(0),x2:X(10),y2:Y(0)},scene);
+  el('line',{class:'pb',x1:X(10),y1:Y(0),x2:X(20),y2:Y(0)},scene);
+  el('line',{class:'pw',x1:X(20),y1:Y(0),x2:X(20),y2:Y(10)},scene);
+  el('text',{x:X(4),y:252,class:'lb',style:'fill:var(--stone)'},scene,'A 돌');
+  el('text',{x:X(13),y:252,class:'lb',style:'fill:var(--metal)'},scene,'B 금속');
+  el('text',{x:X(20)+8,y:Y(9),class:'lb',style:'fill:var(--wall)'},scene,'W');
+  el('text',{x:34,y:310,class:'m'},scene,'x=0'); el('text',{x:X(10)-12,y:310,class:'m'},scene,'x=10'); el('text',{x:X(20)-12,y:310,class:'m'},scene,'x=20');
+  el('text',{x:496,y:226,class:'m'},scene,'y=0');
+  el('line',{class:'ghost',x1:X(r.from[0]),y1:Y(r.from[1]),x2:X(r.to[0]),y2:Y(r.to[1])},scene);
+  el('circle',{cx:X(r.from[0]),cy:Y(r.from[1]),r:4,fill:'var(--muted)'},scene);
+  el('text',{x:X(r.from[0])+8,y:Y(r.from[1])-6,class:'m'},scene,'시작 ('+r.from.join(',')+')');
+  el('text',{x:X(r.to[0])+8,y:Y(r.to[1])+(r.to[1]<0?4:-8),class:'m'},scene,'끝 ('+r.to.join(',')+')');
+  if(s.seg){
+    const [a,b]=s.seg;
+    el('line',{class:'seg',x1:X(a[0]),y1:Y(a[1]),x2:X(b[0]),y2:Y(b[1])},scene);
+    if(Math.abs(a[1]-b[1])<1 && a[0]===b[0]) el('circle',{cx:X(a[0]),cy:Y(0),r:9,fill:'none',stroke:'var(--accent)','stroke-width':2.5},scene);
+  }
+  if(s.test){
+    const [px,py]=s.test.pt, c=s.test.ok?'var(--ok)':'var(--bad)';
+    el('circle',{cx:X(px),cy:Y(py),r:7,fill:c,stroke:'var(--panel)','stroke-width':2},scene);
+    const lbl='('+px+','+py+') '+s.test.poly+' 안? '+(s.test.ok?'예':'아니오');
+    const lx = s.test.poly==='W' ? X(px)-160 : X(px)-40;
+    const ly = s.test.poly==='W' ? Y(py)-14 : Y(py)-18;
+    el('text',{x:lx,y:ly,class:'lb',style:'fill:'+c},scene,lbl);
+  }
+  if(s.hit) el('text',{x:60,y:40,class:'lb',style:'fill:var(--ok);font-size:15px'},scene,'결과: '+({A:'A · 돌',B:'B · 금속',W:'W · 벽'})[s.hit]+' 명중');
+}
+
+function drawTree(s){
+  tree.textContent='';
+  const H=32;
+  for(const id in T){ const n=T[id]; if(!n.parent) continue; const p=T[n.parent];
+    const on = s.path.includes(id) && s.path.includes(n.parent);
+    el('line',{class:'edge'+(on?' on':''),x1:p.x,y1:p.y+H/2,x2:n.x,y2:n.y-H/2},tree);
+    el('text',{x:(p.x+n.x)/2+(n.x<p.x?-22:8),y:(p.y+n.y)/2+4,class:'m'},tree,n.side);
+  }
+  for(const id in T){ const n=T[id];
+    let cls='nd '+n.cls; if(id===s.node) cls+=' cur'; else if(s.wait.includes(id)) cls+=' wait';
+    el('rect',{class:cls,x:n.x-n.w/2,y:n.y-H/2,width:n.w,height:H,rx:6},tree);
+    el('text',{x:n.x,y:n.y+5,'text-anchor':'middle',class:'lb',style:id==='PH'?'fill:var(--muted)':''},tree,n.label);
+    if(s.wait.includes(id) && id!==s.node) el('text',{x:n.x+n.w/2+6,y:n.y+4,class:'tag',style:'fill:var(--wait)'},tree,'대기');
+    if(id===s.node) el('text',{x:n.x+n.w/2+6,y:n.y+4,class:'tag',style:'fill:var(--accent)'},tree,'지금');
+  }
+}
+
+function render(){
+  const r=R[cur], s=r.steps[idx];
+  drawScene(r,s); drawTree(s);
+  document.getElementById('stitle').innerHTML='<span class="n">'+(idx+1)+'/'+r.steps.length+'</span>'+s.t;
+  document.getElementById('scalc').textContent=s.c;
+  document.getElementById('sbody').innerHTML=s.b;
+  const st=document.getElementById('sstack');
+  st.textContent='호출 스택 (재귀): ';
+  s.wait.filter(w=>w!==s.node).forEach(w=>{ const c=document.createElement('span'); c.className='chip wait'; c.textContent=w+' 대기'; st.appendChild(c); st.appendChild(document.createTextNode(' › ')); });
+  const c=document.createElement('span'); c.className='chip cur'; c.textContent=T[s.node].label+' 처리 중'; st.appendChild(c);
+  document.getElementById('prev').disabled = idx===0;
+  document.getElementById('next').disabled = idx===r.steps.length-1;
+  const d=document.getElementById('dots'); d.textContent='';
+  r.steps.forEach((_,i)=>{ const e=document.createElement('i'); if(i<=idx) e.className='on'; d.appendChild(e); });
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed', String(+b.dataset.r===cur)));
+}
+
+const tabs=document.getElementById('tabs');
+for(const k in R){ const b=document.createElement('button'); b.type='button'; b.dataset.r=k; b.textContent=R[k].name; b.onclick=()=>{cur=+k; idx=0; render();}; tabs.appendChild(b); }
+document.getElementById('prev').onclick=()=>{ if(idx>0){idx--;render();} };
+document.getElementById('next').onclick=()=>{ if(idx<R[cur].steps.length-1){idx++;render();} };
+document.addEventListener('keydown',e=>{ if(e.key==='ArrowRight') document.getElementById('next').click(); if(e.key==='ArrowLeft') document.getElementById('prev').click(); });
+render();
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>월드트리 선분 검색</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* 레이아웃: 상단 호출 사슬 지도 → 탭 4개. 각 탭 = [XZ 평면 그림 | 코드 + 단계 설명] 두 칸, 좁으면 한 칸 */
+:root{
+  --bg:#eef1f4; --panel:#ffffff; --ink:#18212b; --muted:#5d6874; --line:#d3d9e0; --grid:#e6eaee; --gridm:#cdd4dc;
+  --accent:#2453c2; --seg:#d06a12; --plane:#7b3fc4; --hit:#1d8a4b; --miss:#c7362f; --cb:#e0ab00;
+  --hl:#fff1bd; --hlbar:#e0ab00; --boxfill:rgba(36,83,194,.07); --hitfill:rgba(29,138,75,.12); --missfill:rgba(199,54,47,.10);
+  --objfill:#e4e8ed; --codebg:#f6f8fa;
+  --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11161c; --panel:#192029; --ink:#e3e8ee; --muted:#98a4b1; --line:#2d3743; --grid:#1f2731; --gridm:#2c3642;
+  --accent:#7ea3ff; --seg:#f2954a; --plane:#b88ef2; --hit:#4fc380; --miss:#f06b62; --cb:#f2c94c;
+  --hl:#3b3418; --hlbar:#f2c94c; --boxfill:rgba(126,163,255,.10); --hitfill:rgba(79,195,128,.14); --missfill:rgba(240,107,98,.13);
+  --objfill:#2a333e; --codebg:#141a21; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161c; --panel:#192029; --ink:#e3e8ee; --muted:#98a4b1; --line:#2d3743; --grid:#1f2731; --gridm:#2c3642;
+  --accent:#7ea3ff; --seg:#f2954a; --plane:#b88ef2; --hit:#4fc380; --miss:#f06b62; --cb:#f2c94c;
+  --hl:#3b3418; --hlbar:#f2c94c; --boxfill:rgba(126,163,255,.10); --hitfill:rgba(79,195,128,.14); --missfill:rgba(240,107,98,.13);
+  --objfill:#2a333e; --codebg:#141a21; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 48px}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1{font-size:26px;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h2{font-size:19px;margin:0;text-wrap:balance}
+p{margin:0}
+code,.mono{font-family:var(--f-mono);font-size:.9em}
+.lead{color:var(--muted);max-width:70ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+/* 호출 사슬 */
+.chain{display:flex;flex-direction:column;gap:4px;font-family:var(--f-mono);font-size:13px}
+.chain button{all:unset;cursor:pointer;display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:baseline;padding:6px 10px;border-radius:6px}
+.chain button:hover,.chain button:focus-visible{background:var(--codebg);outline:1px solid var(--line)}
+.chain .fn{white-space:pre;color:var(--ink);font-weight:600}
+.chain .what{font-family:var(--f-body);font-size:14px;color:var(--muted)}
+.chain .top{padding:6px 10px;color:var(--muted)}
+.chain .loop{color:var(--accent)}
+@media (max-width:700px){.chain button{grid-template-columns:1fr}.chain .fn{white-space:pre-wrap}}
+/* 탭 */
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button{font:600 14px var(--f-body);color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tab{display:flex;flex-direction:column;gap:14px}
+.sum{font-size:16px;max-width:80ch}
+.sum b{color:var(--accent)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:960px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+/* 컨트롤 */
+.ctrl{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ctrl .lab{font-size:12px;color:var(--muted);letter-spacing:.04em;margin-right:4px}
+.btn{font:500 13px var(--f-body);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.on{border-color:var(--accent);color:var(--accent);background:var(--boxfill)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.nav .big{font-weight:600;padding:7px 14px}
+.nav .count{font-family:var(--f-mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:64px;text-align:center}
+.hint{font-size:12.5px;color:var(--muted)}
+svg.scene{width:100%;height:auto;display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;user-select:none}
+/* 설명 */
+.explain{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-height:120px}
+.explain .st{font-size:12px;letter-spacing:.06em;color:var(--accent);font-weight:700}
+.explain code{background:var(--codebg);padding:1px 5px;border-radius:4px}
+.explain .calc{font-family:var(--f-mono);font-size:13.5px;background:var(--codebg);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:pre}
+.t-hit{color:var(--hit);font-weight:700}.t-miss{color:var(--miss);font-weight:700}.t-pl{color:var(--plane);font-weight:600}.t-seg{color:var(--seg);font-weight:600}
+/* 코드 */
+.code{background:var(--codebg);border:1px solid var(--line);border-radius:8px;font-family:var(--f-mono);font-size:12.5px;line-height:1.55;overflow:auto;max-height:440px;padding:6px 0}
+.ln{display:flex;white-space:pre;padding:0 10px 0 0;border-left:3px solid transparent}
+.ln .no{width:30px;flex:none;text-align:right;padding-right:10px;color:var(--muted);opacity:.6;font-variant-numeric:tabular-nums}
+.ln.on{background:var(--hl);border-left-color:var(--hlbar)}
+.ln.on .no{opacity:1;color:var(--ink)}
+.kw{color:var(--accent)} .cm{color:var(--muted);font-style:italic}
+.vars{width:100%;border-collapse:collapse;font-size:13px}
+.vars td{padding:4px 8px;border-top:1px solid var(--line);vertical-align:top}
+.vars td:first-child{font-family:var(--f-mono);color:var(--muted);white-space:nowrap;width:1%}
+.vars td:last-child{font-family:var(--f-mono);font-variant-numeric:tabular-nums;word-break:break-word}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:4px}
+.steps button{all:unset;cursor:pointer;display:block;width:100%;box-sizing:border-box;font-size:13px;padding:3px 8px;border-radius:4px;color:var(--muted)}
+.steps button:hover{background:var(--codebg)}
+.steps button.on{background:var(--hl);color:var(--ink);font-weight:600}
+.steps button.done{color:var(--ink)}
+.steps .d{display:inline-block}
+.note{font-size:14px;color:var(--muted);border-top:1px dashed var(--line);padding-top:10px;max-width:90ch}
+.note b{color:var(--ink)}
+details summary{cursor:pointer;font-weight:600;font-size:14px}
+/* SVG */
+.gl{stroke:var(--grid);stroke-width:1}.gm{stroke:var(--gridm);stroke-width:1}
+.ax{fill:var(--muted);font:10px var(--f-mono)}
+.box{fill:var(--boxfill);stroke:var(--ink);stroke-width:1.5}
+.seg{stroke:var(--seg);stroke-width:3;stroke-linecap:round}
+.segt{stroke:var(--seg);stroke-width:9;stroke-linecap:round;opacity:.28}
+.plane{stroke:var(--plane);stroke-width:1.5;stroke-dasharray:6 5;fill:none}
+.edge{stroke:var(--plane);stroke-width:6;stroke-linecap:round;opacity:.9}
+.edge.faint{opacity:.3}.edge.hit{stroke:var(--hit)}.edge.miss{stroke:var(--miss);opacity:.5}
+.ext{stroke:var(--miss);stroke-width:2;stroke-dasharray:2 4;fill:none}
+.half{fill:var(--plane);opacity:.07}
+.slab{fill:var(--muted);opacity:.07}.slab.on{fill:var(--miss);opacity:.15}
+.proj{stroke:var(--muted);stroke-width:1.2;stroke-dasharray:3 3}
+.bar{stroke:var(--muted);stroke-width:3;stroke-linecap:round}.bar.on{stroke:var(--plane);stroke-width:5}
+.pt{stroke:var(--panel);stroke-width:2}.pt.hit{fill:var(--hit)}.pt.miss{fill:var(--miss)}.pt.n{fill:var(--plane)}
+.handle{fill:var(--seg);stroke:var(--panel);stroke-width:2.5;cursor:grab;touch-action:none}
+.handle:hover{stroke:var(--ink)}
+.lbl{fill:var(--ink);font:600 12px var(--f-body);paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.lbl.m{fill:var(--muted);font-weight:500}.lbl.hit{fill:var(--hit)}.lbl.miss{fill:var(--miss)}.lbl.pl{fill:var(--plane)}.lbl.ac{fill:var(--accent)}.lbl.sg{fill:var(--seg)}
+.lbl.big{font-size:15px;font-weight:700}
+.node{fill:none;stroke:var(--gridm);stroke-width:1.5}
+.node.vis{fill:var(--hitfill)}.node.rej{fill:var(--missfill)}
+.node.stk{stroke:var(--accent);stroke-width:2;stroke-dasharray:5 3}
+.node.cur{stroke:var(--accent);stroke-width:3.5;stroke-dasharray:none}
+.node.test{stroke:var(--ink);stroke-width:3}
+.ctr{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:3 3}
+.obj{fill:var(--objfill);stroke:var(--muted);stroke-width:1}
+.obj.called{fill:var(--cb);stroke:var(--ink)}
+.obj.hot{stroke:var(--ink);stroke-width:3}
+.obj.skip{stroke:var(--miss);stroke-width:3;stroke-dasharray:3 2}
+.olbl{fill:var(--ink);font:600 11px var(--f-body)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <h1>월드트리 선분 검색 따라가기</h1>
+    <p class="lead">레이캐스트가 <code>world_tree.cpp</code>의 쿼드트리를 타고 내려가는 네 함수. 그림은 전부 <b>위에서 내려다본 XZ 평면</b>이야. 이 함수들은 Y(높이)를 아예 안 보기 때문에, 코드에서 "평면"이라고 부르는 건 그림에서 <b>직선</b>으로 보여.</p>
+  </header>
+
+  <section class="card" aria-label="호출 사슬">
+    <div class="chain">
+      <div class="top">WorldTree::IntersectSegment(pt1, pt2, 콜백)   <span class="what">레이캐스트 시작점. 루트 노드로 바로 ④를 부른다</span></div>
+      <button data-go="recurse"><span class="fn">  └ ④ IntersectSegment_R(노드)</span><span class="what">이 노드에 달린 오브젝트를 전부 콜백에 넘기고, 자식 4개는 TestNode에 맡긴다</span></button>
+      <button data-go="node"><span class="fn">      └ ③ TestNode(자식) ×4</span><span class="what">선분이 이 자식 사각형에 닿나? 닿으면 <span class="loop">↩ ④ IntersectSegment_R(자식)</span> 재귀</span></button>
+      <button data-go="both"><span class="fn">          └ ② TestBoxBothSides ×2</span><span class="what">한 축의 변 2개 검사 (X축이면 왼쪽·오른쪽 변, Z축이면 아래·위 변)</span></button>
+      <button data-go="plane"><span class="fn">              └ ① TestBoxPlane ×2</span><span class="what">변 1개 검사. 선분이 그 변을 실제로 지나가나?</span></button>
+    </div>
+    <p class="hint" style="margin-top:8px">맨 아래 ①부터 위로 올라가며 보는 걸 추천. 위 줄을 누르면 그 탭으로 간다.</p>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="plane">① TestBoxPlane</button>
+    <button role="tab" data-tab="both">② TestBoxBothSides</button>
+    <button role="tab" data-tab="node">③ TestNode</button>
+    <button role="tab" data-tab="recurse">④ IntersectSegment_R</button>
+  </nav>
+
+  <!-- ① -->
+  <section class="tab" id="tab-plane" role="tabpanel" hidden>
+    <p class="sum">사각형의 <b>변 하나</b>를 선분이 지나가는지 본다. 방법은 두 단계야. ⑴ 그 변을 끝없이 늘인 직선을 선분이 건너는지 확인하고 ⑵ 건넌 지점이 변의 길이 범위 안에 있는지 확인한다.</p>
+    <div class="grid2">
+      <div class="col">
+        <div class="ctrl"><span class="lab">예제</span>
+          <button class="btn" data-preset="0">닿음</button>
+          <button class="btn" data-preset="1">연장선에서 건넘</button>
+          <button class="btn" data-preset="2">안 건넘</button>
+        </div>
+        <div class="ctrl"><span class="lab">검사할 변</span>
+          <button class="btn" data-edge="xmin">왼쪽 x=0</button>
+          <button class="btn" data-edge="xmax">오른쪽 x=10</button>
+          <button class="btn" data-edge="zmin">아래 z=0</button>
+          <button class="btn" data-edge="zmax">위 z=10</button>
+        </div>
+        <svg class="scene" role="img" aria-label="TestBoxPlane 그림"></svg>
+        <p class="hint">주황 점(pt1, pt2)을 끌어서 옮길 수 있어. 결과는 바로 다시 계산돼.</p>
+      </div>
+      <div class="col">
+        <div class="nav"><button class="btn big" data-act="prev">◀ 이전</button><span class="count"></span><button class="btn big" data-act="next">다음 ▶</button><button class="btn" data-act="first">처음</button></div>
+        <div class="explain"></div>
+        <div class="code"></div>
+        <table class="vars"></table>
+        <ol class="steps"></ol>
+      </div>
+    </div>
+    <p class="note"><b>정리.</b> "선분이 변을 지난다" = "선분이 그 직선을 건넌다" + "건넌 점이 변 위에 있다". 교차점은 정의상 <code>iDim</code> 축 값이 <code>fPlane</code>이니까, 범위 검사는 남은 축(<code>iOtherDim1</code>) 하나만 하면 된다. 원본은 <code>world_tree.cpp:201</code>.</p>
+  </section>
+
+  <!-- ② -->
+  <section class="tab" id="tab-both" role="tabpanel" hidden>
+    <p class="sum">①을 <b>두 번</b> 부른다. 같은 축의 마주 보는 변 둘(min 쪽, max 쪽)을 검사하고, 하나라도 지나가면 true. TestNode가 이걸 X축으로 한 번, Z축으로 한 번 부르니까 합치면 <b>변 4개 전부</b>를 검사하는 셈이야.</p>
+    <div class="grid2">
+      <div class="col">
+        <div class="ctrl"><span class="lab">예제</span>
+          <button class="btn" data-preset="0">왼쪽 변에서 걸림</button>
+          <button class="btn" data-preset="1">오른쪽 변에서 걸림</button>
+          <button class="btn" data-preset="2">둘 다 안 걸림</button>
+        </div>
+        <div class="ctrl"><span class="lab">iDim</span>
+          <button class="btn" data-dim="x">0 (X) → 왼쪽·오른쪽 변</button>
+          <button class="btn" data-dim="z">2 (Z) → 아래·위 변</button>
+        </div>
+        <svg class="scene" role="img" aria-label="TestBoxBothSides 그림"></svg>
+        <p class="hint">주황 점을 끌어서 옮겨 봐.</p>
+      </div>
+      <div class="col">
+        <div class="nav"><button class="btn big" data-act="prev">◀ 이전</button><span class="count"></span><button class="btn big" data-act="next">다음 ▶</button><button class="btn" data-act="first">처음</button></div>
+        <div class="explain"></div>
+        <div class="code"></div>
+        <table class="vars"></table>
+        <ol class="steps"></ol>
+      </div>
+    </div>
+    <p class="note"><b>정리.</b> 이 함수에 따로 로직은 없어. "X축 변 2개"라는 묶음을 만들어서 TestNode 쪽 코드를 짧게 하려는 래퍼야. 첫 번째가 true면 두 번째는 안 부른다.</p>
+  </section>
+
+  <!-- ③ -->
+  <section class="tab" id="tab-node" role="tabpanel" hidden>
+    <p class="sum">"선분이 이 노드 사각형에 닿나?"를 판정한다. 싼 검사부터 순서대로 해: <b>① 무조건 통과</b>(끝점이 안에 있음) → <b>② 무조건 탈락</b>(둘 다 같은 쪽 바깥) → <b>③ 정밀 검사</b>(변 4개). 닿으면 그 노드로 내려간다(④ 호출).</p>
+    <div class="grid2">
+      <div class="col">
+        <div class="ctrl"><span class="lab">예제</span>
+          <button class="btn" data-preset="0">① 끝점이 안에</button>
+          <button class="btn" data-preset="1">② 탈락</button>
+          <button class="btn" data-preset="2">③ 통과</button>
+          <button class="btn" data-preset="3">③ 탈락 (모서리)</button>
+          <button class="btn" data-preset="4">②가 못 거르는 경우</button>
+        </div>
+        <svg class="scene" role="img" aria-label="TestNode 그림"></svg>
+        <p class="hint">주황 점을 끌어서 옮겨 봐. 노드는 x 0~10, z 0~10.</p>
+      </div>
+      <div class="col">
+        <div class="nav"><button class="btn big" data-act="prev">◀ 이전</button><span class="count"></span><button class="btn big" data-act="next">다음 ▶</button><button class="btn" data-act="first">처음</button></div>
+        <div class="explain"></div>
+        <div class="code"></div>
+        <table class="vars"></table>
+        <ol class="steps"></ol>
+      </div>
+    </div>
+    <p class="note"><b>정리.</b> 끝점이 둘 다 밖에 있는데도 사각형에 닿으려면 선분이 테두리를 건너야 하고, 테두리는 변 4개뿐이야. 그래서 ③은 변 4개 검사로 충분해. 코드에서 <code>pInfo-&gt;m_Pts</code>, <code>pNode-&gt;GetBBoxMin()</code> 같은 이름은 그림에 맞게 <code>Pts</code>, <code>Min</code>으로 줄여 적었어. 원본은 <code>world_tree.cpp:253</code>.</p>
+  </section>
+
+  <!-- ④ -->
+  <section class="tab" id="tab-recurse" role="tabpanel" hidden>
+    <p class="sum">쿼드트리를 재귀로 내려가면서 <b>선분이 지나는 노드에 붙어 있는 오브젝트를 전부 콜백에 넘긴다</b>. 오브젝트 하나하나는 검사하지 않아. 노드 단위로 후보를 모으는 1차 필터이고, 실제로 맞았는지는 콜백(<code>i_ISCallback</code>)이 판정한다.</p>
+    <div class="grid2">
+      <div class="col">
+        <div class="ctrl"><span class="lab">예제</span>
+          <button class="btn" data-preset="0">기본 (2,3)→(14,6)</button>
+          <button class="btn" data-preset="1">짧은 선 (1,14)→(6,10)</button>
+          <button class="btn" data-preset="2">대각선 (1,1)→(15,15)</button>
+        </div>
+        <svg class="scene" role="img" aria-label="IntersectSegment_R 그림"></svg>
+        <p class="hint">파란 실선 = 지금 노드, 파란 점선 = 호출 스택에 있는 부모들, 초록 = 들어간 노드, 빨강 = TestNode에서 탈락. 노란 오브젝트 = 콜백을 받은 것. 주황 점은 끌 수 있어.</p>
+        <div class="ctrl"><button class="btn" data-act="play">▶ 자동 재생</button></div>
+      </div>
+      <div class="col">
+        <div class="nav"><button class="btn big" data-act="prev">◀ 이전</button><span class="count"></span><button class="btn big" data-act="next">다음 ▶</button><button class="btn" data-act="first">처음</button></div>
+        <div class="explain"></div>
+        <div class="code"></div>
+        <table class="vars"></table>
+        <ol class="steps"></ol>
+      </div>
+    </div>
+    <div class="note">
+      <p><b>정리.</b></p>
+      <p>• 노드에 들어가면 그 노드 리스트의 오브젝트는 <b>박스 검사 없이</b> 전부 콜백. 선분과 멀리 있어도 같은 노드에 붙어 있으면 후보가 된다 (예제의 B).</p>
+      <p>• 오브젝트 하나가 노드 여러 개에 걸쳐 들어 있을 수 있어서(링크 최대 5개) <code>m_WTFrameCode</code>로 중복을 막는다. 검색 한 번마다 새 번호를 받아서, 이미 그 번호가 찍힌 오브젝트는 건너뛴다 (예제의 E).</p>
+      <p>• 자식은 시작점 쪽부터 near → X만 반대 → Z만 반대 → far 순으로 검사한다. 그런데 <code>bResult |=</code>라서 4개를 항상 다 돌아. 맨 위 <code>IntersectSegment</code>도 리턴값을 버리니까 조기 종료는 사실상 없다. 가장 가까운 충돌을 고르는 일은 콜백이 직접 한다.</p>
+      <p>• 원본은 <code>world_tree.cpp:303</code>. 루트는 TestNode 없이 <code>WorldTree::IntersectSegment</code>(:701)가 바로 부른다.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(()=>{
+const NS='http://www.w3.org/2000/svg';
+function S(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e;}
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const f=n=>{if(n===undefined||n===null)return '-';const r=Math.round(n*100)/100;return Object.is(r,-0)?'0':String(r);};
+const P=p=>`(${f(p.x)}, ${f(p.z)})`;
+const OTHER={x:'z',z:'x'}, DN={x:'X',z:'Z'}, DI={x:0,z:2};
+const B={min:{x:0,z:0},max:{x:10,z:10}};
+
+/* ---------- 엔진 로직 그대로 옮긴 것 ---------- */
+function tbp(p1,p2,plane,box,dim){
+  const o=OTHER[dim];
+  const a=p1[dim]<plane, b=p2[dim]<=plane;
+  if(a===b) return {cross:false,a,b,res:false,plane,dim};
+  const den=p2[dim]-p1[dim], num=plane-p1[dim];
+  const tiny=Math.abs(den)<0.001;
+  const t=tiny?0:num/den;
+  const v={x:p1.x+(p2.x-p1.x)*t,z:p1.z+(p2.z-p1.z)*t};
+  const val=v[o];
+  const res=val>=box.min[o]&&val<=box.max[o];
+  return {cross:true,a,b,tiny,num,den,t,v,val,res,plane,dim};
+}
+function both(p1,p2,box,dim){const r1=tbp(p1,p2,box.min[dim],box,dim);if(r1.res)return{r1,r2:null,res:true};const r2=tbp(p1,p2,box.max[dim],box,dim);return{r1,r2,res:r2.res};}
+function inBox(p,b){return p.x>=b.min.x&&p.z>=b.min.z&&p.x<=b.max.x&&p.z<=b.max.z;}
+function dimStatus(p1,p2,b,d){if(p1[d]<b.min[d]&&p2[d]<b.min[d])return'BackSide';if(p1[d]>b.max[d]&&p2[d]>b.max[d])return'FrontSide';return'Intersect';}
+function testNode(p1,p2,b){
+  const in1=inBox(p1,b),in2=inBox(p2,b);
+  if(in1||in2)return{stage:1,pass:true,in1,in2};
+  const sx=dimStatus(p1,p2,b,'x');let sz=null;
+  if(sx!=='Intersect'){sz=dimStatus(p1,p2,b,'z');if(sx===sz)return{stage:2,pass:false,in1,in2,sx,sz};}
+  const bx=both(p1,p2,b,'x');
+  if(bx.res)return{stage:3,pass:true,in1,in2,sx,sz,bx,bz:null};
+  const bz=both(p1,p2,b,'z');
+  return{stage:3,pass:bz.res,in1,in2,sx,sz,bx,bz};
+}
+
+/* ---------- 그림 ---------- */
+class Scene{
+  constructor(svg,view){this.svg=svg;this.v=view;this.W=480;this.k=this.W/(view.x1-view.x0);this.H=Math.round((view.z1-view.z0)*this.k);svg.setAttribute('viewBox',`0 0 ${this.W} ${this.H}`);}
+  X(x){return(x-this.v.x0)*this.k}Y(z){return(this.v.z1-z)*this.k}
+  inv(px,py){return{x:px/this.k+this.v.x0,z:this.v.z1-py/this.k}}
+  clear(){while(this.svg.firstChild)this.svg.removeChild(this.svg.firstChild);}
+  grid(major){const v=this.v;
+    for(let x=Math.ceil(v.x0);x<=v.x1;x++)S('line',{x1:this.X(x),y1:0,x2:this.X(x),y2:this.H,class:x%major===0?'gm':'gl'},this.svg);
+    for(let z=Math.ceil(v.z0);z<=v.z1;z++)S('line',{x1:0,y1:this.Y(z),x2:this.W,y2:this.Y(z),class:z%major===0?'gm':'gl'},this.svg);
+    for(let x=Math.ceil(v.x0/major)*major;x<v.x1;x+=major)this.raw(this.X(x)+3,this.H-4,'x'+x,'ax');
+    for(let z=Math.ceil(v.z0/major)*major;z<v.z1;z+=major)if(z!==Math.ceil(v.z0/major)*major||true)this.raw(3,this.Y(z)-3,'z'+z,'ax');
+  }
+  raw(x,y,s,cls,anchor){const t=S('text',{x,y,class:cls,'text-anchor':anchor||'start'},this.svg);t.textContent=s;return t;}
+  line(a,b,cls){return S('line',{x1:this.X(a.x),y1:this.Y(a.z),x2:this.X(b.x),y2:this.Y(b.z),class:cls},this.svg);}
+  rect(mn,mx,cls){return S('rect',{x:this.X(mn.x),y:this.Y(mx.z),width:(mx.x-mn.x)*this.k,height:(mx.z-mn.z)*this.k,class:cls},this.svg);}
+  dot(p,r,cls){return S('circle',{cx:this.X(p.x),cy:this.Y(p.z),r,class:cls},this.svg);}
+  text(p,s,cls,dx,dy,anchor){return this.raw(this.X(p.x)+(dx||0),this.Y(p.z)+(dy||0),s,'lbl '+(cls||''),anchor);}
+  planeLine(dim,val,cls){const v=this.v;return dim==='x'?this.line({x:val,z:v.z0},{x:val,z:v.z1},cls):this.line({x:v.x0,z:val},{x:v.x1,z:val},cls);}
+  edge(dim,val,box,cls){const o=OTHER[dim];const a={},b={};a[dim]=val;b[dim]=val;a[o]=box.min[o];b[o]=box.max[o];return this.line(a,b,cls);}
+  half(dim,val,cls){const v=this.v;return dim==='x'?this.rect({x:v.x0,z:v.z0},{x:val,z:v.z1},cls):this.rect({x:v.x0,z:v.z0},{x:v.x1,z:val},cls);}
+}
+function onPlane(p,dim,val){const q={x:p.x,z:p.z};q[dim]=val;return q;}
+function edgeMid(dim,val,box){const o=OTHER[dim];const q={};q[dim]=val;q[o]=(box.min[o]+box.max[o])/2;return q;}
+const EDGE_NAME={xmin:'왼쪽 변',xmax:'오른쪽 변',zmin:'아래 변',zmax:'위 변'};
+function edgeLabel(sc,dim,side,box,cls){
+  const val=box[side][dim];const m=edgeMid(dim,val,box);
+  const out=side==='min'?-1:1;
+  if(dim==='x')sc.text(m,`${dim}=${f(val)}`,cls||'pl',out*8,4,out<0?'end':'start');
+  else sc.text(m,`${dim}=${f(val)}`,cls||'pl',0,out<0?16:-8,'middle');
+}
+
+/* ---------- 코드 하이라이트 ---------- */
+const KW=/\b(inline|static|bool|float|const|uint32|if|else|return|for|continue|true|false|int)\b/g;
+function hl(line){const i=line.indexOf('//');let code=i>=0?line.slice(0,i):line,cm=i>=0?line.slice(i):'';
+  return esc(code).replace(KW,'<span class="kw">$1</span>')+(cm?`<span class="cm">${esc(cm)}</span>`:'');}
+
+/* ---------- 플레이어 ---------- */
+function makeTab(id,cfg){
+  const root=document.getElementById('tab-'+id);
+  const svg=root.querySelector('svg.scene');
+  const sc=new Scene(svg,cfg.view);
+  const codeEl=root.querySelector('.code'),exEl=root.querySelector('.explain'),varsEl=root.querySelector('.vars'),stepsEl=root.querySelector('.steps'),countEl=root.querySelector('.count');
+  codeEl.innerHTML=cfg.code.map((l,i)=>`<div class="ln" data-i="${i}"><span class="no">${i+1}</span><span class="tx">${hl(l)||' '}</span></div>`).join('');
+  const lines=[...codeEl.querySelectorAll('.ln')];
+  const st={i:0,steps:[],drag:null,timer:null};
+  const state=cfg.state;
+  function rebuild(reset){st.steps=cfg.trace(state);if(reset)st.i=0;st.i=Math.min(st.i,st.steps.length-1);
+    stepsEl.innerHTML=st.steps.map((s,i)=>`<li><button data-step="${i}"><span class="d">${i+1}.</span> ${s.title}</button></li>`).join('');
+    render();}
+  function render(){
+    const s=st.steps[st.i];
+    sc.clear();cfg.drawBase(sc,state,s);if(s.draw)s.draw(sc);
+    // 핸들
+    [['p1','pt1'],['p2','pt2']].forEach(([k,n])=>{const p=state[k];const c=sc.dot(p,8,'handle');c.dataset.h=k;sc.text(p,n,'sg',11,-10);});
+    lines.forEach((el,i)=>el.classList.toggle('on',s.lines.includes(i)));
+    const first=lines[s.lines[0]];
+    if(first){const top=first.offsetTop-codeEl.offsetTop;if(top<codeEl.scrollTop+10||top>codeEl.scrollTop+codeEl.clientHeight-60)codeEl.scrollTop=Math.max(0,top-60);}
+    exEl.innerHTML=`<div class="st">단계 ${st.i+1} · ${s.title}</div>${s.text}`;
+    varsEl.innerHTML=(s.vars||[]).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('');
+    countEl.textContent=`${st.i+1} / ${st.steps.length}`;
+    [...stepsEl.querySelectorAll('button')].forEach((b,i)=>{b.classList.toggle('on',i===st.i);b.classList.toggle('done',i<st.i);});
+    const on=stepsEl.querySelector('button.on');if(on){const li=on.parentElement;const t=li.offsetTop-stepsEl.offsetTop;if(t<stepsEl.scrollTop||t>stepsEl.scrollTop+stepsEl.clientHeight-30)stepsEl.scrollTop=Math.max(0,t-60);}
+  }
+  function go(d){st.i=Math.max(0,Math.min(st.steps.length-1,st.i+d));render();}
+  function stopPlay(){if(st.timer){clearInterval(st.timer);st.timer=null;const b=root.querySelector('[data-act="play"]');if(b)b.textContent='▶ 자동 재생';}}
+  root.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.act==='prev'){stopPlay();go(-1);}
+    else if(b.dataset.act==='next'){stopPlay();go(1);}
+    else if(b.dataset.act==='first'){stopPlay();st.i=0;render();}
+    else if(b.dataset.act==='play'){if(st.timer){stopPlay();}else{if(st.i>=st.steps.length-1)st.i=0;b.textContent='❚❚ 멈춤';st.timer=setInterval(()=>{if(st.i>=st.steps.length-1){stopPlay();return;}go(1);},1100);}}
+    else if(b.dataset.step!==undefined){stopPlay();st.i=+b.dataset.step;render();}
+    else if(b.dataset.preset!==undefined){stopPlay();cfg.preset(state,+b.dataset.preset);syncBtns();rebuild(true);}
+    else if(b.dataset.edge){state.edge=b.dataset.edge;syncBtns();rebuild(true);}
+    else if(b.dataset.dim){state.dim=b.dataset.dim;syncBtns();rebuild(true);}
+  });
+  function syncBtns(){
+    root.querySelectorAll('[data-edge]').forEach(b=>b.classList.toggle('on',b.dataset.edge===state.edge));
+    root.querySelectorAll('[data-dim]').forEach(b=>b.classList.toggle('on',b.dataset.dim===state.dim));
+    root.querySelectorAll('[data-preset]').forEach(b=>b.classList.toggle('on',+b.dataset.preset===state.preset));
+  }
+  function svgPt(e){const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const m=svg.getScreenCTM();if(!m)return null;const q=pt.matrixTransform(m.inverse());return sc.inv(q.x,q.y);}
+  svg.addEventListener('pointerdown',e=>{const h=e.target.dataset&&e.target.dataset.h;if(!h)return;st.drag=h;stopPlay();try{svg.setPointerCapture(e.pointerId);}catch(_){}e.preventDefault();});
+  svg.addEventListener('pointermove',e=>{if(!st.drag)return;const w=svgPt(e);if(!w)return;const v=cfg.view;
+    const snap=n=>Math.round(n*2)/2;
+    state[st.drag]={x:Math.max(v.x0+.5,Math.min(v.x1-.5,snap(w.x))),z:Math.max(v.z0+.5,Math.min(v.z1-.5,snap(w.z)))};
+    state.preset=-1;syncBtns();rebuild(false);});
+  const end=()=>{st.drag=null;};svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
+  syncBtns();rebuild(true);
+  return{go,stopPlay,root};
+}
+
+function drawSeg(sc,st){sc.line(st.p1,st.p2,'seg');}
+function drawBox(sc,box,cls){sc.rect(box.min,box.max,cls||'box');sc.text(box.min,'(0,0)','m',-4,14,'end');sc.text(box.max,'(10,10)','m',4,-6,'start');}
+const VIEW={x0:-8,x1:18,z0:-8,z1:14};
+
+/* =========================================================
+   ① TestBoxPlane
+   ========================================================= */
+const CODE1=[
+'inline bool TestBoxPlane(const LTVector &pt1, const LTVector &pt2,',
+'                         float fPlane, const LTVector &boxMin,',
+'                         const LTVector &boxMax, uint32 iDim, uint32 iOtherDim1)',
+'{',
+'    float t;',
+'    LTVector vTest;',
+'',
+'    if((pt1[iDim] < fPlane) != (pt2[iDim] <= fPlane))   // 두 끝점이 반대편?',
+'    {',
+'        if(fabs(pt2[iDim] - pt1[iDim]) < 0.001f)',
+'            t = 0.0f;                                     // 0으로 나누기 방지',
+'        else',
+'            t = (fPlane - pt1[iDim]) / (pt2[iDim] - pt1[iDim]);',
+'    }',
+'    else',
+'    {',
+'        return false;                                     // 같은 쪽 = 안 건넘',
+'    }',
+'',
+'    vTest = pt1 + (pt2 - pt1) * t;                        // 건너는 지점',
+'    return vTest[iOtherDim1] >= boxMin[iOtherDim1] &&',
+'           vTest[iOtherDim1] <= boxMax[iOtherDim1];       // 변 위인가?',
+'}'];
+const PRE1=[
+  {p1:{x:-5,z:8},p2:{x:5,z:-2},edge:'xmin'},
+  {p1:{x:-5,z:2},p2:{x:2,z:-5},edge:'xmin'},
+  {p1:{x:-5,z:2},p2:{x:2,z:-5},edge:'xmax'}];
+function ratioBar(sc,st,r,dim){
+  const v=sc.v;
+  if(dim==='x'){const z=v.z1-1.4;
+    sc.line({x:st.p1.x,z},{x:st.p2.x,z},'bar');sc.line({x:st.p1.x,z},{x:r.plane,z},'bar on');
+    sc.text({x:(st.p1.x+r.plane)/2,z},`t = ${f(r.num)} / ${f(r.den)} = ${f(r.t)}`,'pl',0,-10,'middle');
+  }else{const x=v.x1-1.4;
+    sc.line({x,z:st.p1.z},{x,z:st.p2.z},'bar');sc.line({x,z:st.p1.z},{x,z:r.plane},'bar on');
+    sc.text({x,z:(st.p1.z+r.plane)/2},`t = ${f(r.num)}/${f(r.den)} = ${f(r.t)}`,'pl',-10,4,'end');
+  }
+}
+function drawTBP(sc,st,r,stage,side){
+  const dim=r.dim,o=OTHER[dim];
+  if(stage>=1){sc.half(dim,r.plane,'half');
+    const lp=dim==='x'?{x:r.plane,z:sc.v.z0+1}:{x:sc.v.x0+1,z:r.plane};
+    sc.text(lp,`${dim} < ${f(r.plane)} 쪽`,'pl',dim==='x'?-6:0,dim==='x'?0:16,dim==='x'?'end':'start');}
+  sc.planeLine(dim,r.plane,'plane');
+  let ecls='edge';if(stage>=4&&r.cross)ecls+=r.res?' hit':'';
+  sc.edge(dim,r.plane,B,ecls);edgeLabel(sc,dim,side,B);
+  if(stage>=1){[[st.p1,r.a,'<'],[st.p2,r.b,'<=']].forEach(([p,flag,op],i)=>{
+      sc.line(p,onPlane(p,dim,r.plane),'proj');
+      sc.text(p,`pt${i+1}.${dim} ${op} ${f(r.plane)} → ${flag}`,flag?'pl':'m',12,i===0?-26:22);});}
+  if(stage>=2&&r.cross){sc.line(st.p1,r.v,'segt');ratioBar(sc,st,r,dim);}
+  if(stage>=3&&r.cross){
+    if(stage>=4&&!r.res){const lim=r.val<B.min[o]?B.min[o]:B.max[o];const a={};a[dim]=r.plane;a[o]=lim;sc.line(a,r.v,'ext');}
+    sc.dot(r.v,6.5,'pt '+(stage>=4?(r.res?'hit':'miss'):'n'));
+    sc.text(r.v,`vTest ${P(r.v)}`,stage>=4?(r.res?'hit':'miss'):'pl',10,16);}
+}
+const tab1=makeTab('plane',{
+  view:VIEW,code:CODE1,
+  state:Object.assign({preset:0},JSON.parse(JSON.stringify(PRE1[0]))),
+  preset(s,i){Object.assign(s,JSON.parse(JSON.stringify(PRE1[i])));s.preset=i;},
+  drawBase(sc,s){sc.grid(5);drawBox(sc,B);drawSeg(sc,s);},
+  trace(s){
+    const dim=s.edge[0],side=s.edge.slice(1),o=OTHER[dim];const plane=B[side][dim];
+    const r=tbp(s.p1,s.p2,plane,B,dim);const en=EDGE_NAME[s.edge];
+    const base=[['pt1',P(s.p1)],['pt2',P(s.p2)],['fPlane',f(plane)],['iDim',`${DI[dim]} (${DN[dim]})`],['iOtherDim1',`${DI[o]} (${DN[o]})`]];
+    const mk=(stage,title,lines,text,extra)=>({title,lines,text,vars:base.concat(extra||[]),draw:sc=>drawTBP(sc,s,r,stage,side)});
+    const steps=[];
+    steps.push(mk(0,'무엇을 검사하나',[0,1,2],
+      `<p>검사 대상은 노드 사각형의 <b class="t-pl">${en}</b>, 즉 <code>${dim} = ${f(plane)}</code> 위에서 <code>${o}</code>가 ${f(B.min[o])}~${f(B.max[o])}인 구간이야.</p>
+       <p><code>iDim = ${DI[dim]}(${DN[dim]})</code>: "평면"이 어느 축에 수직인지. 여기선 <code>${dim} = ${f(plane)}</code>인 직선(점선).<br>
+       <code>iOtherDim1 = ${DI[o]}(${DN[o]})</code>: 나중에 교차점이 변 범위 안인지 볼 때 쓰는 축.</p>
+       <p>점선은 변을 끝없이 늘인 직선이고, 굵은 보라 선이 진짜 변이야. 선분이 <b>굵은 부분</b>을 지나야 true.</p>`));
+    steps.push(mk(1,'두 끝점이 직선 양쪽에 있나',[7],
+      `<div class="calc">pt1.${dim} &lt;  fPlane  →  ${f(s.p1[dim])} &lt;  ${f(plane)}  →  ${r.a}
+pt2.${dim} &lt;= fPlane  →  ${f(s.p2[dim])} &lt;= ${f(plane)}  →  ${r.b}
+${r.a} != ${r.b}  →  ${r.a!==r.b}</div>
+       <p>bool 두 개를 <code>!=</code>로 비교하면 XOR이야. 하나만 참일 때 참이니까, 한 점은 직선 왼쪽(작은 쪽), 다른 점은 오른쪽에 있다는 뜻이야.</p>
+       <p>${r.cross?'<span class="t-hit">다르다 → 반대편 → 선분이 이 직선을 건넌다.</span> 어디서 건너는지 구하러 간다.':'<span class="t-miss">같다 → 두 끝점이 같은 쪽 → 이 직선을 아예 안 건넌다.</span>'}</p>
+       <p class="hint">한쪽은 <code>&lt;</code>, 한쪽은 <code>&lt;=</code>인 건 끝점이 직선 위에 딱 놓였을 때의 경계 처리야. 끝점이 노드 안에 있으면 TestNode ①에서 이미 통과하니까 실전에선 거의 상관없어.</p>`,
+      [['pt1[iDim] < fPlane',String(r.a)],['pt2[iDim] <= fPlane',String(r.b)]]));
+    if(!r.cross){
+      steps.push(mk(1,'같은 쪽 → return false',[14,15,16],
+        `<p><span class="t-miss">return false.</span> 선분이 직선을 안 건너니까 변을 지날 수도 없어. 교차점 계산은 아예 안 한다.</p>`,[['return','<span class="t-miss">false</span>']]));
+      return steps;
+    }
+    steps.push(mk(2,'t 구하기 (얼마나 가서 건너나)',r.tiny?[9,10]:[9,11,12],
+      r.tiny?`<p>두 끝점의 ${dim} 차이가 0.001보다 작아서 나누면 0으로 나누게 돼. 그래서 <code>t = 0</code>으로 처리한다.</p>`:
+      `<div class="calc">t = (fPlane − pt1.${dim}) / (pt2.${dim} − pt1.${dim})
+  = (${f(plane)} − ${f(s.p1[dim])}) / (${f(s.p2[dim])} − ${f(s.p1[dim])})
+  = ${f(r.num)} / ${f(r.den)}
+  = ${f(r.t)}</div>
+       <p><b>t는 pt1에서 pt2로 가는 진행 비율</b>이야. 0이면 pt1, 1이면 pt2, 0.5면 한가운데.</p>
+       <p>${dim}축만 놓고 보면 "pt1에서 직선까지 거리 ÷ pt1에서 pt2까지 거리"(그림 위쪽 막대). 선분은 곧으니까 이 비율이 ${o}축에도 그대로 적용돼. 그래서 다음 단계에서 t 하나로 점 전체를 구할 수 있어.</p>`,
+      [['t',f(r.t)]]));
+    steps.push(mk(3,'건너는 지점 vTest',[19],
+      `<div class="calc">vTest = pt1 + (pt2 − pt1) × t
+      = ${P(s.p1)} + ${P({x:s.p2.x-s.p1.x,z:s.p2.z-s.p1.z})} × ${f(r.t)}
+      = ${P(r.v)}</div>
+       <p>${dim} 값은 당연히 fPlane(${f(plane)})이 나와. 직선 위의 점이니까. 그래서 남은 축 <b>${o}</b>만 확인하면 된다.</p>`,
+      [['t',f(r.t)],['vTest',P(r.v)]]));
+    steps.push(mk(4,'변 범위 안인가 → 결과',[20,21],
+      `<div class="calc">vTest.${o} >= boxMin.${o}  →  ${f(r.val)} >= ${f(B.min[o])}  →  ${r.val>=B.min[o]}
+vTest.${o} &lt;= boxMax.${o}  →  ${f(r.val)} &lt;= ${f(B.max[o])}  →  ${r.val<=B.max[o]}</div>
+       <p>${r.res?`<span class="t-hit">return true.</span> 건넌 지점이 ${en} 위에 있어. 선분이 이 변을 실제로 지나간다.`:
+       `<span class="t-miss">return false.</span> 직선은 건넜지만 변이 없는 곳(빨간 점선, 사각형 바깥의 연장선)에서 건넜어. 그러니 이 변을 지난 건 아니야.`}</p>`,
+      [['t',f(r.t)],['vTest',P(r.v)],['return',r.res?'<span class="t-hit">true</span>':'<span class="t-miss">false</span>']]));
+    return steps;
+  }
+});
+
+/* =========================================================
+   ② TestBoxBothSides
+   ========================================================= */
+const CODE2=[
+'static bool TestBoxBothSides(const LTVector &pt1, const LTVector &pt2,',
+'                             const LTVector &boxMin, const LTVector &boxMax,',
+'                             uint32 iDim, uint32 iOtherDim1)',
+'{',
+'    if(TestBoxPlane(pt1, pt2, boxMin[iDim], boxMin, boxMax, iDim, iOtherDim1))',
+'        return true;            // min 쪽 변을 지남',
+'',
+'    if(TestBoxPlane(pt1, pt2, boxMax[iDim], boxMin, boxMax, iDim, iOtherDim1))',
+'        return true;            // max 쪽 변을 지남',
+'',
+'    return false;',
+'}'];
+const PRE2=[
+  {p1:{x:-5,z:8},p2:{x:5,z:-2},dim:'x'},
+  {p1:{x:15,z:3},p2:{x:6,z:-4},dim:'x'},
+  {p1:{x:-5,z:2},p2:{x:2,z:-5},dim:'x'}];
+function rSummary(r,dim,side){
+  const o=OTHER[dim];const nm=EDGE_NAME[dim+side];
+  if(!r.cross)return `<b>${nm}</b> (${dim}=${f(r.plane)}): 두 끝점이 같은 쪽이라 안 건넘 → <span class="t-miss">false</span>`;
+  return `<b>${nm}</b> (${dim}=${f(r.plane)}): 건넘. t=${f(r.t)}, 지점 ${P(r.v)}. ${o}=${f(r.val)}는 [${f(B.min[o])}, ${f(B.max[o])}] ${r.res?'안 → <span class="t-hit">true</span>':'밖 → <span class="t-miss">false</span>'}`;
+}
+function drawEdgeResult(sc,r,dim,side,shown){
+  const o=OTHER[dim];
+  if(!shown){sc.edge(dim,r.plane,B,'edge faint');edgeLabel(sc,dim,side,B,'m');return;}
+  sc.planeLine(dim,r.plane,'plane');
+  sc.edge(dim,r.plane,B,'edge '+(r.res?'hit':'miss'));edgeLabel(sc,dim,side,B,r.res?'hit':'miss');
+  if(r.cross){
+    if(!r.res){const lim=r.val<B.min[o]?B.min[o]:B.max[o];const a={};a[dim]=r.plane;a[o]=lim;sc.line(a,r.v,'ext');}
+    sc.dot(r.v,6.5,'pt '+(r.res?'hit':'miss'));sc.text(r.v,P(r.v),r.res?'hit':'miss',10,16);
+  }else{const m=edgeMid(dim,r.plane,B);sc.text(m,'안 건넘','miss',dim==='x'?(side==='min'?-8:8):0,dim==='x'?22:(side==='min'?32:-22),dim==='x'?(side==='min'?'end':'start'):'middle');}
+}
+const tab2=makeTab('both',{
+  view:VIEW,code:CODE2,
+  state:Object.assign({preset:0},JSON.parse(JSON.stringify(PRE2[0]))),
+  preset(s,i){Object.assign(s,JSON.parse(JSON.stringify(PRE2[i])));s.preset=i;},
+  drawBase(sc,s){sc.grid(5);drawBox(sc,B);drawSeg(sc,s);},
+  trace(s){
+    const dim=s.dim,o=OTHER[dim];
+    const r1=tbp(s.p1,s.p2,B.min[dim],B,dim),r2=tbp(s.p1,s.p2,B.max[dim],B,dim);
+    const base=[['pt1',P(s.p1)],['pt2',P(s.p2)],['iDim',`${DI[dim]} (${DN[dim]})`],['iOtherDim1',`${DI[o]} (${DN[o]})`]];
+    const mk=(title,lines,text,show,extra)=>({title,lines,text,vars:base.concat(extra||[]),draw:sc=>{drawEdgeResult(sc,r1,dim,'min',show>=1);drawEdgeResult(sc,r2,dim,'max',show>=2);}});
+    const steps=[];
+    steps.push(mk('무엇을 검사하나',[0,1,2],
+      `<p><code>iDim = ${DI[dim]}(${DN[dim]})</code>이니까 <code>${dim}</code>가 고정된 변 둘을 검사해:</p>
+       <p>• <code>boxMin.${dim} = ${f(B.min[dim])}</code> → <b>${EDGE_NAME[dim+'min']}</b><br>• <code>boxMax.${dim} = ${f(B.max[dim])}</code> → <b>${EDGE_NAME[dim+'max']}</b></p>
+       <p>각각 ①TestBoxPlane에 맡긴다. 인자 중 <code>fPlane</code> 자리만 <code>boxMin[iDim]</code> / <code>boxMax[iDim]</code>로 바뀌고 나머지는 그대로 넘겨.</p>`,0));
+    steps.push(mk(`TestBoxPlane(${dim}=${f(B.min[dim])})`,[4],
+      `<p>첫 번째 호출: <code>fPlane = boxMin[${DI[dim]}] = ${f(B.min[dim])}</code></p><p>${rSummary(r1,dim,'min')}</p>`,1,[['① 결과',r1.res?'<span class="t-hit">true</span>':'<span class="t-miss">false</span>']]));
+    if(r1.res){
+      steps.push(mk('return true',[5],`<p><span class="t-hit">return true.</span> min 쪽 변에서 이미 걸렸으니 max 쪽 변은 <b>검사하지 않는다</b> (그림에서 흐린 변).</p>`,1,[['return','<span class="t-hit">true</span>']]));
+      return steps;
+    }
+    steps.push(mk(`TestBoxPlane(${dim}=${f(B.max[dim])})`,[7],
+      `<p>min 쪽이 false였으니 두 번째 호출: <code>fPlane = boxMax[${DI[dim]}] = ${f(B.max[dim])}</code></p><p>${rSummary(r2,dim,'max')}</p>`,2,
+      [['① 결과','<span class="t-miss">false</span>'],['② 결과',r2.res?'<span class="t-hit">true</span>':'<span class="t-miss">false</span>']]));
+    steps.push(mk(r2.res?'return true':'return false',r2.res?[8]:[10],
+      r2.res?`<p><span class="t-hit">return true.</span> max 쪽 변을 지난다.</p>`:
+      `<p><span class="t-miss">return false.</span> 이 축의 변 둘 다 안 지난다. 그래도 선분이 사각형에 안 닿는다고 단정할 순 없어. 남은 축의 변 둘이 있으니까, TestNode가 <code>iDim</code>을 바꿔서 한 번 더 부른다.</p>`,2,
+      [['return',r2.res?'<span class="t-hit">true</span>':'<span class="t-miss">false</span>']]));
+    return steps;
+  }
+});
+
+/* =========================================================
+   ③ TestNode
+   ========================================================= */
+const CODE3=[
+'static bool TestNode(WorldTreeNode *pNode, ISInfo *pInfo)',
+'{',
+'    PolySide outStatus;',
+'',
+'    // ① 무조건 통과 (trivial accept)',
+'    if(base_IsPtInBoxXZ(&Pts[0], &Min, &Max) ||',
+'       base_IsPtInBoxXZ(&Pts[1], &Min, &Max))',
+'    {',
+'        return IntersectSegment_R(pNode, pInfo);',
+'    }',
+'    else',
+'    {',
+'        // ② 무조건 탈락 (trivial reject)',
+'        outStatus = GetDimBoxStatus(Pts[0], Pts[1], Min, Max, 0);    // X',
+'        if(outStatus != Intersect)',
+'        {',
+'            if(outStatus == GetDimBoxStatus(Pts[0], Pts[1], Min, Max, 2))   // Z',
+'            {',
+'                return false;',
+'            }',
+'        }',
+'',
+'        // ③ 정밀 검사: 변 4개',
+'        if(TestBoxBothSides(Pts[0], Pts[1], Min, Max, 0, 2) ||   // 왼·오른 변',
+'           TestBoxBothSides(Pts[0], Pts[1], Min, Max, 2, 0))     // 아래·위 변',
+'        {',
+'            return IntersectSegment_R(pNode, pInfo);',
+'        }',
+'    }',
+'',
+'    return false;',
+'}'];
+const PRE3=[
+  {p1:{x:3,z:4},p2:{x:14,z:12}},
+  {p1:{x:-6,z:-2},p2:{x:-2,z:-5}},
+  {p1:{x:-5,z:8},p2:{x:5,z:-2}},
+  {p1:{x:-5,z:2},p2:{x:2,z:-5}},
+  {p1:{x:-6,z:3},p2:{x:-2,z:12}}];
+function slabs(sc,dim,status){
+  const v=sc.v;
+  if(dim==='x'){sc.rect({x:v.x0,z:v.z0},{x:B.min.x,z:v.z1},'slab'+(status==='BackSide'?' on':''));sc.rect({x:B.max.x,z:v.z0},{x:v.x1,z:v.z1},'slab'+(status==='FrontSide'?' on':''));
+    sc.text({x:(v.x0+B.min.x)/2,z:v.z1-1},'Back (둘 다 x<0)',status==='BackSide'?'miss':'m',0,0,'middle');sc.text({x:(B.max.x+v.x1)/2,z:v.z1-1},'Front (둘 다 x>10)',status==='FrontSide'?'miss':'m',0,0,'middle');}
+  else{sc.rect({x:v.x0,z:v.z0},{x:v.x1,z:B.min.z},'slab'+(status==='BackSide'?' on':''));sc.rect({x:v.x0,z:B.max.z},{x:v.x1,z:v.z1},'slab'+(status==='FrontSide'?' on':''));
+    sc.text({x:v.x1-.5,z:B.min.z-1},'Back (둘 다 z<0)',status==='BackSide'?'miss':'m',0,0,'end');sc.text({x:v.x1-.5,z:B.max.z+1.6},'Front (둘 다 z>10)',status==='FrontSide'?'miss':'m',0,0,'end');}
+}
+const SN={BackSide:'BackSide',FrontSide:'FrontSide',Intersect:'Intersect'};
+const tab3=makeTab('node',{
+  view:VIEW,code:CODE3,
+  state:Object.assign({preset:2},JSON.parse(JSON.stringify(PRE3[2]))),
+  preset(s,i){Object.assign(s,JSON.parse(JSON.stringify(PRE3[i])));s.preset=i;},
+  drawBase(sc,s,step){sc.grid(5);if(step.slab)slabs(sc,step.slab[0],step.slab[1]);drawBox(sc,B,'box');drawSeg(sc,s);},
+  trace(s){
+    const p1=s.p1,p2=s.p2;const R=testNode(p1,p2,B);
+    const base=[['Pts[0] (pt1)',P(p1)],['Pts[1] (pt2)',P(p2)],['노드 Min~Max','(0,0) ~ (10,10)']];
+    const steps=[];
+    const inLbl=sc=>{[[p1,R.in1],[p2,R.in2]].forEach(([p,i],k)=>sc.text(p,i?'안':'밖',i?'hit':'m',12,k===0?-26:22));};
+    steps.push({title:'무엇을 하나',lines:[0],vars:base,
+      text:`<p>IntersectSegment_R이 자식 노드마다 이걸 불러. "선분이 이 노드 사각형에 닿나?"</p>
+       <p>• 닿으면 그 노드로 <b>내려간다</b>(<code>return IntersectSegment_R(pNode,…)</code>)<br>• 안 닿으면 <code>return false</code>. 이 노드와 그 아래 전부를 건너뛴다</p>
+       <p>판정은 싼 것부터 비싼 것 순서로: ① 끝점 포함 검사 → ② 같은 쪽 바깥 검사 → ③ 변 4개 교차 검사.</p>`});
+    steps.push({title:'① 끝점이 사각형 안에 있나',lines:[5,6],vars:base.concat([['pt1 안?',String(R.in1)],['pt2 안?',String(R.in2)]]),draw:inLbl,
+      text:`<div class="calc">base_IsPtInBoxXZ(pt1) → ${P(p1)} → ${R.in1?'안':'밖'}
+base_IsPtInBoxXZ(pt2) → ${P(p2)} → ${R.in2?'안':'밖'}</div>
+       <p><code>base_IsPtInBoxXZ</code>는 x, z 둘 다 min 이상 max 이하인지 보는 함수야(경계 포함, Y는 안 봄).</p>
+       <p>${R.stage===1?'<span class="t-hit">하나라도 안에 있으면 선분은 당연히 사각형에 닿는다.</span> 계산 끝.':'둘 다 밖이야. 그래도 선분이 사각형을 가로지를 수는 있으니까 다음 단계로.'}</p>`});
+    if(R.stage===1){
+      steps.push({title:'→ 내려간다',lines:[8],vars:base.concat([['결과','<span class="t-hit">통과 → IntersectSegment_R</span>']]),draw:inLbl,
+        text:`<p><span class="t-hit">return IntersectSegment_R(pNode, pInfo)</span>: 이 노드로 내려가서 오브젝트를 콜백하고 자식을 검사한다. 리턴값은 그 재귀가 돌려준 값을 그대로 넘긴다.</p>`});
+      return steps;
+    }
+    steps.push({title:'② X축: 둘 다 같은 쪽 바깥?',lines:[12,13],slab:['x',R.sx],vars:base.concat([['X 상태',R.sx]]),
+      text:`<p><code>GetDimBoxStatus(…, 0)</code>은 X축 하나만 본다:</p>
+       <div class="calc">둘 다 x &lt; ${B.min.x}   → BackSide
+둘 다 x &gt; ${B.max.x}  → FrontSide
+그 외          → Intersect   (걸쳐 있거나 범위 안)
+
+pt1.x = ${f(p1.x)}, pt2.x = ${f(p2.x)}  →  <b>${R.sx}</b></div>
+       <p>${R.sx==='Intersect'?'X로는 걸쳐 있어서 탈락시킬 근거가 없어.':`두 끝점 다 사각형 ${R.sx==='BackSide'?'왼쪽':'오른쪽'} 바깥 띠(빨간 영역)에 있어.`}</p>`});
+    if(R.sx==='Intersect'){
+      steps.push({title:'Intersect → ②를 건너뜀',lines:[14],slab:['x',R.sx],vars:base.concat([['X 상태',R.sx]]),
+        text:`<p><code>outStatus != Intersect</code>가 false라서 if 안으로 안 들어가. Z축은 <b>보지도 않고</b> 바로 ③ 정밀 검사로 간다.</p>`});
+    }else{
+      steps.push({title:'② Z축도 같은 상태?',lines:[14,16],slab:['z',R.sz],vars:base.concat([['X 상태',R.sx],['Z 상태',R.sz]]),
+        text:`<div class="calc">pt1.z = ${f(p1.z)}, pt2.z = ${f(p2.z)}  →  Z 상태 = <b>${R.sz}</b>
+X 상태(${R.sx}) == Z 상태(${R.sz})  →  ${R.sx===R.sz}</div>
+       <p>${R.sx===R.sz?'<span class="t-miss">두 축 상태가 같으니 무조건 탈락.</span>':
+       `<b>다르니까 탈락시키지 않는다.</b> 사실 X축에서 이미 ${R.sx}면 선분은 절대 못 닿아. 그런데 이 코드는 "두 축 상태가 같을 때"만 버려서 이 경우를 놓치고 ③까지 간다. 답이 틀리진 않고 계산이 좀 낭비될 뿐이야.`}</p>`});
+      if(R.sx===R.sz){
+        steps.push({title:'→ return false',lines:[18],slab:['z',R.sz],vars:base.concat([['결과','<span class="t-miss">탈락</span>']]),
+          text:`<p><span class="t-miss">return false.</span> 교차점 계산 없이 끝. 이 노드와 그 아래 서브트리 전체를 건너뛴다.</p>`});
+        return steps;
+      }
+    }
+    const bx=R.bx,bz=R.bz;
+    const dX=sc=>{drawEdgeResult(sc,bx.r1,'x','min',true);if(bx.r2)drawEdgeResult(sc,bx.r2,'x','max',true);else drawEdgeResult(sc,tbp(p1,p2,B.max.x,B,'x'),'x','max',false);};
+    steps.push({title:'③ 왼쪽·오른쪽 변 (X)',lines:[22,23],draw:dX,vars:base.concat([['BothSides(X)',bx.res?'<span class="t-hit">true</span>':'<span class="t-miss">false</span>']]),
+      text:`<p><code>TestBoxBothSides(…, 0, 2)</code>: x=0, x=10 변 두 개 (② 탭 내용).</p>
+       <p>${rSummary(bx.r1,'x','min')}</p>${bx.r2?`<p>${rSummary(bx.r2,'x','max')}</p>`:'<p>첫 변에서 true라 오른쪽 변은 안 봄.</p>'}`});
+    if(bx.res){
+      steps.push({title:'→ 내려간다',lines:[26],draw:dX,vars:base.concat([['결과','<span class="t-hit">통과 → IntersectSegment_R</span>']]),
+        text:`<p><span class="t-hit">통과.</span> <code>||</code> 앞쪽이 true라 Z축 BothSides는 안 부르고 바로 이 노드로 내려간다.</p>`});
+      return steps;
+    }
+    const dZ=sc=>{dX(sc);drawEdgeResult(sc,bz.r1,'z','min',true);if(bz.r2)drawEdgeResult(sc,bz.r2,'z','max',true);};
+    steps.push({title:'③ 아래·위 변 (Z)',lines:[24],draw:dZ,vars:base.concat([['BothSides(X)','<span class="t-miss">false</span>'],['BothSides(Z)',bz.res?'<span class="t-hit">true</span>':'<span class="t-miss">false</span>']]),
+      text:`<p>X 변 둘 다 아니니까 <code>TestBoxBothSides(…, 2, 0)</code>: z=0, z=10 변.</p>
+       <p>${rSummary(bz.r1,'z','min')}</p>${bz.r2?`<p>${rSummary(bz.r2,'z','max')}</p>`:'<p>첫 변에서 true라 위 변은 안 봄.</p>'}`});
+    steps.push({title:bz.res?'→ 내려간다':'→ return false',lines:bz.res?[26]:[30],draw:dZ,vars:base.concat([['결과',bz.res?'<span class="t-hit">통과 → IntersectSegment_R</span>':'<span class="t-miss">탈락</span>']]),
+      text:bz.res?`<p><span class="t-hit">통과.</span> 이 노드로 내려간다.</p>`:
+      `<p><span class="t-miss">return false.</span> 끝점도 안에 없고 변 4개 중 어느 것도 안 지난다. 테두리를 안 건넜으니 사각형에 안 닿는다.</p>`});
+    return steps;
+  }
+});
+
+/* =========================================================
+   ④ IntersectSegment_R
+   ========================================================= */
+const CODE4=[
+'static bool IntersectSegment_R(WorldTreeNode *pNode, ISInfo *pInfo)',
+'{',
+'    bIntersected = false;',
+'',
+'    // 1) 이 노드에 붙은 오브젝트 전부',
+'    pListHead = pNode->m_Objects[pInfo->m_iObjArray].AsLTLink();',
+'    for(pCur = pListHead->m_pNext; pCur != pListHead;)',
+'    {',
+'        pObj = (WorldTreeObj*)pCur->m_pData;',
+'        pCur = pCur->m_pNext;      // 콜백이 링크를 지워도 안전하게 미리 전진',
+'',
+'        if(pObj->m_WTFrameCode == TempFrameCode)',
+'            continue;               // 이번 검색에서 이미 본 오브젝트',
+'',
+'        pObj->m_WTFrameCode = TempFrameCode;',
+'        bIntersected |= pInfo->m_CB(pObj, pInfo->m_pCBUser);   // 박스 검사 없이 콜백',
+'    }',
+'',
+'    // 2) 자식 4개를 시작점 가까운 순서로',
+'    if(pNode->HasChildren())',
+'    {',
+'        iX = pInfo->m_Pts[0].x > pNode->GetCenterX();',
+'        iZ = pInfo->m_Pts[0].z > pNode->GetCenterZ();',
+'',
+'        bool bResult = TestNode(pNode->GetChild( iX,  iZ), pInfo);   // near',
+'        bResult     |= TestNode(pNode->GetChild(!iX,  iZ), pInfo);   // X만 반대',
+'        bResult     |= TestNode(pNode->GetChild( iX, !iZ), pInfo);   // Z만 반대',
+'        bResult     |= TestNode(pNode->GetChild(!iX, !iZ), pInfo);   // far',
+'',
+'        if (bResult)',
+'            return true;',
+'    }',
+'',
+'    return bIntersected;',
+'}'];
+const TREE=(()=>{
+  const mk=(id,short,x0,z0,x1,z1)=>({id,short,b:{min:{x:x0,z:z0},max:{x:x1,z:z1}},objs:[],children:null,cx:(x0+x1)/2,cz:(z0+z1)/2});
+  const R=mk('R','루트',0,0,16,16);
+  R.children=[mk('0','자식0 (−x,−z)',0,0,8,8),mk('1','자식1 (−x,+z)',0,8,8,16),mk('2','자식2 (+x,−z)',8,0,16,8),mk('3','자식3 (+x,+z)',8,8,16,16)];
+  const c2=R.children[2];
+  c2.children=[mk('2-0','손자2-0',8,0,12,4),mk('2-1','손자2-1',8,4,12,8),mk('2-2','손자2-2',12,0,16,4),mk('2-3','손자2-3',12,4,16,8)];
+  const all=[R,...R.children,...c2.children];const byId={};all.forEach(n=>byId[n.id]=n);
+  const objs=[
+    {id:'T',name:'지형',b:{min:{x:5.5,z:6.5},max:{x:10.5,z:9.5}},in:['R'],why:'경계(중심선)에 걸쳐서 자식에 못 들어가고 루트에 붙은 큰 오브젝트'},
+    {id:'A',name:'A',b:{min:{x:4,z:3},max:{x:5.2,z:4.4}},in:['0']},
+    {id:'B',name:'B',b:{min:{x:1,z:6},max:{x:2.4,z:7.4}},in:['0']},
+    {id:'C',name:'C',b:{min:{x:2,z:11.5},max:{x:3.6,z:13}},in:['1']},
+    {id:'D',name:'D',b:{min:{x:12.5,z:11.5},max:{x:14,z:13}},in:['3']},
+    {id:'E',name:'E',b:{min:{x:11,z:6.6},max:{x:13,z:7.6}},in:['2-1','2-3'],why:'손자2-1과 2-3 경계에 걸쳐서 두 노드 리스트에 모두 들어 있음'},
+    {id:'F',name:'F',b:{min:{x:13,z:1},max:{x:14.6,z:2.4}},in:['2-2']},
+    {id:'G',name:'G',b:{min:{x:14,z:4.8},max:{x:15.4,z:6.2}},in:['2-3']}];
+  objs.forEach(o=>o.in.forEach(id=>byId[id].objs.push(o)));
+  return{R,all,objs};
+})();
+const ORDER_NAME=['near (시작점 쪽)','X만 반대','Z만 반대','far (대각선 반대)'];
+function reason(r){
+  if(r.stage===1)return `<span class="t-hit">① 끝점이 안에 있음 → 통과</span>`;
+  if(r.stage===2)return `<span class="t-miss">② X도 ${r.sx}, Z도 ${r.sz} → 무조건 탈락</span>`;
+  const rs=[r.bx&&r.bx.r1,r.bx&&r.bx.r2,r.bz&&r.bz.r1,r.bz&&r.bz.r2].filter(Boolean);
+  const hit=rs.find(x=>x.res);
+  if(hit)return `<span class="t-hit">③ 정밀 검사: ${hit.dim}=${f(hit.plane)} 변을 ${P(hit.v)}에서 지남 → 통과</span>`;
+  return `<span class="t-miss">③ 정밀 검사: 변 4개 다 안 지남 → 탈락</span>${r.sx&&r.sx!=='Intersect'?' <span class="hint">(X가 '+r.sx+'인데 ②가 못 거른 경우)</span>':''}`;
+}
+function simR(p1,p2){
+  const steps=[];const frame=new Set();const stack=[];const vis=new Set();const rej=new Set();const called=[];
+  const snap=o=>Object.assign({stack:stack.map(n=>n.id),vis:new Set(vis),rej:new Set(rej),called:called.slice()},o);
+  const V=(node,extra)=>[['깊이',String(stack.length-1)],['pNode',`${node.short}  x ${node.b.min.x}~${node.b.max.x}, z ${node.b.min.z}~${node.b.max.z}`],['콜백 받은 것',called.length?called.map(id=>TREE.objs.find(o=>o.id===id).name).join(', '):'-']].concat(extra||[]);
+  function R(node){
+    stack.push(node);vis.add(node.id);
+    const depth=stack.length-1;
+    steps.push(snap({title:`${node.short} 진입`,lines:[0,2,5,6],cur:node,vars:V(node),
+      text:`<p><b>${node.short}</b> 노드에 들어왔어. 호출 깊이 ${depth}. ${depth===0?'루트는 TestNode 없이 <code>WorldTree::IntersectSegment</code>가 바로 부른다.':'부모 쪽 TestNode가 "선분이 닿는다"고 판정해서 내려온 거야.'}</p>
+       <p>이 노드 리스트의 오브젝트: ${node.objs.length?node.objs.map(o=>'<b>'+o.name+'</b>').join(', '):'<b>없음</b> → for문은 바로 끝'}</p>`}));
+    node.objs.forEach(o=>{
+      const touch=testNode(p1,p2,o.b).pass;
+      if(frame.has(o.id)){
+        steps.push(snap({title:`${o.name} 건너뜀 (프레임코드)`,lines:[8,9,11,12],cur:node,hotObj:o,skip:true,vars:V(node,[['pObj',o.name],['m_WTFrameCode','이미 이번 번호']]),
+          text:`<p><b>${o.name}</b>는 이번 검색에서 이미 콜백을 받았어. ${o.why?o.why+'.':''}</p><p><code>m_WTFrameCode == TempFrameCode</code> → <code>continue</code>. 같은 오브젝트가 콜백을 두 번 받지 않게 막는 장치야.</p>`}));
+      }else{
+        frame.add(o.id);called.push(o.id);
+        steps.push(snap({title:`${o.name} 콜백`,lines:[8,9,14,15],cur:node,hotObj:o,vars:V(node,[['pObj',o.name],['m_WTFrameCode','← 이번 번호로 찍음']]),
+          text:`<p><b>${o.name}</b>에 이번 검색 번호(TempFrameCode)를 찍고 콜백 호출.${o.why?' ('+o.why+')':''}</p>
+           <p>오브젝트 박스와 선분은 <b>검사하지 않아</b>. 이 노드에 붙어 있다는 이유만으로 넘긴다.</p>
+           <p class="hint">실제로는 선분에 ${touch?'<span class="t-hit">닿음</span>. 콜백의 정밀 판정에서 충돌 후보로 남는다.':'<span class="t-miss">안 닿음</span>. 콜백이 정밀 판정을 해서 버린다. 1차 필터가 노드 단위라 이런 헛방문이 생겨.'}</p>`}));
+      }
+    });
+    if(!node.children){
+      steps.push(snap({title:`${node.short}: 자식 없음 → 리턴`,lines:[19,33],cur:node,vars:V(node),
+        text:`<p><code>HasChildren()</code>이 false. 잎 노드라 더 내려갈 곳이 없어. <code>return bIntersected</code>로 부모에게 돌아간다.</p>`}));
+    }else{
+      const iX=p1.x>node.cx?1:0,iZ=p1.z>node.cz?1:0;
+      const order=[[iX,iZ],[1-iX,iZ],[iX,1-iZ],[1-iX,1-iZ]].map(([a,b])=>node.children[a*2+b]);
+      steps.push(snap({title:`${node.short}: 자식 검사 순서`,lines:[19,21,22],cur:node,order,vars:V(node,[['iX',`${f(p1.x)} > ${node.cx} → ${iX}`],['iZ',`${f(p1.z)} > ${node.cz} → ${iZ}`]]),
+        text:`<div class="calc">iX = pt1.x(${f(p1.x)}) > 중심x(${node.cx})  →  ${iX}
+iZ = pt1.z(${f(p1.z)}) > 중심z(${node.cz})  →  ${iZ}</div>
+         <p><code>GetChild(iX, iZ)</code>는 시작점이 있는 쪽 자식이야(인덱스 = iX·2 + iZ). 거기서부터 그림의 숫자 순서대로 검사한다:</p>
+         <p>${order.map((c,k)=>`${k+1}. ${c.short}: ${ORDER_NAME[k]}`).join('<br>')}</p>
+         <p class="hint">앞쪽부터 보는 건 가까운 것부터 찾으려는 의도인데, 아래에서 보듯 결국 4개를 다 돈다.</p>`}));
+      order.forEach((ch,k)=>{
+        const r=testNode(p1,p2,ch.b);
+        if(!r.pass)rej.add(ch.id);
+        steps.push(snap({title:`TestNode(${ch.short}) ${r.pass?'통과':'탈락'}`,lines:[24+k],cur:node,testChild:ch,order,tpass:r.pass,vars:V(node,[['검사 대상',`${ch.short} (${k+1}번째, ${ORDER_NAME[k]})`],['TestNode',r.pass?'<span class="t-hit">통과</span>':'<span class="t-miss">탈락</span>']]),
+          text:`<p>${k+1}번째: <b>${ch.short}</b> [x ${ch.b.min.x}~${ch.b.max.x}, z ${ch.b.min.z}~${ch.b.max.z}]</p><p>${reason(r)}</p>
+           <p>${r.pass?'통과했으니 TestNode 안에서 바로 <code>IntersectSegment_R('+ch.short+')</code>로 재귀해 들어간다.':'이 자식과 그 아래 전부를 건너뛴다.'}${k>0?' 앞 자식 결과와 상관없이 부른다 (<code>|=</code>).':''}</p>`}));
+        if(r.pass){
+          R(ch);
+          steps.push(snap({title:`${node.short}로 복귀`,lines:[24+k],cur:node,order,vars:V(node),
+            text:`<p>${ch.short} 서브트리 처리가 끝나서 <b>${node.short}</b>로 돌아왔어. ${k<3?`이어서 ${k+2}번째 자식을 검사한다.`:'4개를 다 봤다.'}</p>`}));
+        }
+      });
+      steps.push(snap({title:`${node.short} 리턴`,lines:[29,30,33],cur:node,vars:V(node),
+        text:`<p>자식 4개 검사 끝. <code>bResult</code>가 true면 <code>return true</code>, 아니면 <code>return bIntersected</code>.</p>
+         <p>${depth===0?'<b>검색 종료.</b> 맨 위 <code>WorldTree::IntersectSegment</code>는 이 리턴값을 버려. 진짜 결과(가장 가까운 충돌)는 콜백이 따로 모아 둔다.':'부모 쪽에 리턴값이 올라가지만 부모도 <code>|=</code>로 받으니 남은 형제 검사는 그대로 진행돼.'}</p>`}));
+    }
+    stack.pop();
+  }
+  R(TREE.R);
+  return steps;
+}
+const PRE4=[{p1:{x:2,z:3},p2:{x:14,z:6}},{p1:{x:1,z:14},p2:{x:6,z:10}},{p1:{x:1,z:1},p2:{x:15,z:15}}];
+const tab4=makeTab('recurse',{
+  view:{x0:-1,x1:17,z0:-1,z1:17},code:CODE4,
+  state:Object.assign({preset:0},JSON.parse(JSON.stringify(PRE4[0]))),
+  preset(s,i){Object.assign(s,JSON.parse(JSON.stringify(PRE4[i])));s.preset=i;},
+  drawBase(sc,s,step){
+    sc.grid(4);
+    TREE.all.forEach(n=>{
+      let c='node';
+      if(n.id!=='R'&&step.vis.has(n.id))c+=' vis';
+      if(step.rej.has(n.id))c+=' rej';
+      if(step.stack.includes(n.id))c+=' stk';
+      if(step.cur&&step.cur.id===n.id)c+=' cur';
+      if(step.testChild&&step.testChild.id===n.id)c+=' test';
+      sc.rect(n.b.min,n.b.max,c);
+    });
+    TREE.all.forEach(n=>{if(n.id==='R')return;const deep=n.id.length>1;sc.text({x:n.b.min.x,z:n.b.max.z},n.id,'m',3,deep?11:13);});
+    sc.text({x:0,z:16},'R (루트)','m',3,-4);
+    TREE.objs.forEach(o=>{
+      let c='obj';if(step.called.includes(o.id))c+=' called';
+      if(step.hotObj&&step.hotObj.id===o.id)c+=step.skip?' skip':' hot';
+      sc.rect(o.b.min,o.b.max,c);
+      const t=sc.raw(sc.X((o.b.min.x+o.b.max.x)/2),sc.Y((o.b.min.z+o.b.max.z)/2)+4,o.name,'olbl','middle');
+    });
+    if(step.order){const n=step.cur;sc.line({x:n.cx,z:n.b.min.z},{x:n.cx,z:n.b.max.z},'ctr');sc.line({x:n.b.min.x,z:n.cz},{x:n.b.max.x,z:n.cz},'ctr');
+      step.order.forEach((c,k)=>sc.text({x:c.b.max.x,z:c.b.min.z},String(k+1),'ac big',-8,-6,'end'));}
+    if(step.testChild){const c=step.testChild;sc.text({x:(c.b.min.x+c.b.max.x)/2,z:(c.b.min.z+c.b.max.z)/2},step.tpass?'통과':'탈락',(step.tpass?'hit':'miss')+' big',0,-14,'middle');}
+    drawSeg(sc,s);
+  },
+  trace(s){return simR(s.p1,s.p2);}
+});
+
+/* ---------- 탭 / 해시 ---------- */
+const TABS={plane:tab1,both:tab2,node:tab3,recurse:tab4};
+let cur=null;
+function show(id){if(!TABS[id])id='plane';cur=id;
+  document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===id?'true':'false'));
+  Object.keys(TABS).forEach(k=>{document.getElementById('tab-'+k).hidden=k!==id;if(k!==id)TABS[k].stopPlay();});}
+document.querySelectorAll('[role=tab]').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.tab;show(b.dataset.tab);}));
+document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.go;show(b.dataset.go);document.querySelector('.tabs').scrollIntoView({block:'start',behavior:'smooth'});}));
+window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
+document.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,textarea'))return;
+  if(e.key==='ArrowRight'){TABS[cur].stopPlay();TABS[cur].go(1);e.preventDefault();}
+  else if(e.key==='ArrowLeft'){TABS[cur].stopPlay();TABS[cur].go(-1);e.preventDefault();}});
+show(location.hash.slice(1)||'plane');
+})();
+</script>
+
+</body>
+</html>

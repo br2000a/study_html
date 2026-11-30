@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>오클루더 수집과 near 클립</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* layout: 한 프레임의 오클루더 처리를 단계별로 따라가는 단일 컬럼. 단계마다 그림 + 판정 */
+:root{
+  --bg:#f5f7fa; --panel:#ffffff; --fg:#1b2230; --muted:#5b6577; --line:#c3cad6; --faint:#d5dbe4;
+  --accent:#2f6fd6; --ok:#1f8a57; --bad:#c2412d; --warn:#b06f12; --tint:#e9eff9; --front:#e3f3ea;
+  --sans:"IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;
+  --mono:"JetBrains Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161d; --panel:#1a1f28; --fg:#e6e9ef; --muted:#9aa4b5; --line:#3a4351; --faint:#2c333e;
+  --accent:#6ea1ff; --ok:#45c486; --bad:#ff7a63; --warn:#e0aa4a; --tint:#1f2a3c; --front:#183026; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161d; --panel:#1a1f28; --fg:#e6e9ef; --muted:#9aa4b5; --line:#3a4351; --faint:#2c333e;
+  --accent:#6ea1ff; --ok:#45c486; --bad:#ff7a63; --warn:#e0aa4a; --tint:#1f2a3c; --front:#183026; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15.5px;line-height:1.7;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+main{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:44px}
+h1{font-size:1.7rem;margin:0;text-wrap:balance}
+h2{font-size:1.2rem;margin:0;text-wrap:balance}
+p{margin:0;max-width:68ch}
+.sub{color:var(--muted)}
+section{display:flex;flex-direction:column;gap:14px}
+code{font-family:var(--mono);font-size:.88em;background:var(--tint);padding:1px 5px;border-radius:4px}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:440px;height:auto}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.92rem}
+.flow span.s{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 9px;font-family:var(--mono);font-size:.85rem}
+.flow span.s.hi{border-color:var(--accent);color:var(--accent);font-weight:600}
+.flow span.a{color:var(--muted)}
+.checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.checks li{display:grid;grid-template-columns:2.2em 2.6em 1fr;gap:6px;align-items:baseline}
+.y{color:var(--ok);font-weight:700}.n{color:var(--bad);font-weight:700}.w{color:var(--warn);font-weight:700}
+.nm{font-family:var(--mono);font-weight:600}
+.win{border-left:3px solid var(--accent);padding:4px 0 4px 12px}
+.win b{color:var(--accent)}
+table{border-collapse:collapse;width:100%;font-size:.93rem}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.84rem;color:var(--muted);font-weight:600}
+td.mono{font-family:var(--mono);font-size:.85rem;white-space:nowrap}
+.tw{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+svg text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+svg .m{fill:var(--muted);font-size:11.5px}
+svg .lb{font-family:var(--mono);font-weight:600;font-size:13px}
+svg .mono{font-family:var(--mono);font-size:11.5px}
+svg .lok{fill:var(--ok)} svg .lbad{fill:var(--bad)} svg .lwarn{fill:var(--warn)} svg .lacc{fill:var(--accent)} svg .loff{fill:var(--muted)}
+.fr{fill:var(--tint);stroke:none}
+.fedge{stroke:var(--accent);stroke-width:1.5;fill:none}
+.near{stroke:var(--accent);stroke-width:2.5}
+.wl{stroke-width:6;stroke-linecap:round}
+.ok{stroke:var(--ok)} .bad{stroke:var(--bad)} .warn{stroke:var(--warn)} .off{stroke:var(--muted);stroke-dasharray:3 6;opacity:.6}
+.cut{stroke:var(--bad);stroke-width:6;stroke-linecap:round;opacity:.35}
+.cam{fill:var(--fg)}
+.poly{fill:var(--faint);stroke:var(--muted);stroke-width:1.5}
+.keep{fill:var(--front);stroke:var(--ok);stroke-width:2.5}
+.drop{fill:none;stroke:var(--bad);stroke-width:1.5;stroke-dasharray:5 4}
+.dot{fill:var(--fg)} .mid{fill:var(--accent)}
+.ray{stroke:var(--muted);stroke-width:1.2;stroke-dasharray:4 4;fill:none}
+.scr{stroke:var(--fg);stroke-width:2}
+.ext{stroke:var(--accent);stroke-width:1.2;stroke-dasharray:6 5}
+.ah{fill:var(--accent)}
+.screen{fill:none;stroke:var(--fg);stroke-width:1.5}
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:10px">
+  <h1>오클루더 수집과 near 클립</h1>
+  <p class="sub">매 프레임 <code>GetFrameOccluders()</code>(d3d_renderworld.cpp:265)가 오클루더 하나하나에 하는 일</p>
+  <div class="flow">
+    <span class="s">블록 순회</span><span class="a">→</span>
+    <span class="s">m_bEnabled</span><span class="a">→</span>
+    <span class="s hi">Classify</span><span class="a">→</span>
+    <span class="s hi">ClipNear</span><span class="a">→</span>
+    <span class="s hi">InitOutline (투영)</span><span class="a">→</span>
+    <span class="s">화면 면적순 정렬</span>
+  </div>
+  <p class="sub">절두체 안에 들어오는 블록만 내려가면서, 그 블록에 저장된 오클루더를 꺼낸다(<code>ViewAABBIntersect</code>).</p>
+</header>
+
+<!-- 1 -->
+<section>
+  <h2>1. 장면: 위에서 본 카메라와 오클루더 여섯 개</h2>
+  <div class="fig">
+  <svg viewBox="0 0 480 390" role="img" aria-label="카메라 절두체와 오클루더 여섯 개의 위에서 본 모습">
+    <polygon class="fr" points="212,290 268,290 443,40 37,40"/>
+    <line class="fedge" x1="240" y1="330" x2="37" y2="40"/>
+    <line class="fedge" x1="240" y1="330" x2="443" y2="40"/>
+    <line class="near" x1="190" y1="290" x2="290" y2="290"/>
+    <text x="296" y="294" class="m" style="fill:var(--accent)">near 평면</text>
+    <polygon class="cam" points="240,322 232,340 248,340"/>
+    <text x="210" y="356" class="m">카메라 (위쪽을 봄)</text>
+
+    <line class="wl bad" x1="20" y1="200" x2="60" y2="260"/>
+    <text x="10" y="190" class="lb lbad">O1</text>
+    <line class="wl bad" x1="160" y1="372" x2="320" y2="372"/>
+    <text x="330" y="376" class="lb lbad">O2</text>
+    <line class="wl warn" x1="258" y1="215" x2="258" y2="365"/>
+    <text x="266" y="240" class="lb lwarn">O3</text>
+    <line class="wl ok" x1="180" y1="120" x2="300" y2="120"/>
+    <text x="226" y="112" class="lb lok">O4</text>
+    <line class="wl off" x1="320" y1="80" x2="400" y2="80"/>
+    <text x="350" y="72" class="lb loff">O5</text>
+    <line class="wl ok" x1="320" y1="170" x2="460" y2="170"/>
+    <text x="420" y="160" class="lb lok">O6</text>
+    <text x="370" y="30" class="m" style="fill:var(--accent)">파란 영역 = 절두체</text>
+  </svg>
+  </div>
+  <ul class="checks">
+    <li><span class="n">✘</span><span class="nm">O5</span><span><code>m_bEnabled = false</code>. 문이 열려서 꺼둔 오클루더 같은 것. 검사도 안 하고 건너뛴다.</span></li>
+    <li><span class="n">✘</span><span class="nm">O1</span><span>왼쪽 측면 평면의 <b>완전히 바깥</b>. Classify에서 버린다.</span></li>
+    <li><span class="n">✘</span><span class="nm">O2</span><span>near 평면의 <b>완전히 뒤</b>(카메라 뒤). Classify에서 버린다.</span></li>
+    <li><span class="w">△</span><span class="nm">O3</span><span>near 평면에 <b>걸쳐 있다</b>(카메라 옆을 지나 뒤까지 이어지는 벽). Classify는 통과한다. ClipNear가 잘라야 하는 경우다.</span></li>
+    <li><span class="y">✔</span><span class="nm">O4</span><span>전부 절두체 안. Classify 통과, ClipNear는 자를 게 없어서 그대로.</span></li>
+    <li><span class="y">✔</span><span class="nm">O6</span><span>오른쪽 측면 평면에 걸침. Classify 통과, 그리고 <b>측면으로는 안 자른다</b>. 화면 밖으로 삐져나간 채로 쓴다(4번에서 이유).</span></li>
+  </ul>
+  <p class="win"><b>Classify는 "어느 한 평면의 완전히 바깥인가"만 묻는다.</b> 조금이라도 걸치면 통과한다. 그래서 O3처럼 일부가 카메라 뒤에 있는 오클루더도 통과하고, 그걸 ClipNear가 처리한다.</p>
+</section>
+
+<!-- 2 -->
+<section>
+  <h2>2. ClipNear: O3를 near 평면으로 3D에서 자른다</h2>
+  <p class="sub">O3 벽을 옆에서 정면으로 본 그림. 가로 = 시선 깊이 z, 세로 = 높이 y. 폴리는 삼각형으로 쪼개지 않은 오각형 한 장이다. near는 z=1, 거리 d = z − 1.</p>
+  <div class="fig">
+  <svg viewBox="0 0 560 370" role="img" aria-label="오각형 오클루더를 near 평면으로 자르는 과정">
+    <rect x="285" y="40" width="250" height="280" style="fill:var(--front);opacity:.6"/>
+    <text x="440" y="58" class="m" style="fill:var(--ok)">카메라 앞 (d &gt; 0)</text>
+    <text x="40" y="58" class="m" style="fill:var(--bad)">near 뒤 (d &lt; 0)</text>
+    <polygon class="drop" points="285,300 285,90 195,75 105,192 195,300"/>
+    <polygon class="keep" points="285,300 465,300 465,120 285,90"/>
+    <line class="near" x1="285" y1="36" x2="285" y2="330"/>
+    <text x="250" y="348" class="m" style="fill:var(--accent)">near z=1</text>
+    <line x1="195" y1="320" x2="195" y2="330" style="stroke:var(--muted)"/>
+    <text x="160" y="348" class="m">카메라 z=0</text>
+
+    <circle class="dot" cx="465" cy="300" r="4"/><text x="472" y="304" class="lb">P0</text><text x="472" y="320" class="mono">d=+2</text>
+    <circle class="dot" cx="465" cy="120" r="4"/><text x="472" y="118" class="lb">P1</text><text x="472" y="134" class="mono">d=+2</text>
+    <circle class="dot" cx="195" cy="75" r="4"/><text x="150" y="70" class="lb">P2</text><text x="150" y="54" class="mono">d=−1</text>
+    <circle class="dot" cx="105" cy="192" r="4"/><text x="40" y="190" class="lb">P3</text><text x="40" y="206" class="mono">d=−2</text>
+    <circle class="dot" cx="195" cy="300" r="4"/><text x="170" y="318" class="lb">P4</text><text x="210" y="318" class="mono">d=−1</text>
+    <circle class="mid" cx="285" cy="300" r="5"/><text x="292" y="292" class="lb lacc">M1</text>
+    <circle class="mid" cx="285" cy="90" r="5"/><text x="292" y="84" class="lb lacc">M2</text>
+  </svg>
+  </div>
+  <p><code>SplitOutline</code>(occluder.cpp:249)은 변을 한 바퀴 돈다. 시작할 때 "이전 정점"은 마지막 정점 P4다.</p>
+  <div class="tw"><table>
+    <tr><th>변</th><th>d (이전→다음)</th><th>무슨 일</th><th>앞 조각에 추가</th></tr>
+    <tr><td class="mono">P4→P0</td><td class="mono">−1 → +2</td><td>부호가 바뀜 → 교차점 t = −1/(−1−2) = 1/3, <b>M1</b> = (1, 0)</td><td class="mono">M1, P0</td></tr>
+    <tr><td class="mono">P0→P1</td><td class="mono">+2 → +2</td><td>둘 다 앞</td><td class="mono">P1</td></tr>
+    <tr><td class="mono">P1→P2</td><td class="mono">+2 → −1</td><td>부호가 바뀜 → t = 2/(2+1) = 2/3, <b>M2</b> = (1, 2.33)</td><td class="mono">M2</td></tr>
+    <tr><td class="mono">P2→P3</td><td class="mono">−1 → −2</td><td>둘 다 뒤 → 뒤 조각으로</td><td class="mono">-</td></tr>
+    <tr><td class="mono">P3→P4</td><td class="mono">−2 → −1</td><td>둘 다 뒤 → 뒤 조각으로</td><td class="mono">-</td></tr>
+  </table></div>
+  <p>교차점 공식은 <code>prev + (next − prev) × dPrev / (dPrev − dNext)</code>이다. 거리 비율로 선형 보간한다.</p>
+  <p class="win"><b>오각형 → 사각형 [M1, P0, P1, M2].</b> 볼록 n각형을 평면 하나로 자르면 볼록 다각형 하나가 나온다(최대 n+1각형). 그래서 코드가 <code>ASSERT(m_aVisible.size() == 1)</code>로 조각이 하나라고 가정한다. 아직 투영 전이라 결과도 월드 3D 좌표다.</p>
+</section>
+
+<!-- 3 -->
+<section>
+  <h2>3. 왜 투영하기 전에 잘라야 하나</h2>
+  <p class="sub">위에서 본 그림. 원근 투영은 x를 깊이로 나눈다(x' = x / z).</p>
+  <div class="fig">
+  <svg viewBox="0 0 560 300" role="img" aria-label="카메라 뒤 점이 화면 반대편에 투영되는 모습">
+    <line class="scr" x1="120" y1="150" x2="440" y2="150"/>
+    <text x="448" y="154" class="m">화면(투영면)</text>
+    <polygon class="cam" points="280,192 272,210 288,210"/>
+    <text x="220" y="230" class="m">카메라</text>
+    <circle class="dot" cx="340" cy="50" r="5"/><text x="350" y="46" class="lb lok">Q</text><text x="350" y="62" class="m">앞, 오른쪽</text>
+    <line class="ray" x1="340" y1="50" x2="280" y2="200"/>
+    <circle class="mid" cx="300" cy="150" r="5"/><text x="306" y="140" class="m" style="fill:var(--ok)">오른쪽에 찍힘 ✔</text>
+    <circle class="dot" cx="340" cy="260" r="5"/><text x="350" y="264" class="lb lbad">R</text><text x="350" y="280" class="m">카메라 뒤, 오른쪽</text>
+    <line class="ray" x1="340" y1="260" x2="230" y2="150"/>
+    <circle cx="230" cy="150" r="5" style="fill:var(--bad)"/><text x="110" y="135" class="m" style="fill:var(--bad)">왼쪽에 찍힘 ✘</text>
+  </svg>
+  </div>
+  <p>R은 카메라 오른쪽에 있는데 깊이가 음수라서, 나누면 부호가 뒤집혀 화면 <b>왼쪽</b>에 찍힌다. O3를 자르지 않고 투영하면 P2, P3, P4가 이렇게 튀어서 외곽선이 뒤틀린다. 투영된 2D 좌표만 보고는 원래 앞이었는지 뒤였는지 알 수 없다. 그래서 투영 전에 3D에서 자른다.</p>
+  <p>측면 평면으로 자르지 않는 이유도 여기서 나온다. O6처럼 화면 밖으로 삐져나간 점은 카메라 앞에만 있으면 투영해도 화면 밖 좌표가 될 뿐 뒤집히지 않는다. 문제가 되는 건 near 뒤뿐이다.</p>
+</section>
+
+<!-- 4 -->
+<section>
+  <h2>4. InitOutline: 투영하고 변마다 직선을 만든다</h2>
+  <p class="sub">잘린 사각형 [M1, P0, P1, M2]를 <code>m_FullTransform</code>으로 화면에 투영한 뒤(occluder.cpp:917)</p>
+  <div class="fig">
+  <svg viewBox="0 0 540 310" role="img" aria-label="투영된 사각형의 변 네 개를 연장한 직선과 안쪽 방향">
+    <defs>
+      <clipPath id="sc"><rect x="20" y="20" width="500" height="270"/></clipPath>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+    </defs>
+    <rect class="screen" x="20" y="20" width="500" height="270"/>
+    <text x="26" y="305" class="m">화면</text>
+    <g clip-path="url(#sc)">
+      <line class="ext" x1="20" y1="268.5" x2="520" y2="191.5"/>
+      <line class="ext" x1="400" y1="20" x2="400" y2="290"/>
+      <line class="ext" x1="20" y1="36.9" x2="520" y2="133.1"/>
+      <line class="ext" x1="140" y1="20" x2="140" y2="290"/>
+    </g>
+    <polygon class="keep" points="140,250 400,210 400,110 140,60"/>
+    <line x1="270" y1="230" x2="267" y2="210" style="stroke:var(--accent);stroke-width:2" marker-end="url(#ar)"/>
+    <line x1="400" y1="160" x2="380" y2="160" style="stroke:var(--accent);stroke-width:2" marker-end="url(#ar)"/>
+    <line x1="270" y1="85" x2="273" y2="104" style="stroke:var(--accent);stroke-width:2" marker-end="url(#ar)"/>
+    <line x1="140" y1="155" x2="160" y2="155" style="stroke:var(--accent);stroke-width:2" marker-end="url(#ar)"/>
+    <text x="205" y="160" class="lb lok">가림 영역</text>
+    <text x="410" y="60" class="m" style="fill:var(--accent)">점선 = 변을 연장한 직선</text>
+    <text x="410" y="76" class="m" style="fill:var(--accent)">화살표 = 안쪽</text>
+  </svg>
+  </div>
+  <p>변 4개마다 2D 직선 하나를 만든다. 법선은 <code>(edge.y, −edge.x)</code>다. 직선 4개의 안쪽이 겹치는 곳이 가림 영역이 된다. 블록 AABB의 외곽선을 이 직선들로 차례로 깎아서 전부 안쪽에 들어오면 가려진 것이다.</p>
+  <p>삼각형으로 쪼개지 않는 이유가 여기 있다. 사각형을 삼각형 둘로 쪼개면 대각선이라는 쓸데없는 변이 생기고, 판정도 두 번 해야 한다. 여기서는 변이 곧 비용이다.</p>
+  <p class="sub">끝으로 각 오클루더의 화면 면적(<code>m_fScreenArea</code>)을 구한다. 큰 것부터 쓰도록 정렬한다(<code>DebugRBSortOccluders</code>).</p>
+</section>
+
+<section>
+  <h2>정리</h2>
+  <div class="tw"><table>
+    <tr><th>단계</th><th>공간</th><th>하는 일</th><th>장면 속 예</th></tr>
+    <tr><td class="mono">m_bEnabled</td><td>-</td><td>꺼진 건 건너뜀</td><td>O5</td></tr>
+    <tr><td class="mono">Classify</td><td>3D</td><td>어느 한 평면의 완전히 바깥이면 버림. <b>판정만, 안 자름</b></td><td>O1, O2 버림</td></tr>
+    <tr><td class="mono">ClipNear</td><td>3D</td><td>near 평면으로 <b>실제로 잘라</b> 앞 조각만 남김. 측면은 안 자름</td><td>O3 오각형 → 사각형</td></tr>
+    <tr><td class="mono">InitOutline</td><td>2D</td><td>투영 → 변마다 직선 → 화면 면적</td><td>O3, O4, O6</td></tr>
+  </table></div>
+</section>
+</main>
+
+</body>
+</html>

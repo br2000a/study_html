@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>BSP 충돌 검사 따라가기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* layout: 기둥 있는 방 하나(위에서 본 2D)로 BSP → 레이 2발 → InsideConvex → 박스 → 스윕 구 → 월드모델 순서 */
+:root{
+  --bg:#f5f7fa; --panel:#ffffff; --fg:#1b2230; --muted:#5b6577; --line:#c3cad6; --faint:#dfe4eb;
+  --accent:#2f6fd6; --ok:#1f8a57; --bad:#c2412d; --warn:#b06f12; --tint:#e9eff9; --solid:#d5d9e0; --air:#ffffff;
+  --sans:"IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;
+  --mono:"JetBrains Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161d; --panel:#1a1f28; --fg:#e6e9ef; --muted:#9aa4b5; --line:#3a4351; --faint:#2c333e;
+  --accent:#6ea1ff; --ok:#45c486; --bad:#ff7a63; --warn:#e0aa4a; --tint:#1f2a3c; --solid:#2b313c; --air:#161b23; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161d; --panel:#1a1f28; --fg:#e6e9ef; --muted:#9aa4b5; --line:#3a4351; --faint:#2c333e;
+  --accent:#6ea1ff; --ok:#45c486; --bad:#ff7a63; --warn:#e0aa4a; --tint:#1f2a3c; --solid:#2b313c; --air:#161b23; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15.5px;line-height:1.7;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+main{max-width:840px;margin:0 auto;display:flex;flex-direction:column;gap:46px}
+h1{font-size:1.7rem;margin:0;text-wrap:balance}
+h2{font-size:1.2rem;margin:0;text-wrap:balance}
+h3{font-size:1rem;margin:0}
+p{margin:0;max-width:68ch}
+.sub{color:var(--muted)}
+section{display:flex;flex-direction:column;gap:14px}
+code{font-family:var(--mono);font-size:.88em;background:var(--tint);padding:1px 5px;border-radius:4px}
+pre{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font-family:var(--mono);font-size:.84rem;line-height:1.6}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:420px;height:auto}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.two>*{min-width:0}
+.win{border-left:3px solid var(--accent);padding:4px 0 4px 12px}
+.win b{color:var(--accent)}
+.warnbox{border-left:3px solid var(--warn);padding:4px 0 4px 12px}
+.warnbox b{color:var(--warn)}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.84rem;color:var(--muted);font-weight:600}
+td.k{font-family:var(--mono);font-weight:600;white-space:nowrap}
+td.d{padding-left:28px}
+td.dd{padding-left:46px}
+.tw{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.y{color:var(--ok);font-weight:700}.n{color:var(--bad);font-weight:700}.o{color:var(--muted)}
+.toc{display:flex;flex-wrap:wrap;gap:6px}
+.toc a{font-size:.88rem;padding:3px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--fg);text-decoration:none}
+.toc a:focus-visible,.toc a:hover{border-color:var(--accent);color:var(--accent)}
+svg text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+svg .m{fill:var(--muted);font-size:11.5px}
+svg .lb{font-family:var(--mono);font-weight:600;font-size:12.5px}
+svg .rg{font-family:var(--mono);font-weight:700;font-size:15px;fill:var(--accent)}
+.solid{fill:var(--solid)} .air{fill:var(--air)}
+.wl{stroke:var(--fg);stroke-width:4;stroke-linecap:square}
+.wp{stroke:var(--warn);stroke-width:4;stroke-linecap:square}
+.sp{stroke:var(--accent);stroke-width:1.4;stroke-dasharray:7 5}
+.nrm{stroke:var(--fg);stroke-width:1.4}
+.ah{fill:var(--fg)} .ahr{fill:var(--bad)} .aha{fill:var(--accent)} .ahg{fill:var(--ok)}
+.ray{stroke:var(--bad);stroke-width:2.2;fill:none}
+.rayg{stroke:var(--ok);stroke-width:2.2;fill:none}
+.hit{fill:var(--bad)} .hitg{fill:var(--ok)}
+.box{fill:var(--tint);stroke:var(--accent);stroke-width:2;fill-opacity:.7}
+.ovl{fill:var(--bad);opacity:.55}
+.sph{fill:var(--tint);stroke:var(--accent);stroke-width:2}
+.sphg{fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:4 4}
+.bsph{fill:none;stroke:var(--accent);stroke-width:1.2;stroke-dasharray:8 5;opacity:.8}
+.nb{fill:var(--panel);stroke:var(--fg);stroke-width:1.6}
+.nbp{fill:var(--panel);stroke:var(--warn);stroke-width:2}
+.ch{fill:var(--tint);stroke:var(--accent);stroke-width:1.4}
+.lfo{fill:var(--solid);stroke:var(--muted);stroke-width:1.4}
+.edge{stroke:var(--muted);stroke-width:1.4}
+.face{fill:var(--faint);stroke:var(--fg);stroke-width:2}
+.eext{stroke:var(--accent);stroke-width:1.1;stroke-dasharray:6 5}
+.door{fill:var(--warn);fill-opacity:.35;stroke:var(--warn);stroke-width:2}
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:10px">
+  <h1>BSP 충돌 검사 따라가기</h1>
+  <p class="sub">기둥 하나 있는 방을 위에서 본 2D 장면 하나로, R27의 검사들이 트리를 어떻게 타는지 따라간다. 3D에서는 선분 대신 면, 직선 대신 평면이 되는 것만 다르고 순서는 똑같다.</p>
+  <nav class="toc" aria-label="목차">
+    <a href="#bsp">1. 장면과 트리</a><a href="#ray">2. 레이 검사</a><a href="#inside">3. InsideConvex</a>
+    <a href="#box">4. 박스 검사</a><a href="#sweep">5. 구 스윕</a><a href="#wm">6. 월드모델</a>
+  </nav>
+</header>
+
+<!-- 1 -->
+<section id="bsp">
+  <h2>1. 장면: 방 + 기둥, 그리고 BSP가 나눈 공간</h2>
+  <div class="fig">
+  <svg viewBox="0 0 520 300" role="img" aria-label="방과 기둥, BSP가 나눈 영역">
+    <defs><marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+    <rect class="solid" x="0" y="0" width="520" height="300"/>
+    <rect class="air" x="40" y="40" width="360" height="216"/>
+    <rect class="solid" x="184" y="112" width="72" height="72"/>
+    <line class="sp" x1="184" y1="40" x2="184" y2="256"/>
+    <line class="sp" x1="256" y1="40" x2="256" y2="256"/>
+    <line class="wl" x1="40" y1="40" x2="400" y2="40"/>
+    <line class="wl" x1="40" y1="256" x2="400" y2="256"/>
+    <line class="wl" x1="40" y1="40" x2="40" y2="256"/>
+    <line class="wl" x1="400" y1="40" x2="400" y2="256"/>
+    <line class="wp" x1="184" y1="112" x2="184" y2="184"/>
+    <line class="wp" x1="256" y1="112" x2="256" y2="184"/>
+    <line class="wp" x1="184" y1="112" x2="256" y2="112"/>
+    <line class="wp" x1="184" y1="184" x2="256" y2="184"/>
+    <line class="nrm" x1="184" y1="150" x2="168" y2="150" marker-end="url(#an)"/>
+    <line class="nrm" x1="256" y1="150" x2="272" y2="150" marker-end="url(#an)"/>
+    <line class="nrm" x1="220" y1="112" x2="220" y2="98" marker-end="url(#an)"/>
+    <line class="nrm" x1="220" y1="184" x2="220" y2="198" marker-end="url(#an)"/>
+    <text x="104" y="80" class="rg">A</text><text x="320" y="80" class="rg">B</text>
+    <text x="212" y="76" class="rg">C</text><text x="212" y="232" class="rg">D</text>
+    <text x="198" y="152" class="lb" style="fill:var(--muted)">OUT</text>
+    <text x="150" y="128" class="lb" style="fill:var(--warn)">PL</text>
+    <text x="262" y="128" class="lb" style="fill:var(--warn)">PR</text>
+    <text x="196" y="106" class="lb" style="fill:var(--warn)">PT</text>
+    <text x="196" y="200" class="lb" style="fill:var(--warn)">PD</text>
+    <text x="16" y="152" class="lb">L</text><text x="408" y="152" class="lb">R</text>
+    <text x="214" y="34" class="lb">T</text><text x="214" y="274" class="lb">D</text>
+    <text x="34" y="292" class="m">x=0</text><text x="172" y="292" class="m">x=4</text><text x="244" y="292" class="m">x=6</text><text x="386" y="292" class="m">x=10</text>
+    <text x="410" y="40" class="m">y=0</text><text x="410" y="256" class="m">y=6</text>
+  </svg>
+  </div>
+  <p>회색이 막힌 공간(OUT), 흰색이 빈 공간(IN)이다. 방 벽 L·R·T·D는 법선이 방 안쪽을, 기둥 면 PL·PR·PT·PD는 바깥쪽을 향한다. 면의 앞이 공기, 뒤가 막힌 쪽이다. 파란 점선은 BSP 분할 평면이다.</p>
+  <div class="fig">
+  <svg viewBox="0 0 540 310" role="img" aria-label="이 장면의 BSP 트리">
+    <line class="edge" x1="250" y1="40" x2="140" y2="80"/>
+    <line class="edge" x1="290" y1="40" x2="380" y2="80"/>
+    <line class="edge" x1="360" y1="110" x2="290" y2="150"/>
+    <line class="edge" x1="400" y1="110" x2="440" y2="150"/>
+    <line class="edge" x1="260" y1="180" x2="210" y2="220"/>
+    <line class="edge" x1="300" y1="180" x2="340" y2="220"/>
+    <line class="edge" x1="320" y1="250" x2="285" y2="272"/>
+    <line class="edge" x1="360" y1="250" x2="410" y2="272"/>
+    <text x="178" y="58" class="m">앞 x&lt;4</text><text x="346" y="58" class="m">뒤 x&gt;4</text>
+    <text x="296" y="128" class="m">뒤</text><text x="426" y="128" class="m">앞 x&gt;6</text>
+    <text x="210" y="198" class="m">앞 y&lt;2</text><text x="326" y="198" class="m">뒤</text>
+    <text x="270" y="266" class="m">앞</text><text x="392" y="266" class="m">뒤</text>
+
+    <rect class="nbp" x="210" y="10" width="120" height="30" rx="6"/><text x="270" y="30" text-anchor="middle" class="lb">PL · x=4</text>
+    <rect class="ch" x="20" y="80" width="230" height="30" rx="6"/><text x="135" y="100" text-anchor="middle" class="lb">L → T① → D① → IN  (영역 A)</text>
+    <rect class="nbp" x="330" y="80" width="110" height="30" rx="6"/><text x="385" y="100" text-anchor="middle" class="lb">PR · x=6</text>
+    <rect class="ch" x="370" y="150" width="160" height="30" rx="6"/><text x="450" y="170" text-anchor="middle" class="lb">R → T② → D② → IN (B)</text>
+    <rect class="nbp" x="230" y="150" width="110" height="30" rx="6"/><text x="285" y="170" text-anchor="middle" class="lb">PT · y=2</text>
+    <rect class="ch" x="120" y="220" width="150" height="30" rx="6"/><text x="195" y="240" text-anchor="middle" class="lb">T③ → IN  (C)</text>
+    <rect class="nbp" x="290" y="220" width="110" height="30" rx="6"/><text x="345" y="240" text-anchor="middle" class="lb">PD · y=4</text>
+    <rect class="ch" x="210" y="272" width="140" height="28" rx="6"/><text x="280" y="291" text-anchor="middle" class="lb">D③ → IN  (D)</text>
+    <rect class="lfo" x="370" y="272" width="140" height="28" rx="6"/><text x="440" y="291" text-anchor="middle" class="lb">OUT (기둥 속)</text>
+  </svg>
+  </div>
+  <p class="sub">파란 상자는 노드 사슬이다. 예를 들어 "L → T① → D① → IN"은 L 노드의 앞 자식이 T①, 그 앞 자식이 D①, 그 앞이 IN이라는 뜻이고, 각 노드의 뒤는 전부 OUT(벽 속)이다. T①②③은 윗벽 T가 x=4, x=6에서 잘린 조각이다. 트리는 설명용으로 직접 짰고, 실제 생성기는 다른 순서를 고를 수 있다.</p>
+</section>
+
+<!-- 2 -->
+<section id="ray">
+  <h2>2. 레이 검사 (<code>InternalIntersectLineNode</code>, intersect_line.cpp:54)</h2>
+  <pre>노드에서:
+  양 끝이 평면 앞   → 앞 자식으로
+  양 끝이 평면 뒤   → 뒤 자식으로
+  가로지름:
+    ① 시작점 쪽 자식부터 재귀 (선분은 교차점 살짝 너머까지)   → 맞으면 끝
+    ② 시작점이 앞이었고, 교차점이 이 노드 폴리 안이면        → 명중
+    ③ 선분을 교차점부터로 자르고 반대쪽 자식으로 계속
+리프(IN/OUT)에 도착하면 → 못 맞힘, 위로 복귀</pre>
+  <div class="fig">
+  <svg viewBox="0 0 520 300" role="img" aria-label="레이 두 발">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ahr"/></marker>
+      <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ahg"/></marker>
+    </defs>
+    <rect class="solid" x="0" y="0" width="520" height="300"/>
+    <rect class="air" x="40" y="40" width="360" height="216"/>
+    <rect class="solid" x="184" y="112" width="72" height="72"/>
+    <line class="sp" x1="184" y1="40" x2="184" y2="256"/>
+    <line class="sp" x1="256" y1="40" x2="256" y2="256"/>
+    <line class="wl" x1="40" y1="40" x2="400" y2="40"/><line class="wl" x1="40" y1="256" x2="400" y2="256"/>
+    <line class="wl" x1="40" y1="40" x2="40" y2="256"/><line class="wl" x1="400" y1="40" x2="400" y2="256"/>
+    <line class="wp" x1="184" y1="112" x2="184" y2="184"/><line class="wp" x1="256" y1="112" x2="256" y2="184"/>
+    <line class="wp" x1="184" y1="112" x2="256" y2="112"/><line class="wp" x1="184" y1="184" x2="256" y2="184"/>
+    <line class="ray" x1="112" y1="148" x2="180" y2="148" marker-end="url(#ar)"/>
+    <line x1="184" y1="148" x2="328" y2="148" style="stroke:var(--bad);stroke-width:1.2;stroke-dasharray:3 4"/>
+    <circle class="hit" cx="184" cy="148" r="6"/>
+    <circle cx="112" cy="148" r="4" class="hit"/><text x="70" y="144" class="lb" style="fill:var(--bad)">레이1</text>
+    <text x="300" y="142" class="m" style="fill:var(--bad)">(원래 끝 x=8)</text>
+    <line class="rayg" x1="112" y1="220" x2="396" y2="220" marker-end="url(#ag)"/>
+    <line x1="400" y1="220" x2="472" y2="220" style="stroke:var(--ok);stroke-width:1.2;stroke-dasharray:3 4"/>
+    <circle class="hitg" cx="400" cy="220" r="6"/>
+    <circle cx="112" cy="220" r="4" class="hitg"/><text x="70" y="216" class="lb" style="fill:var(--ok)">레이2</text>
+    <text x="104" y="80" class="rg">A</text><text x="320" y="80" class="rg">B</text>
+    <text x="212" y="76" class="rg">C</text><text x="212" y="232" class="rg">D</text>
+  </svg>
+  </div>
+  <h3>레이1: (2,3) → (8,3), 기둥에 맞는다</h3>
+  <div class="tw"><table>
+    <tr><th>노드</th><th>무슨 일</th></tr>
+    <tr><td class="k">PL x=4</td><td>시작 x=2는 앞, 끝 x=8은 뒤 → <b>가로지름</b>. 교차점 (4,3)</td></tr>
+    <tr><td class="k d">① 앞 사슬</td><td>선분 (2,3)→(4+ε,3)으로 L, T①, D① 모두 한쪽 → IN 도착 → 못 맞힘, 복귀</td></tr>
+    <tr><td class="k d">② PL 폴리</td><td>시작점이 앞이었고, (4,3)이 PL(y 2~4) 안? <span class="y">예</span> → <b>명중: PL, (4,3)</b></td></tr>
+  </table></div>
+
+  <h3>레이2: (2,5) → (12,5), 기둥 아래로 지나 오른벽에 맞는다</h3>
+  <div class="tw"><table>
+    <tr><th>노드</th><th>무슨 일</th></tr>
+    <tr><td class="k">PL x=4</td><td>가로지름, 교차점 (4,5)</td></tr>
+    <tr><td class="k d">① 앞 사슬</td><td>영역 A만 지나감 → IN → 못 맞힘</td></tr>
+    <tr><td class="k d">② PL 폴리</td><td>(4,5)가 PL(y 2~4) 안? <span class="n">아니오</span> (평면만 지나고 면은 비켜감)</td></tr>
+    <tr><td class="k d">③ 뒤로</td><td>선분을 (4,5)→(12,5)로 자르고 PR로</td></tr>
+    <tr><td class="k d">PR x=6</td><td>시작 x=4는 PR의 <b>뒤</b>, 끝은 앞 → 가로지름, 교차점 (6,5)</td></tr>
+    <tr><td class="k dd">① 뒤(PT)부터</td><td>시작점 쪽이 뒤라서. PT: 양끝 y=5 → 뒤 · PD: 양끝 앞 · D③: 앞 → IN → 못 맞힘</td></tr>
+    <tr><td class="k dd">② 생략</td><td>뒤 → 앞으로 나가는 통과는 명중이 아님 (<code>side1 == FrontSide</code>일 때만)</td></tr>
+    <tr><td class="k dd">③ 앞(R 사슬)</td><td>R x=10: 시작 x=6 앞, 끝 x=12 뒤 → 가로지름, 교차점 (10,5)</td></tr>
+    <tr><td class="k dd">　① T②, D②</td><td>영역 B → IN → 못 맞힘</td></tr>
+    <tr><td class="k dd">　② R 폴리</td><td>(10,5)가 R(y 0~6) 안? <span class="y">예</span> → <b>명중: R, (10,5)</b></td></tr>
+  </table></div>
+  <p class="win"><b>"시작점 쪽부터 재귀"가 가장 가까운 명중을 보장한다.</b> 시작점에 가까운 공간을 먼저 다 뒤진 다음에야 노드 폴리를 보고, 그다음 먼 쪽으로 가기 때문이다. 그리고 레이는 리프에 닿아서가 아니라 <b>폴리를 앞→뒤로 통과할 때만</b> 멈춘다.</p>
+</section>
+
+<!-- 3 -->
+<section id="inside">
+  <h2>3. InsideConvex: 교차점이 면 안인가</h2>
+  <p class="sub">위에서 본 2D에서는 면이 선분이라 "y가 2~4 사이인가"였다. 3D에서는 면이 다각형이라 이렇게 본다. 오른벽 R을 정면에서 본 그림.</p>
+  <div class="fig">
+  <svg viewBox="0 0 520 260" role="img" aria-label="면 안팎 판정">
+    <defs><marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="aha"/></marker></defs>
+    <line class="eext" x1="20" y1="50" x2="500" y2="50"/>
+    <line class="eext" x1="20" y1="210" x2="500" y2="210"/>
+    <line class="eext" x1="110" y1="20" x2="110" y2="240"/>
+    <line class="eext" x1="410" y1="20" x2="410" y2="240"/>
+    <rect class="face" x="110" y="50" width="300" height="160"/>
+    <circle cx="260" cy="130" r="172" style="fill:none;stroke:var(--muted);stroke-width:1;stroke-dasharray:3 5"/>
+    <line x1="260" y1="50" x2="260" y2="30" style="stroke:var(--accent);stroke-width:2" marker-end="url(#aa)"/>
+    <line x1="410" y1="130" x2="432" y2="130" style="stroke:var(--accent);stroke-width:2" marker-end="url(#aa)"/>
+    <line x1="260" y1="210" x2="260" y2="230" style="stroke:var(--accent);stroke-width:2" marker-end="url(#aa)"/>
+    <line x1="110" y1="130" x2="88" y2="130" style="stroke:var(--accent);stroke-width:2" marker-end="url(#aa)"/>
+    <circle cx="300" cy="150" r="6" class="hitg"/><text x="310" y="155" class="lb" style="fill:var(--ok)">레이2 (10,5) ✔</text>
+    <circle cx="460" cy="120" r="6" class="hit"/><text x="430" y="105" class="lb" style="fill:var(--bad)">✘ 오른 변 바깥</text>
+    <text x="120" y="70" class="m">면 R (정면)</text>
+    <text x="20" y="252" class="m">점선 직선 = 변을 연장한 "변 평면", 화살표 = 바깥 · 큰 점선 원 = 빠른 기각용 반경</text>
+  </svg>
+  </div>
+  <ol style="margin:0;padding-left:22px">
+    <li>면 중심에서 반경 밖이면 바로 "아님".</li>
+    <li>변마다 "면 법선 × 변 방향"으로 변 평면을 만든다.</li>
+    <li>점이 모든 변 평면의 안쪽이면 "안". 면이 볼록이라는 가정이다.</li>
+  </ol>
+</section>
+
+<!-- 4 -->
+<section id="box">
+  <h2>4. 박스 검사: "이 박스가 벽 속에 박혔나" (<code>SolidBoxBSPIntersect</code>, collision.cpp:2038)</h2>
+  <div class="fig">
+  <svg viewBox="0 0 520 300" role="img" aria-label="박스가 기둥 모서리에 박힘">
+    <rect class="solid" x="0" y="0" width="520" height="300"/>
+    <rect class="air" x="40" y="40" width="360" height="216"/>
+    <rect class="solid" x="184" y="112" width="72" height="72"/>
+    <line class="sp" x1="184" y1="40" x2="184" y2="256"/>
+    <line class="sp" x1="256" y1="40" x2="256" y2="256"/>
+    <line class="wl" x1="40" y1="40" x2="400" y2="40"/><line class="wl" x1="40" y1="256" x2="400" y2="256"/>
+    <line class="wl" x1="40" y1="40" x2="40" y2="256"/><line class="wl" x1="400" y1="40" x2="400" y2="256"/>
+    <line class="wp" x1="184" y1="112" x2="184" y2="184"/><line class="wp" x1="256" y1="112" x2="256" y2="184"/>
+    <line class="wp" x1="184" y1="112" x2="256" y2="112"/><line class="wp" x1="184" y1="184" x2="256" y2="184"/>
+    <rect class="box" x="122.8" y="65.2" width="72" height="57.6"/>
+    <rect class="ovl" x="184" y="112" width="10.8" height="10.8"/>
+    <circle cx="158.8" cy="94" r="4" style="fill:var(--accent)"/>
+    <line x1="158.8" y1="94" x2="194.8" y2="94" style="stroke:var(--accent);stroke-width:1.5"/>
+    <text x="150" y="88" class="m" style="fill:var(--accent)">반폭</text>
+    <text x="200" y="134" class="lb" style="fill:var(--bad)">← 박힘</text>
+    <text x="70" y="60" class="lb" style="fill:var(--accent)">박스</text>
+  </svg>
+  </div>
+  <p>점 대신 박스를 내려보낸다. 노드마다 "박스 중심의 평면 거리"와 "박스를 법선에 투영한 반경(축 정렬 평면이면 그 축 반폭)"을 비교한다. 거리가 반경보다 크면 한쪽, 작으면 <b>걸쳐서 양쪽 다</b> 내려간다. 내려가다 <b>OUT 리프에 하나라도 닿으면 교차</b>다.</p>
+  <div class="tw"><table>
+    <tr><th>노드</th><th>중심 거리 vs 반경</th><th>결과</th></tr>
+    <tr><td class="k">PL x=4</td><td>0.7 &lt; 1.0 (x 반폭)</td><td>걸침 → 양쪽</td></tr>
+    <tr><td class="k d">앞 사슬</td><td>L 3.3, T① 1.5, D① 4.5 전부 반경보다 큼</td><td>IN → 이쪽은 괜찮음</td></tr>
+    <tr><td class="k d">PR x=6</td><td>−2.7, 반경 1.0보다 확실히 뒤</td><td>뒤만</td></tr>
+    <tr><td class="k dd">PT y=2</td><td>0.5 &lt; 0.8 (y 반폭)</td><td>걸침 → 양쪽</td></tr>
+    <tr><td class="k dd">　앞: T③</td><td>1.5 &gt; 0.8</td><td>IN</td></tr>
+    <tr><td class="k dd">　뒤: PD y=4</td><td>−2.5, 확실히 뒤</td><td><span class="n">OUT (기둥 속) → 교차!</span></td></tr>
+  </table></div>
+  <p class="sub">비슷한 <code>SimpleBoxBSPIntersect</code>(collision.cpp:2100)는 리프 대신 걸친 노드의 폴리와 박스가 닿는지 정밀 검사해서 "어느 면에 닿았나"까지 낸다. 바닥에 서 있는지 볼 때 쓴다.</p>
+</section>
+
+<!-- 5 -->
+<section id="sweep">
+  <h2>5. 구 스윕: "구를 밀면 어디서 걸리나" (<code>SweptSphereToBSP_R</code>)</h2>
+  <div class="fig">
+  <svg viewBox="0 0 520 300" role="img" aria-label="구가 기둥 모서리에 걸림">
+    <defs><marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="aha"/></marker></defs>
+    <rect class="solid" x="0" y="0" width="520" height="300"/>
+    <rect class="air" x="40" y="40" width="360" height="216"/>
+    <rect class="solid" x="184" y="112" width="72" height="72"/>
+    <line class="wl" x1="40" y1="40" x2="400" y2="40"/><line class="wl" x1="40" y1="256" x2="400" y2="256"/>
+    <line class="wl" x1="40" y1="40" x2="40" y2="256"/><line class="wl" x1="400" y1="40" x2="400" y2="256"/>
+    <line class="wp" x1="184" y1="112" x2="184" y2="184"/><line class="wp" x1="256" y1="112" x2="256" y2="184"/>
+    <line class="wp" x1="184" y1="112" x2="256" y2="112"/><line class="wp" x1="184" y1="184" x2="256" y2="184"/>
+    <circle class="bsph" cx="265" cy="103" r="76.2"/>
+    <line x1="310" y1="58" x2="226" y2="142" style="stroke:var(--accent);stroke-width:1.5;stroke-dasharray:5 4" marker-end="url(#as)"/>
+    <circle class="sph" cx="310" cy="58" r="12.6"/>
+    <circle class="sphg" cx="220" cy="148" r="12.6"/>
+    <circle class="sph" cx="264.9" cy="103.1" r="12.6" style="stroke-width:3"/>
+    <circle class="hit" cx="256" cy="112" r="4.5"/>
+    <text x="324" y="54" class="lb" style="fill:var(--accent)">P0</text>
+    <text x="200" y="166" class="m">P1 (원래 목표)</text>
+    <text x="280" y="122" class="lb" style="fill:var(--bad)">꼭짓점에서 걸림</text>
+    <text x="300" y="196" class="m" style="fill:var(--accent)">점선 큰 원 = 이동 전체를 감싸는 구</text>
+  </svg>
+  </div>
+  <p><b>트리 타기</b>는 레이와 같은데 점 대신 큰 구를 쓴다. 중심 = (P0+P1)/2, 반지름 = 이동 거리/2 + r이다. 평면과의 거리가 이 반지름보다 크면 한쪽만, 작으면 양쪽을 다 보고, 걸친 노드의 폴리와 정밀 검사를 한다.</p>
+  <div class="tw"><table>
+    <tr><th>정밀 검사 (<code>SweptSphereToPoly</code>)</th><th>이 장면</th></tr>
+    <tr><td>① 면: 구가 면 평면에 닿는 순간, 접촉점이 면 안인가</td><td>PR 평면 접촉점 y=1.65 → PR(y 2~4) 밖 <span class="n">✘</span> · PT 평면 접촉점 x=6.35 → PT(x 4~6) 밖 <span class="n">✘</span></td></tr>
+    <tr><td>② 변: 구 중심과 변 직선 거리 = r 되는 순간</td><td>(3D에서는 기둥 모서리 세로 변)</td></tr>
+    <tr><td>③ 꼭짓점: 구 중심과 꼭짓점 거리 = r 되는 순간</td><td>모서리 (6,2) <span class="y">✔</span> 가장 먼저</td></tr>
+  </table></div>
+  <p class="sub">세 경우 중 가장 이른 순간이 최종 명중이다. 위에서 본 2D라 기둥 모서리가 꼭짓점으로 보이지만, 3D에서는 ② 변 명중이다. 실제 이동 충돌은 이 결과로 그 지점까지 당기고 남은 이동을 벽 따라 미끄러뜨린다(<code>CollideWithWorld</code>).</p>
+  <p class="warnbox"><b>R27 8절:</b> <code>i_IntersectSweptSphere</code>에는 확인된 버그 5개가 있고 래그돌만 쓴다. 위 설명은 알고리즘 구조다.</p>
+</section>
+
+<!-- 6 -->
+<section id="wm">
+  <h2>6. 월드모델(문)에 레이: 레이를 문의 로컬로 옮긴다</h2>
+  <div class="two">
+    <div class="fig">
+    <svg viewBox="0 0 300 220" role="img" aria-label="월드 좌표의 회전한 문과 레이">
+      <defs><marker id="aw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ahr"/></marker></defs>
+      <g transform="rotate(-30 120 150)"><rect class="door" x="120" y="140" width="130" height="20"/></g>
+      <circle cx="120" cy="150" r="4" style="fill:var(--fg)"/>
+      <line class="ray" x1="200" y1="190" x2="200" y2="30" marker-end="url(#aw)"/>
+      <text x="20" y="24" style="font-weight:700">월드 좌표</text>
+      <text x="40" y="170" class="m">경첩</text>
+      <text x="208" y="200" class="m" style="fill:var(--bad)">레이</text>
+      <text x="20" y="214" class="m">문이 30° 열려 있다</text>
+    </svg>
+    </div>
+    <div class="fig">
+    <svg viewBox="0 0 300 220" role="img" aria-label="문 로컬 좌표로 옮긴 레이">
+      <defs><marker id="aw2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ahr"/></marker></defs>
+      <rect class="door" x="120" y="140" width="130" height="20"/>
+      <circle cx="120" cy="150" r="4" style="fill:var(--fg)"/>
+      <g transform="rotate(30 120 150)"><line class="ray" x1="200" y1="190" x2="200" y2="30" marker-end="url(#aw2)"/></g>
+      <text x="20" y="24" style="font-weight:700">문 로컬 좌표</text>
+      <text x="20" y="214" class="m">레이 두 점만 역변환 → 원본 BSP 그대로 검사</text>
+    </svg>
+    </div>
+  </div>
+  <p>문을 매 프레임 변환하지 않고, <b>레이 두 점</b>만 문의 역행렬로 옮겨서 고정된 원본 BSP(OriginalBsp)로 검사한다. 맞으면 교차점과 법선을 다시 월드로 돌린다. 박스는 역변환하면 축 정렬이 깨지므로, 박스·물리 충돌은 월드로 변환해 둔 복사본 BSP를 쓴다.</p>
+</section>
+</main>
+
+</body>
+</html>

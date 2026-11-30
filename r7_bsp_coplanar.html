@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>PhysicsBSP 같은 평면 폴리</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* layout: 바닥 두 장 + 벽 한 장 장면으로 트리 만들기 → 레이 3발 → 속성/필터를 따라가는 단일 컬럼 */
+:root{
+  --bg:#f5f7fa; --panel:#ffffff; --fg:#1b2230; --muted:#5b6577; --line:#c3cad6; --faint:#dfe4eb;
+  --accent:#2f6fd6; --ok:#1f8a57; --bad:#c2412d; --warn:#b06f12; --tint:#e9eff9; --solid:#d9dde4;
+  --stone:#a0662a; --metal:#2f6fd6; --wall:#1f8a57;
+  --sans:"IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;
+  --mono:"JetBrains Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161d; --panel:#1a1f28; --fg:#e6e9ef; --muted:#9aa4b5; --line:#3a4351; --faint:#2c333e;
+  --accent:#6ea1ff; --ok:#45c486; --bad:#ff7a63; --warn:#e0aa4a; --tint:#1f2a3c; --solid:#2a303b;
+  --stone:#e0a060; --metal:#6ea1ff; --wall:#45c486; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161d; --panel:#1a1f28; --fg:#e6e9ef; --muted:#9aa4b5; --line:#3a4351; --faint:#2c333e;
+  --accent:#6ea1ff; --ok:#45c486; --bad:#ff7a63; --warn:#e0aa4a; --tint:#1f2a3c; --solid:#2a303b;
+  --stone:#e0a060; --metal:#6ea1ff; --wall:#45c486; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15.5px;line-height:1.7;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+main{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:44px}
+h1{font-size:1.7rem;margin:0;text-wrap:balance}
+h2{font-size:1.2rem;margin:0;text-wrap:balance}
+p{margin:0;max-width:68ch}
+.sub{color:var(--muted)}
+section{display:flex;flex-direction:column;gap:14px}
+code{font-family:var(--mono);font-size:.88em;background:var(--tint);padding:1px 5px;border-radius:4px}
+pre{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font-family:var(--mono);font-size:.85rem;line-height:1.6}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:420px;height:auto}
+.win{border-left:3px solid var(--accent);padding:4px 0 4px 12px}
+.win b{color:var(--accent)}
+.warnbox{border-left:3px solid var(--warn);padding:4px 0 4px 12px}
+.warnbox b{color:var(--warn)}
+table{border-collapse:collapse;width:100%;font-size:.93rem}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.84rem;color:var(--muted);font-weight:600}
+.tw{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.y{color:var(--ok);font-weight:700}.n{color:var(--bad);font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.88rem;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:18px;height:5px;border-radius:2px;display:inline-block}
+svg text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+svg .m{fill:var(--muted);font-size:11.5px}
+svg .lb{font-family:var(--mono);font-weight:600;font-size:13px}
+.solid{fill:var(--solid)}
+.pa{stroke:var(--stone);stroke-width:6;stroke-linecap:round}
+.pb{stroke:var(--metal);stroke-width:6;stroke-linecap:round}
+.pw{stroke:var(--wall);stroke-width:6;stroke-linecap:round}
+.nrm{stroke:var(--fg);stroke-width:1.5}
+.ah{fill:var(--fg)} .ahr{fill:var(--bad)} .aha{fill:var(--accent)}
+.ray{stroke:var(--bad);stroke-width:2;stroke-dasharray:6 4;fill:none}
+.hit{fill:var(--bad)}
+.nb{fill:var(--panel);stroke:var(--fg);stroke-width:1.8}
+.nA{stroke:var(--stone);stroke-width:2.5} .nB{stroke:var(--metal);stroke-width:2.5} .nW{stroke:var(--wall);stroke-width:2.5}
+.lfin{fill:var(--tint);stroke:var(--accent);stroke-width:1.5}
+.lfout{fill:var(--solid);stroke:var(--muted);stroke-width:1.5}
+.lfph{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 4}
+.edge{stroke:var(--muted);stroke-width:1.5}
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:10px">
+  <h1>PhysicsBSP: 같은 평면의 폴리와 레이</h1>
+  <p class="sub">노드 하나 = 폴리 하나(<code>Node::m_pPoly</code>, de_world.h:300). 같은 평면 위의 다른 폴리는 어떻게 되고, 레이가 맞힌 면의 재질은 어떻게 얻는가.</p>
+  <div class="legend">
+    <span><i class="sw" style="background:var(--stone)"></i>A 바닥 (돌)</span>
+    <span><i class="sw" style="background:var(--metal)"></i>B 바닥 (금속)</span>
+    <span><i class="sw" style="background:var(--wall)"></i>W 벽</span>
+    <span><i class="sw" style="background:var(--solid);height:12px"></i>막힌 공간 (OUT)</span>
+  </div>
+</header>
+
+<!-- 1 -->
+<section>
+  <h2>1. 장면: 옆에서 본 방 한쪽</h2>
+  <div class="fig">
+  <svg viewBox="0 0 540 330" role="img" aria-label="바닥 폴리 A, B와 벽 W">
+    <defs><marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+    <rect class="solid" x="40" y="230" width="450" height="80"/>
+    <rect class="solid" x="400" y="50" width="90" height="180"/>
+    <line class="pa" x1="40" y1="230" x2="220" y2="230"/>
+    <line class="pb" x1="220" y1="230" x2="400" y2="230"/>
+    <line class="pw" x1="400" y1="80" x2="400" y2="230"/>
+    <line class="nrm" x1="130" y1="230" x2="130" y2="204" marker-end="url(#an)"/>
+    <line class="nrm" x1="310" y1="230" x2="310" y2="204" marker-end="url(#an)"/>
+    <line class="nrm" x1="400" y1="155" x2="374" y2="155" marker-end="url(#an)"/>
+    <text x="110" y="252" class="lb" style="fill:var(--stone)">A 돌</text>
+    <text x="280" y="252" class="lb" style="fill:var(--metal)">B 금속</text>
+    <text x="410" y="140" class="lb" style="fill:var(--wall)">W</text>
+    <text x="200" y="120" class="m">빈 공간 (IN)</text>
+    <text x="200" y="295" class="m">바닥 속 (OUT)</text>
+    <text x="34" y="324" class="m">x=0</text><text x="208" y="324" class="m">x=10</text><text x="388" y="324" class="m">x=20</text>
+    <text x="496" y="234" class="m">y=0</text>
+  </svg>
+  </div>
+  <p>A와 B는 <b>같은 평면 y=0</b> 위에 있고, 둘 다 법선이 위를 향한다. 재질만 다르다. 법선 쪽(앞)이 공기, 뒤가 막힌 공간이다.</p>
+</section>
+
+<!-- 2 -->
+<section>
+  <h2>2. 트리 만들기</h2>
+  <pre>① 분할 폴리 A 선택 → 노드 A (평면 y=0, 폴리 A)
+   B : 정점 전부 y=0 위 + 같은 방향   → 앞 목록 (안 잘림, 통째로)     GetPolySide, SplitPoly.h:97
+   W : 정점 전부 y≥0                   → 앞 목록
+   뒤 목록 비었음                      → 뒤 = OUT                        BspGen.cpp:578
+
+② 앞 목록 [B, W]에서 B 선택 → 노드 B (평면 y=0, 또!)
+   W                                   → 앞 목록
+   뒤 목록 비었음                      → 뒤 = OUT  ← 실제로는 없는 공간
+
+③ 앞 목록 [W]에서 W 선택 → 노드 W (평면 x=20)
+   앞 비었음 → IN,  뒤 비었음 → OUT</pre>
+  <div class="fig">
+  <svg viewBox="0 0 540 320" role="img" aria-label="만들어진 BSP 트리">
+    <line class="edge" x1="290" y1="62" x2="190" y2="110"/>
+    <line class="edge" x1="320" y1="62" x2="430" y2="110"/>
+    <line class="edge" x1="170" y1="142" x2="110" y2="190"/>
+    <line class="edge" x1="200" y1="142" x2="270" y2="190"/>
+    <line class="edge" x1="90" y1="222" x2="60" y2="270"/>
+    <line class="edge" x1="120" y1="222" x2="170" y2="270"/>
+    <text x="214" y="88" class="m">앞</text><text x="388" y="88" class="m">뒤</text>
+    <text x="118" y="168" class="m">앞</text><text x="240" y="168" class="m">뒤</text>
+    <text x="54" y="250" class="m">앞</text><text x="152" y="250" class="m">뒤</text>
+
+    <rect class="nb nA" x="230" y="30" width="150" height="32" rx="6"/>
+    <text x="305" y="51" text-anchor="middle" class="lb">A · y=0</text>
+    <rect class="lfout" x="390" y="110" width="90" height="32" rx="6"/>
+    <text x="435" y="131" text-anchor="middle" class="lb">OUT</text>
+
+    <rect class="nb nB" x="110" y="110" width="150" height="32" rx="6"/>
+    <text x="185" y="131" text-anchor="middle" class="lb">B · y=0</text>
+    <rect class="lfph" x="225" y="190" width="110" height="32" rx="6"/>
+    <text x="280" y="211" text-anchor="middle" class="lb" style="fill:var(--muted)">OUT (허상)</text>
+
+    <rect class="nb nW" x="40" y="190" width="130" height="32" rx="6"/>
+    <text x="105" y="211" text-anchor="middle" class="lb">W · x=20</text>
+    <rect class="lfin" x="20" y="270" width="80" height="32" rx="6"/>
+    <text x="60" y="291" text-anchor="middle" class="lb">IN</text>
+    <rect class="lfout" x="130" y="270" width="80" height="32" rx="6"/>
+    <text x="170" y="291" text-anchor="middle" class="lb">OUT</text>
+
+    <text x="350" y="214" class="m">B의 뒤 = y&lt;0</text>
+    <text x="350" y="230" class="m">그런데 B는 A의 앞(y&gt;0) 안에 있다</text>
+    <text x="350" y="246" class="m">→ 둘 다 만족하는 공간 없음</text>
+  </svg>
+  </div>
+  <p class="win"><b>같은 평면 위의 폴리는 잘리지 않고 통째로 앞쪽으로 넘어가서, 나중에 자기 노드를 받는다.</b> 그래서 평면 y=0 노드가 A, B 두 개다. B 노드의 뒤쪽 리프는 존재하지 않는 공간이라 안/밖 판정에 영향이 없다. 잘리는 건 분할 평면을 <b>가로지르는</b> 다른 폴리뿐이다.</p>
+</section>
+
+<!-- 3 -->
+<section>
+  <h2>3. 레이 세 발: 교차점이 든 폴리에서 멈춘다</h2>
+  <div class="fig">
+  <svg viewBox="0 0 540 330" role="img" aria-label="레이 세 발의 명중 지점">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ahr"/></marker></defs>
+    <rect class="solid" x="40" y="230" width="450" height="80"/>
+    <rect class="solid" x="400" y="50" width="90" height="180"/>
+    <line class="pa" x1="40" y1="230" x2="220" y2="230"/>
+    <line class="pb" x1="220" y1="230" x2="400" y2="230"/>
+    <line class="pw" x1="400" y1="80" x2="400" y2="230"/>
+    <line class="ray" x1="310" y1="110" x2="310" y2="226" marker-end="url(#ar)"/>
+    <circle class="hit" cx="310" cy="230" r="6"/><text x="318" y="104" class="lb" style="fill:var(--bad)">①</text>
+    <line class="ray" x1="130" y1="110" x2="130" y2="226" marker-end="url(#ar)"/>
+    <circle class="hit" cx="130" cy="230" r="6"/><text x="138" y="104" class="lb" style="fill:var(--bad)">②</text>
+    <line class="ray" x1="256" y1="155" x2="396" y2="155" marker-end="url(#ar)"/>
+    <circle class="hit" cx="400" cy="155" r="6"/><text x="250" y="146" class="lb" style="fill:var(--bad)">③</text>
+    <text x="110" y="252" class="lb" style="fill:var(--stone)">A</text>
+    <text x="280" y="252" class="lb" style="fill:var(--metal)">B</text>
+    <text x="410" y="140" class="lb" style="fill:var(--wall)">W</text>
+  </svg>
+  </div>
+  <div class="tw"><table>
+    <tr><th>레이</th><th>트리를 따라가는 순서 (intersect_line.cpp:65)</th><th>결과</th></tr>
+    <tr><td>① x=15 아래로</td><td>A: y=0 가로지름 → 앞(B)부터 · B: y=0 가로지름, (15,0)이 B 안? <span class="y">예</span></td><td><b>B · 금속</b></td></tr>
+    <tr><td>② x=5 아래로</td><td>A → 앞(B)부터 · B: (5,0)이 B 안? <span class="n">아니오</span> → 허상 리프 → 아무것도 못 맞히고 복귀 · A로 돌아와: (5,0)이 A 안? <span class="y">예</span></td><td><b>A · 돌</b></td></tr>
+    <tr><td>③ y=5 오른쪽으로</td><td>A: 양끝 y&gt;0 → 앞 · B: 양끝 y&gt;0 → 앞 · W: x=20 앞→뒤 가로지름, (20,5)가 W 안? <span class="y">예</span></td><td><b>W</b></td></tr>
+  </table></div>
+  <ul style="margin:0;padding-left:20px">
+    <li>평면을 가로지르면 <b>시작점 쪽 자식부터</b> 본다. 이때 선분을 평면보다 살짝(<code>t + ε</code>) 넘겨서 넘긴다. 그래서 앞쪽 서브트리 안의 같은 평면 노드(B)가 먼저 검사된다.</li>
+    <li>명중은 <b>앞면에서 뒷면으로 통과 + 교차점이 그 노드 폴리 안</b>(<code>InsideConvex</code>)일 때만이다. 막힌 리프에 들어갔다고 멈추지 않는다.</li>
+    <li>노드 평면은 같아도 판정은 항상 <b>그 노드 자기 폴리의 윤곽</b> 기준이다. 그래서 재질이 섞이지 않는다.</li>
+  </ul>
+</section>
+
+<!-- 4 -->
+<section>
+  <h2>4. 맞은 면의 재질 얻기, 거르기</h2>
+  <pre>명중 노드 → IntersectInfo
+   m_hPoly        = MakeHPoly(노드)                       (INTERSECT_HPOLY 플래그)
+   m_SurfaceFlags = poly→GetSurface()→m_TextureFlags      fullintersectline.cpp:491
+
+m_TextureFlags 출처
+   DTX 텍스처 헤더 Flags → 전처리기(gettextureflags.cpp:39) → 월드 파일 → Surface
+게임: GetSurfaceType(hPoly) = (SurfaceType)GetPolyTextureFlags(hPoly)   SurfaceFunctions.cpp:339
+      → SurfaceMgr: 탄흔·발소리·관통 여부</pre>
+  <p>재질은 <b>텍스처 단위</b>다. 같은 텍스처를 바른 면은 전부 같은 재질이고, 값의 뜻은 게임이 정한다.</p>
+  <p><code>IntersectQuery::m_PolyFilterFn</code>을 주면 명중할 때마다 엔진이 물어본다. <code>false</code>면 그 폴리를 무시하고 계속 간다. TO2는 <code>ST_INVISIBLE</code> 재질을 총알이 통과하게 한다(TargetMgr.cpp:628, Projectile.cpp).</p>
+  <p class="sub">예: ①에서 B를 걸러내면 B의 허상 리프 → A로 복귀 → (15,0)은 A 밖 → A의 뒤 OUT → 명중 없음. 레이가 바닥을 뚫고 지나간다.</p>
+  <p class="warnbox"><b>필터는 "면을 맞히는" 질의에서만 된다.</b> point-in-solid와 이동 충돌의 안/밖은 리프를 보기 때문에 거를 수 없다. 그래서 질의마다 달리 다뤄야 하는 것은 BSP 밖으로 뺐다. NonSolid 브러시는 BSP에 안 넣고, Physics Blocker는 별도 섹션에 둔다.</p>
+</section>
+
+<!-- 5 -->
+<section>
+  <h2>5. 같은 평면 폴리를 노드 하나에 묶으면?</h2>
+  <div class="tw"><table>
+    <tr><th></th><th>지금 (폴리마다 노드)</th><th>대안 (평면당 노드 + 폴리 목록)</th></tr>
+    <tr><td>정확성</td><td>정확</td><td>정확 (목록을 돌며 교차점이 든 폴리 반환)</td></tr>
+    <tr><td>같은 평면 k장일 때 레이</td><td>노드 k번 방문, 평면 거리 k번, InsideConvex 최대 k번</td><td>노드 1번, 평면 거리 1번, InsideConvex 최대 k번</td></tr>
+    <tr><td>바꿔야 할 것</td><td>-</td><td>노드 구조, 월드 포맷, HPOLY(지금은 노드 = 폴리 1:1)</td></tr>
+  </table></div>
+  <p>어느 쪽이든 같은 평면 구간은 선형이다. BSP는 서로 다른 평면으로 공간을 반씩 버려서 빠른데, 같은 평면 위의 폴리는 그 평면으로 서로 구분할 수 없기 때문이다. 대안은 노드 방문과 평면 거리 계산을 줄일 뿐이고, 구조와 HPOLY 체계를 바꿔야 한다.</p>
+  <p class="win"><b>결론: 지금 방식으로 충분하다.</b> 하나를 분할 폴리로 노드에 기록하고 나머지는 자식으로 넘긴다. 결과는 정확하고, 대가는 노드 수와 같은 평면 노드를 하나씩 지나가는 비용 정도다.</p>
+</section>
+</main>
+
+</body>
+</html>

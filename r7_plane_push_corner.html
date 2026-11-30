@@ -1,0 +1,357 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>평면 밀기와 모서리 허공</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one diagram panel that steps through a single scene, caption beside/below, slider for corner angle */
+:root {
+  --bg: #f4f5f7;
+  --panel: #ffffff;
+  --fg: #1d2330;
+  --muted: #5d6676;
+  --line: #d9dde4;
+  --wall: #8a94a6;
+  --wall-fill: #c9cfda;
+  --push: #c27a00;
+  --true: #0f8a7e;
+  --spike: #d6453d;
+  --spike-fill: rgba(214, 69, 61, 0.22);
+  --bevel: #6b4fd8;
+  --ball: #2a5bd7;
+  --ball-fill: rgba(42, 91, 215, 0.12);
+  --font-body: "IBM Plex Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14171d; --panel: #1c2028; --fg: #e6e9ef; --muted: #9aa3b2; --line: #2f3542;
+    --wall: #8d97aa; --wall-fill: #3a4252; --push: #f0a531; --true: #3cc7b6;
+    --spike: #ff6b61; --spike-fill: rgba(255, 107, 97, 0.25); --bevel: #a28cff;
+    --ball: #6d97ff; --ball-fill: rgba(109, 151, 255, 0.15);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14171d; --panel: #1c2028; --fg: #e6e9ef; --muted: #9aa3b2; --line: #2f3542;
+  --wall: #8d97aa; --wall-fill: #3a4252; --push: #f0a531; --true: #3cc7b6;
+  --spike: #ff6b61; --spike-fill: rgba(255, 107, 97, 0.25); --bevel: #a28cff;
+  --ball: #6d97ff; --ball-fill: rgba(109, 151, 255, 0.15);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body);
+  font-size: 15px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+}
+main { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+h1 { font-size: 1.5rem; margin: 0; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); max-width: 68ch; }
+code, .mono { font-family: var(--font-mono); font-size: 0.88em; }
+.stage {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 0;
+}
+@media (max-width: 760px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+.fig { padding: 12px; border-right: 1px solid var(--line); min-width: 0; }
+@media (max-width: 760px) { .fig { border-right: 0; border-bottom: 1px solid var(--line); } }
+svg { width: 100%; height: auto; display: block; }
+.side { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; }
+.steps button {
+  font: 600 0.85rem var(--font-mono); width: 34px; height: 34px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer;
+}
+.steps button[aria-current="step"] { background: var(--fg); color: var(--panel); border-color: var(--fg); }
+.steps button:focus-visible, .nav button:focus-visible, input:focus-visible { outline: 2px solid var(--ball); outline-offset: 2px; }
+.cap h2 { font-size: 1.08rem; margin: 0 0 6px; }
+.cap p { margin: 0 0 8px; }
+.cap .note { color: var(--muted); font-size: 0.92em; }
+.nav { display: flex; gap: 8px; }
+.nav button {
+  font: 500 0.9rem var(--font-body); padding: 7px 14px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer;
+}
+.nav button:disabled { opacity: 0.4; cursor: default; }
+.ctrl { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.ctrl label { font-size: 0.9rem; color: var(--muted); }
+.ctrl input { width: 100%; }
+.readout { font-family: var(--font-mono); font-size: 0.85rem; font-variant-numeric: tabular-nums; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; }
+.readout b { font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.85rem; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; background: var(--c); }
+.cmp { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.cmp th, .cmp td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cmp th { color: var(--muted); font-weight: 500; }
+.tablewrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+</style>
+
+<main>
+  <header style="display:flex;flex-direction:column;gap:6px">
+    <h1>"평면을 도형 크기만큼 밀기"가 모서리에서 틀리는 이유</h1>
+    <p class="lede">벽 모서리 하나를 위에서 내려다본 2D 단면입니다. 구(반지름 r)가 모서리 앞을 지나가는 장면 하나를 단계별로 봅니다. 3D에서 벽 모서리(edge)를 끝에서 보면 이 그림처럼 꼭짓점 하나로 보입니다.</p>
+  </header>
+
+  <section class="stage" aria-label="단계별 그림">
+    <div class="fig">
+      <svg id="svg" viewBox="0 0 640 420" role="img" aria-labelledby="capTitle"></svg>
+      <div class="legend" style="padding:4px 8px 6px">
+        <span style="--c:var(--wall)">원래 벽</span>
+        <span style="--c:var(--push)">r만큼 민 평면</span>
+        <span style="--c:var(--true)">진짜 닿는 경계</span>
+        <span style="--c:var(--spike)">허공 판정 구역</span>
+        <span style="--c:var(--bevel)">bevel 평면</span>
+      </div>
+    </div>
+    <div class="side">
+      <div class="steps" id="steps" role="group" aria-label="단계 선택"></div>
+      <div class="cap" aria-live="polite">
+        <h2 id="capTitle"></h2>
+        <div id="capBody"></div>
+      </div>
+      <div class="nav">
+        <button id="prev" type="button">이전</button>
+        <button id="next" type="button">다음</button>
+      </div>
+      <div class="ctrl">
+        <label for="angle">모서리 각도 θ: <b id="angleVal" class="mono"></b> (날카로울수록 허공이 커짐)</label>
+        <input id="angle" type="range" min="30" max="150" step="5" value="90">
+        <div class="readout">
+          <span>민 평면 꼭짓점까지</span><b id="rdTip"></b>
+          <span>진짜 경계까지</span><b>1.00 r</b>
+          <span>허공 최대 폭</span><b id="rdGap" style="color:var(--spike)"></b>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="tablewrap">
+    <table class="cmp">
+      <thead><tr><th></th><th>퀘이크식 (평면 밀기)</th><th>이 엔진 (R7, R27)</th></tr></thead>
+      <tbody>
+        <tr><td>구를 어떻게 다루나</td><td>구를 점으로 줄이고, 벽 평면을 r만큼 바깥으로 민다</td><td>구 그대로. 폴리곤과 직접 거리 계산</td></tr>
+        <tr><td>면 근처</td><td>정확</td><td>정확 (면 테스트)</td></tr>
+        <tr><td>모서리·꼭짓점 근처</td><td>민 평면끼리 뾰족하게 만나서 허공까지 벽으로 판정 → bevel 평면을 추가해서 깎음</td><td>모서리는 원기둥, 꼭짓점은 구로 따로 테스트 → 둥근 경계, 허공 없음</td></tr>
+        <tr><td>BSP 역할</td><td>판정 자체 (밀린 평면으로 트리를 내려감)</td><td>후보 폴리 걸러내기만 (이동 전체를 감싸는 구로 가지치기)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</main>
+
+<script>
+(function () {
+  const svg = document.getElementById('svg');
+  const NS = 'http://www.w3.org/2000/svg';
+  const P = { x: 260, y: 215 };   // corner apex (svg coords)
+  const R = 46;                   // sphere radius
+  const L = 300;                  // face length
+
+  const STEPS = [
+    { t: '① 장면: 구가 모서리 앞을 지나간다',
+      b: '<p>회색이 벽(볼록한 솔리드)이고, 파란 원이 반지름 r인 구입니다.</p><p>구 중심 C에서 벽까지 가장 가까운 곳은 모서리 끝점이고, 거리가 r보다 큽니다. <b>실제로는 안 닿습니다.</b></p>' },
+    { t: '② 퀘이크 아이디어: 구 → 점, 벽 → r만큼 밀기',
+      b: '<p>구와 벽을 직접 비교하는 대신 <b>구를 점 C로 줄이고, 벽의 각 평면을 법선 방향으로 r만큼 바깥으로 밉니다</b> (주황 선).</p><p>그러면 "점이 민 평면 안쪽이냐"만 보면 되고, 이건 BSP 평면 검사 하나라 아주 쌉니다.</p>' },
+    { t: '③ 면 근처에선 정확하다',
+      b: '<p>면 한가운데에 닿은 구(오른쪽 위 원)를 보면, 구 중심은 정확히 민 평면 위에 있습니다.</p><p>면에서 수직으로 r 떨어진 곳이 곧 닿는 위치니까 <b>평면 밀기 = 정답</b>입니다.</p>' },
+    { t: '④ 모서리에선 틀린다: 허공 쐐기',
+      b: '<p>민 두 평면은 모서리 바깥에서 <b>뾰족하게</b> 만납니다. 그런데 구가 진짜로 모서리 끝점에 닿는 경계는 끝점을 중심으로 한 <b>반지름 r 원호</b>(청록)입니다.</p><p>그 사이 빨간 쐐기에서는 점 C가 "벽 안"으로 판정되지만, 실제 구는 벽에서 떨어져 있습니다. 결과적으로 구가 <b>모서리 앞 허공에서 멈추거나 걸립니다</b>.</p><p class="note">아래 슬라이더로 각도를 줄여 보면, 날카로운 모서리일수록 쐐기가 길어집니다. 꼭짓점 거리 = r / sin(θ/2).</p>' },
+    { t: '⑤ bevel 땜빵: 평면을 하나 더 넣어 쐐기를 깎는다',
+      b: '<p>모서리마다 <b>추가 평면</b>(보라)을 넣습니다. 이게 bevel 평면입니다. 모서리 끝점에서 r 떨어진 곳에 놓으면 뾰족한 끝이 잘려 나갑니다.</p><p>원호를 직선 하나로 근사한 것이라 작은 오차(옅은 빨강)는 남습니다. 퀘이크 3 계열 맵 컴파일러는 브러시마다 축 정렬 bevel 평면을 미리 추가해 둡니다.</p><p class="note">이 평면들은 실제 벽면이 아니라 충돌용으로만 존재하는 가짜 평면입니다. 모서리가 많을수록 늘어납니다.</p>' },
+    { t: '⑥ 이 엔진: 평면을 안 민다',
+      b: '<p>이 엔진은 BSP로 <b>후보 폴리만</b> 고르고, 그 폴리와 구를 직접 계산합니다 (<code>SweptSphereToBSP_R</code>, R27).</p><p>순서: <b>면</b>(평면에서 r) → <b>모서리</b>(모서리 선분에서 r = 원기둥) → <b>꼭짓점</b>(점에서 r = 구). 2D 단면에선 모서리 테스트가 청록 원호로 보입니다.</p><p>그래서 경계가 원래부터 둥글고(정확한 Minkowski 합), C는 바깥으로 판정됩니다. <b>허공도 없고 bevel도 필요 없습니다.</b></p>' }
+  ];
+
+  let step = 0;
+  let theta = 90;
+
+  const stepsEl = document.getElementById('steps');
+  STEPS.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.id = 'step' + (i + 1); b.textContent = i + 1;
+    b.setAttribute('aria-label', s.t);
+    b.addEventListener('click', () => { step = i; render(); });
+    stepsEl.appendChild(b);
+  });
+  document.getElementById('prev').addEventListener('click', () => { if (step > 0) { step--; render(); } });
+  document.getElementById('next').addEventListener('click', () => { if (step < STEPS.length - 1) { step++; render(); } });
+  const angleIn = document.getElementById('angle');
+  angleIn.addEventListener('input', () => { theta = +angleIn.value; render(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.target === angleIn) return;
+    if (e.key === 'ArrowRight' && step < STEPS.length - 1) { step++; render(); }
+    if (e.key === 'ArrowLeft' && step > 0) { step--; render(); }
+  });
+
+  // math coords (y up, origin at apex) -> svg
+  const S = (p) => ({ x: P.x + p.x, y: P.y - p.y });
+  const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y });
+  const mul = (a, k) => ({ x: a.x * k, y: a.y * k });
+  const pt = (p) => { const s = S(p); return s.x.toFixed(1) + ',' + s.y.toFixed(1); };
+
+  function el(tag, attrs, text) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    svg.appendChild(e);
+    return e;
+  }
+  function label(p, text, color, anchor, dy) {
+    const s = S(p);
+    el('text', { x: s.x, y: s.y + (dy || 0), fill: color, 'font-size': 14, 'font-family': 'IBM Plex Sans KR, Malgun Gothic, sans-serif', 'text-anchor': anchor || 'start', 'font-weight': 500 }, text);
+  }
+  function arrow(a, b, color) {
+    const sa = S(a), sb = S(b);
+    el('line', { x1: sa.x, y1: sa.y, x2: sb.x, y2: sb.y, stroke: color, 'stroke-width': 1.5, 'marker-end': 'url(#ah)' });
+  }
+
+  function render() {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const a = (theta / 2) * Math.PI / 180;
+    const sa = Math.sin(a), ca = Math.cos(a);
+    const d1 = { x: -ca, y: sa }, d2 = { x: -ca, y: -sa };      // face directions from apex
+    const n1 = { x: sa, y: ca }, n2 = { x: sa, y: -ca };        // outward normals
+    const O = { x: 0, y: 0 };
+    const tipDist = R / sa;
+    const Q = { x: tipDist, y: 0 };                             // pushed planes meet here
+    const C = { x: 0.5 * (R + tipDist), y: 0 };                 // sphere center inside spike
+    const T1 = mul(n1, R), T2 = mul(n2, R);                     // arc endpoints
+
+    // defs
+    const defs = el('defs', {});
+    const m = document.createElementNS(NS, 'marker');
+    m.setAttribute('id', 'ah'); m.setAttribute('viewBox', '0 0 10 10'); m.setAttribute('refX', 9); m.setAttribute('refY', 5);
+    m.setAttribute('markerWidth', 7); m.setAttribute('markerHeight', 7); m.setAttribute('orient', 'auto-start-reverse');
+    const mp = document.createElementNS(NS, 'path'); mp.setAttribute('d', 'M0,0 L10,5 L0,10 z'); mp.setAttribute('fill', 'var(--push)');
+    m.appendChild(mp); defs.appendChild(m);
+    const cp = document.createElementNS(NS, 'clipPath'); cp.setAttribute('id', 'clip');
+    const cr = document.createElementNS(NS, 'rect'); cr.setAttribute('x', 0); cr.setAttribute('y', 0); cr.setAttribute('width', 640); cr.setAttribute('height', 420);
+    cp.appendChild(cr); defs.appendChild(cp);
+
+    // wall
+    const F1 = mul(d1, L), F2 = mul(d2, L);
+    el('polygon', { points: [pt(O), pt(F1), pt({ x: -L * 1.5, y: 0 }), pt(F2)].join(' '), fill: 'var(--wall-fill)', stroke: 'var(--wall)', 'stroke-width': 2.5, 'clip-path': 'url(#clip)' });
+    label({ x: -150, y: 0 }, '벽 (솔리드)', 'var(--muted)', 'middle', 5);
+    const so = S(O);
+    el('circle', { cx: so.x, cy: so.y, r: 4, fill: 'var(--wall)' });
+    label(O, '모서리', 'var(--muted)', 'end', -10);
+
+    const showPush = step >= 1 && step <= 4;
+    const showTrue = step >= 3;
+    const arcPath = 'M' + pt(T1) + ' A' + R + ' ' + R + ' 0 0 1 ' + pt(T2);
+
+    // spike (step 4) / residual (step 5)
+    if (step === 3) {
+      el('path', { d: 'M' + pt(Q) + ' L' + pt(T1) + ' A' + R + ' ' + R + ' 0 0 1 ' + pt(T2) + ' Z', fill: 'var(--spike-fill)', stroke: 'var(--spike)', 'stroke-width': 1, 'stroke-dasharray': '3 3' });
+    }
+    let B1, B2;
+    if (step === 4) {
+      const tb = R * (sa - 1) / ca;
+      B1 = add(mul(n1, R), mul(d1, tb));
+      B2 = add(mul(n2, R), mul(d2, tb));
+      el('path', { d: 'M' + pt(Q) + ' L' + pt(B1) + ' L' + pt(B2) + ' Z', fill: 'none', stroke: 'var(--spike)', 'stroke-width': 1, 'stroke-dasharray': '2 4', opacity: 0.6 });
+      el('path', { d: 'M' + pt(B1) + ' L' + pt(T1) + ' A' + R + ' ' + R + ' 0 0 1 ' + pt(T2) + ' L' + pt(B2) + ' Z', fill: 'var(--spike-fill)', opacity: 0.6 });
+    }
+
+    // pushed planes
+    if (showPush) {
+      const tq = -R * ca / sa;
+      const startT = step === 4 ? R * (sa - 1) / ca : tq;
+      const u0 = add(mul(n1, R), mul(d1, startT)), u1 = add(mul(n1, R), mul(d1, L));
+      const l0 = add(mul(n2, R), mul(d2, startT)), l1 = add(mul(n2, R), mul(d2, L));
+      el('polyline', { points: [pt(u1), pt(u0)].join(' '), fill: 'none', stroke: 'var(--push)', 'stroke-width': 2.5, 'stroke-dasharray': '8 5', 'clip-path': 'url(#clip)' });
+      el('polyline', { points: [pt(l1), pt(l0)].join(' '), fill: 'none', stroke: 'var(--push)', 'stroke-width': 2.5, 'stroke-dasharray': '8 5', 'clip-path': 'url(#clip)' });
+      if (step === 1) {
+        const f = mul(d1, 200), f2 = mul(d2, 200);
+        arrow(f, add(f, mul(n1, R)), 'var(--push)');
+        arrow(f2, add(f2, mul(n2, R)), 'var(--push)');
+        label(add(add(f, mul(n1, R)), { x: 0, y: 6 }), 'r만큼 밈', 'var(--push)', 'end', -6);
+      }
+      if (step === 3) {
+        const sq = S(Q);
+        el('circle', { cx: sq.x, cy: sq.y, r: 4, fill: 'var(--push)' });
+        label(Q, '민 평면 꼭짓점', 'var(--push)', 'start', -10);
+      }
+    }
+
+    // bevel plane
+    if (step === 4) {
+      el('line', { x1: S(B1).x, y1: S(B1).y, x2: S(B2).x, y2: S(B2).y, stroke: 'var(--bevel)', 'stroke-width': 3 });
+      label({ x: R, y: Math.max(Math.abs(B1.y), 20) }, 'bevel 평면', 'var(--bevel)', 'start', -12);
+    }
+
+    // true boundary (minkowski)
+    if (showTrue) {
+      const w = step === 5 ? 3 : 2.5;
+      el('path', { d: arcPath, fill: 'none', stroke: 'var(--true)', 'stroke-width': w });
+      if (step === 5) {
+        const u1 = add(mul(n1, R), mul(d1, L)), l1 = add(mul(n2, R), mul(d2, L));
+        el('line', { x1: S(T1).x, y1: S(T1).y, x2: S(u1).x, y2: S(u1).y, stroke: 'var(--true)', 'stroke-width': 3, 'clip-path': 'url(#clip)' });
+        el('line', { x1: S(T2).x, y1: S(T2).y, x2: S(l1).x, y2: S(l1).y, stroke: 'var(--true)', 'stroke-width': 3, 'clip-path': 'url(#clip)' });
+        const fm = add(mul(d1, 150), mul(n1, R + 6));
+        label(fm, '면 테스트', 'var(--true)', 'start', 0);
+        label({ x: R + 8, y: 0 }, '모서리 테스트 (원호)', 'var(--true)', 'start', 22);
+      } else {
+        label({ x: R * 0.7, y: -R * 0.7 }, '진짜 경계 (반지름 r)', 'var(--true)', 'start', 22);
+      }
+    }
+
+    // sphere at C
+    const sc = S(C);
+    if (step === 0 || step >= 3) {
+      el('circle', { cx: sc.x, cy: sc.y, r: R, fill: 'var(--ball-fill)', stroke: 'var(--ball)', 'stroke-width': 2, 'stroke-dasharray': step === 0 ? '' : '5 4' });
+    } else {
+      el('circle', { cx: sc.x, cy: sc.y, r: R, fill: 'none', stroke: 'var(--ball)', 'stroke-width': 1, 'stroke-dasharray': '2 5', opacity: 0.5 });
+    }
+    el('circle', { cx: sc.x, cy: sc.y, r: 4.5, fill: 'var(--ball)' });
+    label(C, 'C', 'var(--ball)', 'middle', -12);
+
+    // gap marker
+    if (step === 0 || step === 3 || step === 5) {
+      const gEnd = { x: C.x - R, y: 0 };
+      el('line', { x1: so.x, y1: so.y + 30, x2: S(gEnd).x, y2: so.y + 30, stroke: 'var(--ball)', 'stroke-width': 1.5 });
+      el('line', { x1: so.x, y1: so.y + 24, x2: so.x, y2: so.y + 36, stroke: 'var(--ball)', 'stroke-width': 1.5 });
+      el('line', { x1: S(gEnd).x, y1: so.y + 24, x2: S(gEnd).x, y2: so.y + 36, stroke: 'var(--ball)', 'stroke-width': 1.5 });
+      label({ x: (C.x - R) / 2, y: -30 }, '틈', 'var(--ball)', 'middle', 18);
+    }
+
+    // verdict badge
+    let verdict = null;
+    if (step === 0) verdict = ['실제: 안 닿음', 'var(--true)'];
+    if (step === 3) verdict = ['퀘이크식 판정: 충돌 (틀림)', 'var(--spike)'];
+    if (step === 4) verdict = ['bevel 후: 안 닿음 (근사)', 'var(--bevel)'];
+    if (step === 5) verdict = ['이 엔진 판정: 안 닿음 (정확)', 'var(--true)'];
+    if (verdict) {
+      el('rect', { x: 400, y: 18, width: 224, height: 32, rx: 6, fill: 'var(--panel)', stroke: verdict[1], 'stroke-width': 1.5 });
+      el('text', { x: 512, y: 39, fill: verdict[1], 'font-size': 14, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'IBM Plex Sans KR, Malgun Gothic, sans-serif' }, verdict[0]);
+    }
+
+    // face-touching sphere (steps 2,3)
+    if (step === 1 || step === 2) {
+      const fc = add(mul(d1, 170), mul(n1, R));
+      const sf = S(fc);
+      el('circle', { cx: sf.x, cy: sf.y, r: R, fill: step === 2 ? 'var(--ball-fill)' : 'none', stroke: 'var(--ball)', 'stroke-width': step === 2 ? 2 : 1, opacity: step === 2 ? 1 : 0.45 });
+      el('circle', { cx: sf.x, cy: sf.y, r: 4, fill: 'var(--ball)' });
+      if (step === 2) label(fc, '중심이 민 평면 위 = 딱 닿음 ✓', 'var(--ball)', 'start', -R - 8);
+    }
+
+    // UI
+    document.querySelectorAll('#steps button').forEach((b, i) => {
+      if (i === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+    });
+    document.getElementById('capTitle').textContent = STEPS[step].t;
+    document.getElementById('capBody').innerHTML = STEPS[step].b;
+    document.getElementById('prev').disabled = step === 0;
+    document.getElementById('next').disabled = step === STEPS.length - 1;
+    document.getElementById('angleVal').textContent = theta + '°';
+    document.getElementById('rdTip').textContent = (1 / sa).toFixed(2) + ' r';
+    document.getElementById('rdGap').textContent = (1 / sa - 1).toFixed(2) + ' r';
+  }
+
+  render();
+})();
+</script>
+
+</body></html>

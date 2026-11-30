@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>다이나믹 라이트 룩업 셰이더</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: 단일 칼럼 노트. 섹션 = 파이프라인 순서(입력 → UV → 텍셀 → TSS → 블렌드). 라이트 색 = 앰버 */
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --fg:#1b2230; --muted:#5d6878; --line:#d5dae2;
+  --accent:#b8650a; --accent-soft:#fbeedd; --code:#eef1f5;
+  --sans:"IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;
+  --mono:"JetBrains Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#14181f; --panel:#1b2029; --fg:#e3e7ee; --muted:#9aa4b3; --line:#323a47;
+  --accent:#f0a04b; --accent-soft:#3a2a17; --code:#232a35; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#14181f; --panel:#1b2029; --fg:#e3e7ee; --muted:#9aa4b3; --line:#323a47;
+  --accent:#f0a04b; --accent-soft:#3a2a17; --code:#232a35; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.7}
+.wrap{max-width:860px;margin:0 auto;padding-block:32px 80px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:40px}
+h1{font-size:28px;margin:0;text-wrap:balance}
+h2{font-size:20px;margin:0 0 12px;text-wrap:balance;display:flex;gap:10px;align-items:baseline}
+h2 .n{font-family:var(--mono);color:var(--accent);font-size:15px}
+h3{font-size:16px;margin:20px 0 6px}
+p{margin:6px 0}
+.sub{color:var(--muted);margin-top:6px}
+code,.m{font-family:var(--mono);font-size:13px}
+li code,td code,p code{background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px 14px;border-radius:6px;overflow-x:auto;font-family:var(--mono);font-size:13.5px;line-height:1.7;margin:8px 0}
+.hl{color:var(--accent);font-weight:600}
+.cm{color:var(--muted)}
+.lead{margin:12px 0 4px;font-weight:600;line-height:1.6}
+.formula{border:1px solid var(--accent);background:var(--accent-soft)}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+td{line-height:1.6}
+th{color:var(--muted);font-weight:600;font-size:13px}
+figure{margin:10px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+figure svg{width:100%;height:auto;display:block}
+figcaption{color:var(--muted);font-size:13px;margin-top:8px}
+.src{font-size:12.5px;color:var(--muted);font-family:var(--mono)}
+ul{margin:6px 0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+ul ul{margin-top:2px}
+.demo{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.demo canvas{width:256px;max-width:100%;aspect-ratio:1;border:1px solid var(--line);border-radius:4px;image-rendering:pixelated}
+.demo .ctl{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.read{font-family:var(--mono);font-size:13px;background:var(--code);padding:8px 10px;border-radius:6px;font-variant-numeric:tabular-nums;white-space:pre}
+.step{display:grid;grid-template-columns:28px 1fr;gap:6px;margin-top:14px}
+.step>b.k{font-family:var(--mono);color:var(--accent)}
+.step>div{min-width:0}
+.step pre{margin:4px 0 0}
+</style>
+
+<div class="wrap">
+
+<header>
+  <h1>다이나믹 라이트 룩업 셰이더</h1>
+  <p class="sub">고정 파이프라인 + 룩업 텍스처 2장으로 점광원 감쇠를 픽셀 단위 계산</p>
+  <p class="src">d3d_rendershader_dynamiclight.cpp · d3d_rendershader_base.h (DrawLights / DrawLightList)</p>
+</header>
+
+<section>
+  <h2><span class="n">0</span>결론부터</h2>
+  <pre class="formula"><span class="cm">// P = 픽셀 월드위치, L = 라이트 월드위치, R = 반경</span>
+x = (Px − Lx) / R
+y = (Py − Ly) / R
+z = (Pz − Lz) / R
+
+α = sat( [1 − sat(x² + y²)] − z² )
+  = <span class="hl">max(0, 1 − d² / R²)</span>
+
+Frame = Frame + LightColor × α     <span class="cm">// 가산</span></pre>
+  <p class="lead">라이트 하나가 픽셀에 주는 빛은, 거리에 따라 줄어드는 α에 라이트 색을 곱해서 프레임버퍼에 더하는 것이다.</p>
+  <ul>
+    <li>감쇠 = 1 − d²/R²</li>
+    <li>반경 밖 = 0</li>
+    <li>각도 감쇠(N·L) 없음</li>
+    <li>XY 텍스처 → 1 − (x²+y²) 담당</li>
+    <li>Z 텍스처 → z² 담당</li>
+    <li>스테이지 1에서 둘을 빼기 → 구(sphere) 감쇠</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">1</span>전체 패스 순서</h2>
+  <figure>
+    <svg viewBox="0 0 820 200" role="img" aria-label="베이스 라이트 패스, 라이트별 가산 패스, 텍스처 곱 패스 순서로 프레임버퍼가 변한다">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+      <g font-family="JetBrains Mono,monospace" font-size="12" fill="currentColor">
+        <rect x="55" y="8" width="120" height="22" rx="11" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity=".7"/>
+        <text x="115" y="23" text-anchor="middle" font-size="11" opacity=".8">BLEND OFF</text>
+        <rect x="335" y="8" width="150" height="22" rx="11" fill="#e08a2a"/>
+        <text x="410" y="23" text-anchor="middle" font-size="11" font-weight="600" fill="#1b1206">BLEND ON (가산)</text>
+        <rect x="630" y="8" width="150" height="22" rx="11" fill="#e08a2a"/>
+        <text x="705" y="23" text-anchor="middle" font-size="11" font-weight="600" fill="#1b1206">BLEND ON (곱)</text>
+        <rect x="10" y="40" width="210" height="96" rx="6" fill="none" stroke="currentColor"/>
+        <text x="115" y="62" text-anchor="middle" font-weight="600">① 베이스 패스</text>
+        <text x="115" y="84" text-anchor="middle">정점색 or 라이트맵</text>
+        <text x="115" y="102" text-anchor="middle">Z 기록 (ZWRITE on)</text>
+        <text x="115" y="124" text-anchor="middle" opacity=".7">F = Base</text>
+        <rect x="300" y="40" width="220" height="96" rx="6" fill="none" stroke="#e08a2a" stroke-width="2"/>
+        <text x="410" y="62" text-anchor="middle" font-weight="600" fill="#e08a2a">② 라이트마다 1패스</text>
+        <text x="410" y="84" text-anchor="middle">ZFUNC EQUAL, Z쓰기 off</text>
+        <text x="410" y="102" text-anchor="middle">SRCALPHA + ONE</text>
+        <text x="410" y="124" text-anchor="middle" opacity=".7">F += Cᵢ × αᵢ</text>
+        <path d="M380,150 q30,30 60,0" fill="none" stroke="#e08a2a" marker-end="url(#ar)"/>
+        <text x="410" y="190" text-anchor="middle" fill="#e08a2a">라이트 N개 반복</text>
+        <rect x="600" y="40" width="210" height="96" rx="6" fill="none" stroke="currentColor"/>
+        <text x="705" y="62" text-anchor="middle" font-weight="600">③ 텍스처 곱 패스</text>
+        <text x="705" y="84" text-anchor="middle">DESTCOLOR × ZERO</text>
+        <text x="705" y="102" text-anchor="middle">ZFUNC EQUAL</text>
+        <text x="705" y="124" text-anchor="middle" opacity=".7">F = Tex × F</text>
+        <line x1="220" y1="88" x2="298" y2="88" stroke="currentColor" marker-end="url(#ar)"/>
+        <line x1="520" y1="88" x2="598" y2="88" stroke="currentColor" marker-end="url(#ar)"/>
+        <text x="260" y="80" text-anchor="middle" font-size="11" opacity=".7">Z 채움</text>
+        <text x="560" y="80" text-anchor="middle" font-size="11" opacity=".7">"빛 버퍼"</text>
+      </g>
+    </svg>
+    <figcaption>최종 = Tex × (Base + Σ Cᵢαᵢ)<br>①은 블렌드 꺼진 불투명 그리기 (ShouldDrawLights가 ALPHABLENDENABLE == 0일 때만 이 경로를 탐)<br>② 부터 ALPHABLENDENABLE = TRUE. ②는 SRCALPHA + ONE, ③은 DESTCOLOR + ZERO</figcaption>
+  </figure>
+  <p class="lead">베이스 조명을 먼저 깔고, 그 위에 라이트들을 하나씩 더한 다음, 마지막에 텍스처를 한 번에 곱하는 3단계 구조다.</p>
+  <ul>
+    <li>프레임버퍼를 먼저 "빛 버퍼"로 만듦</li>
+    <li>텍스처는 마지막에 곱함</li>
+    <li>가산은 매 패스마다 1.0에서 클램프</li>
+    <li><code>g_CV_Saturate</code> 켜지면 ③의 DESTBLEND = <code>SRCCOLOR</code>
+      <ul><li>Tex×F + F×Tex = <b>2 × Tex × F</b> (MODULATE2X 효과)</li></ul>
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">2</span>룩업 텍스처 2장의 텍셀 공식</h2>
+  <p class="lead">감쇠를 픽셀마다 계산하지 않고, 미리 계산한 값을 텍스처 두 장에 구워 두고 읽어 쓰는 방식이다.</p>
+  <ul>
+    <li>생성: <code>Bind()</code> 1회</li>
+    <li>채우기: <code>FillTextures()</code></li>
+    <li>크기 N: 콘솔변수 <code>DynamicLight_TextureSize</code>, 기본 <b>256</b></li>
+    <li>포맷: A8R8G8B8</li>
+    <li>RGBA 4채널 같은 값. 실제 쓰는 건 <b>알파</b>만</li>
+  </ul>
+
+  <h3>텍셀 인덱스 → [−1, 1] 좌표</h3>
+  <p class="lead">텍셀 번호를 라이트 중심 기준 −1 ~ +1 좌표로 바꾸는 식이다. 텍스처 한 변이 라이트 지름(2R)에 해당한다.</p>
+  <pre>fInvHalfValue = 2 / (N − 1)     <span class="cm">// N=256 → 2/255</span>
+x = i × fInvHalfValue − 1
+
+i = 0      → x = −1     <span class="cm">// 라이트 중심 − R</span>
+i = 127.5  → x =  0     <span class="cm">// 라이트 중심</span>
+i = N − 1  → x = +1     <span class="cm">// 라이트 중심 + R</span></pre>
+
+  <h3>각 텍스처 값</h3>
+  <p class="lead">XY 텍스처는 가운데가 밝은 원판, Z 텍스처는 가운데가 0인 포물선 값을 담는다.</p>
+  <div class="tbl"><table>
+    <tr><th>텍스처</th><th>크기</th><th>텍셀 값</th><th>모양</th></tr>
+    <tr><td><code>m_pTextureXY</code></td><td>N × N</td><td><code>1 − clamp(x²+y², 0, 1)</code></td><td>원판<br>중심 1<br>원 밖 0</td></tr>
+    <tr><td><code>m_pTextureZ</code></td><td>N × 1</td><td><code>z²</code></td><td>1D 포물선<br>중심 0<br>양끝 1</td></tr>
+  </table></div>
+
+  <h3>예: 텍셀 (i=191, j=127), N=256</h3>
+  <p class="lead">텍셀 하나에 실제로 어떤 바이트가 저장되는지 계산해 본 것이다.</p>
+  <pre>x = 191 × 2/255 − 1 ≈ 0.498
+y = 127 × 2/255 − 1 ≈ −0.004
+x² + y² ≈ 0.248
+값 = 1 − 0.248 = 0.752
+저장 = 0.752 × 255 ≈ 0xBF (191)</pre>
+
+  <h3>왜 구(sphere)가 되나 — 직접 돌려보기</h3>
+  <p class="lead">XY 값에서 Z 값을 빼면 3D 구 모양 감쇠가 된다. 슬라이더로 z를 바꾸면 구를 자른 단면이 어떻게 변하는지 보인다.</p>
+  <div class="demo">
+    <canvas id="cv" width="128" height="128" aria-label="XY 텍스처에서 z²를 뺀 결과"></canvas>
+    <div class="ctl">
+      <label for="zs">z = (Pz − Lz) / R : <span id="zv" class="m">0.00</span></label>
+      <input id="zs" type="range" min="-1.2" max="1.2" step="0.01" value="0">
+      <div class="read" id="rd"></div>
+      <ul class="sub">
+        <li>그림 = XY 텍셀 − z²</li>
+        <li>z 커질수록 밝은 원 작아짐</li>
+        <li>= 반경 R 구를 높이 z로 자른 단면</li>
+        <li>단면 원 반지름 = √(1 − z²)</li>
+        <li>|z| &gt; 1 → Z 텍스처 CLAMP로 끝 텍셀(=1) → 전부 0</li>
+      </ul>
+    </div>
+  </div>
+  <pre>α = (1 − x² − y²) − z²
+  = 1 − (x² + y² + z²)
+  = 1 − d² / R²</pre>
+  <p class="lead">반경 바깥에서도 결과가 음수로 가지 않아서 경계가 깔끔하게 0으로 떨어진다.</p>
+  <ul>
+    <li>x²+y² &gt; 1 인 곳: XY 텍셀 이미 0</li>
+    <li>0 − z² = 음수 → SUBTRACT가 0으로 saturate</li>
+    <li>→ 경계 처리까지 정확</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">3</span>UV는 어디서 오나</h2>
+  <p class="lead">정점에는 라이트용 UV가 없고, 하드웨어가 정점 위치를 받아서 UV를 자동으로 만들어 준다.</p>
+  <ul>
+    <li>정점에 UV 없음</li>
+    <li>D3D8 고정 파이프라인이 정점마다 자동 생성</li>
+  </ul>
+  <figure>
+    <svg viewBox="0 0 820 150" role="img" aria-label="카메라 공간 위치가 텍스처 행렬을 거쳐 uv 두 개만 래스터라이저로 간다">
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+      <g font-family="JetBrains Mono,monospace" font-size="12" fill="currentColor">
+        <rect x="10" y="40" width="150" height="66" rx="6" fill="none" stroke="currentColor"/>
+        <text x="85" y="66" text-anchor="middle">정점 로컬 pos</text>
+        <text x="85" y="88" text-anchor="middle" opacity=".7">× World × View</text>
+        <rect x="215" y="40" width="170" height="66" rx="6" fill="none" stroke="currentColor"/>
+        <text x="300" y="66" text-anchor="middle" font-weight="600">TCI_CAMERASPACE</text>
+        <text x="300" y="88" text-anchor="middle">(x,y,z,1)_cam</text>
+        <rect x="440" y="40" width="190" height="66" rx="6" fill="none" stroke="#e08a2a" stroke-width="2"/>
+        <text x="535" y="66" text-anchor="middle" font-weight="600" fill="#e08a2a">D3DTS_TEXTUREn</text>
+        <text x="535" y="88" text-anchor="middle">v·T → (u,v,r,q)</text>
+        <rect x="685" y="40" width="125" height="66" rx="6" fill="none" stroke="currentColor"/>
+        <text x="747" y="66" text-anchor="middle" font-weight="600">COUNT2</text>
+        <text x="747" y="88" text-anchor="middle">(u,v)만 보간</text>
+        <line x1="160" y1="73" x2="213" y2="73" stroke="currentColor" marker-end="url(#ar2)"/>
+        <line x1="385" y1="73" x2="438" y2="73" stroke="currentColor" marker-end="url(#ar2)"/>
+        <line x1="630" y1="73" x2="683" y2="73" stroke="currentColor" marker-end="url(#ar2)"/>
+        <text x="410" y="132" text-anchor="middle" font-size="11" opacity=".7">r, q 버림 · PROJECTED 플래그 없음 → q로 안 나눔</text>
+      </g>
+    </svg>
+    <figcaption>스테이지마다 독립. 행렬 인덱스 n = 스테이지 번호</figcaption>
+  </figure>
+
+  <h3>관련 API / 상태</h3>
+  <p class="lead">이 자동 생성을 켜고, 입력과 출력 개수를 정하는 텍스처 스테이지 상태들이다.</p>
+  <div class="tbl"><table>
+    <tr><th>API</th><th>값</th><th>하는 일</th></tr>
+    <tr><td><code>D3DTSS_TEXCOORDINDEX</code></td><td><code>TCI_CAMERASPACEPOSITION | n</code></td><td>입력 = 카메라 공간 정점 위치<br>(World·View 적용 후, w=1)<br><code>| n</code> = wrap 모드용 좌표셋 번호, 여기선 의미 없음</td></tr>
+    <tr><td><code>D3DTSS_TEXTURETRANSFORMFLAGS</code></td><td><code>D3DTTFF_COUNT2</code></td><td>텍스처 행렬로 변환<br>결과 4성분 중 앞 2개(u,v)만 사용</td></tr>
+    <tr><td><code>SetTransform(D3DTS_TEXTURE0/1)</code></td><td>아래 행렬</td><td>스테이지 0/1용 4×4<br>D3D는 행벡터: <code>(x,y,z,1) · M</code></td></tr>
+    <tr><td><code>D3DTSS_ADDRESSU/V</code></td><td><code>CLAMP</code></td><td>반경 밖 = 끝 텍셀<br>XY 끝 = 0<br>Z 끝 = 1<br>→ 둘 다 α = 0</td></tr>
+  </table></div>
+
+  <h3>행렬 만드는 법 (<code>SetupLight</code>)</h3>
+  <p class="lead">카메라 공간 위치를 라이트 중심 기준 0 ~ 1 범위 UV로 바꾸는 행렬을 라이트마다 새로 만든다.</p>
+  <pre>s = 1 / (2R)          <span class="cm">// fRadiusScale</span>
+
+<span class="cm">// XY (스테이지 1)</span>
+| s 0 0  −Lx·s + 0.5 |
+| 0 s 0  −Ly·s + 0.5 |
+| 0 0 1   0          |
+| 0 0 0   1          |
+mXY = 이 행렬 × <span class="hl">m_mInvView</span>
+
+<span class="cm">// Z (스테이지 0) — 첫 행이 z를 u로 보냄</span>
+| 0 0 s  −Lz·s + 0.5 |
+| 0 1 0   0          |
+| 0 0 1   0          |
+| 0 0 0   1          |
+mZ = 이 행렬 × <span class="hl">m_mInvView</span>
+
+D3DXMatrixTranspose(...)   <span class="cm">// LT 열벡터 → D3D 행벡터</span></pre>
+
+  <h3>행렬 읽는 포인트</h3>
+  <p class="lead">벡터가 행렬 오른쪽에 붙는다고 보고 읽으면 된다.</p>
+  <pre>uv = 이행렬 · InvView · v_cam
+
+1) InvView · v_cam   → 월드 pos
+2) 이행렬 · 월드 pos  → (P − L)·s + 0.5</pre>
+</section>
+
+<section>
+  <h2><span class="n">4</span>라이트 색 입력</h2>
+  <p class="lead">라이트 색은 정점마다 넣지 않고, TFACTOR라는 상수 하나로 넣는다.</p>
+  <pre>SetRenderState(D3DRS_TEXTUREFACTOR,
+    RGB_MAKE(m_ColorR, m_ColorG, m_ColorB));
+
+<span class="cm">// RGB_MAKE(r,g,b) = (r&lt;&lt;16) | (g&lt;&lt;8) | b</span>
+<span class="cm">// → 0x00RRGGBB, 알파 바이트 0</span></pre>
+  <ul>
+    <li><code>m_ColorR/G/B</code> = <code>uint8</code> (0~255, <span class="m">de_objects.h</span>)</li>
+    <li>정점 컬러 아님 → 상수 레지스터 TFACTOR 1개</li>
+    <li>라이트마다 상태 1번만 바꾸면 끝</li>
+    <li>TFACTOR 알파 0 → 안 쓰임. α는 텍스처에서만</li>
+    <li>밝기 배율 없음. 255가 최대
+      <ul><li>더 밝게 = ③ Saturate(2X) or 라이트 겹침뿐</li></ul>
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">5</span>텍스처 스테이지 합성 (TSS)</h2>
+  <p class="lead">두 스테이지가 색은 라이트 색 그대로 통과시키고, 알파 쪽에서만 감쇠를 계산한다. 텍스처 바인딩 순서가 이름과 반대라서 헷갈리기 쉽다.</p>
+  <ul>
+    <li>주의: <b>스테이지 0 = Z 텍스처</b></li>
+    <li><b>스테이지 1 = XY 텍스처</b></li>
+  </ul>
+  <div class="tbl"><table>
+    <tr><th>스테이지</th><th>텍스처 / 행렬</th><th>COLOR</th><th>ALPHA</th><th>결과</th></tr>
+    <tr><td>0</td><td>Z<br>TEXTURE0</td><td><code>SELECTARG2</code><br>= <code>TFACTOR</code></td><td><code>SELECTARG1</code><br>= <code>TEXTURE</code></td><td>rgb = 라이트색<br>a = z²</td></tr>
+    <tr><td>1</td><td>XY<br>TEXTURE1</td><td><code>SELECTARG2</code><br>= <code>CURRENT</code></td><td><code>SUBTRACT</code><br>= TEXTURE − CURRENT</td><td>rgb = 라이트색<br>a = sat((1−x²−y²) − z²)</td></tr>
+    <tr><td>2</td><td>—</td><td colspan="2"><code>DISABLE</code></td><td>스테이지 1 결과 = 최종 src</td></tr>
+  </table></div>
+  <h3>색 × α 곱셈을 왜 TSS에서 안 하나</h3>
+  <p class="lead">색과 감쇠를 곱하는 일은 TSS가 아니라 다음 단계인 블렌드가 맡는다.</p>
+  <ul>
+    <li>블렌드 단계로 넘김</li>
+    <li>이유: 구형 HW <code>ValidateDevice</code> 통과 쉽게</li>
+    <li>연산 = SELECT / SUBTRACT 뿐 → 거의 모든 카드 1패스</li>
+    <li>실패 시 <code>eLight_Unsupported</code> → 라이트 자체 끔</li>
+    <li><code>eLight_Ambient</code> = 이름만 그럼. 유일한 방식임</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">6</span>블렌드 · 깊이 · 알파 테스트</h2>
+  <p class="lead">이미 그려진 픽셀 위에 빛만 더하도록, 블렌드와 깊이 상태를 맞춰 둔다.</p>
+  <div class="tbl"><table>
+    <tr><th>렌더 상태</th><th>값</th><th>이유</th></tr>
+    <tr><td><code>ALPHABLENDENABLE</code></td><td>TRUE</td><td></td></tr>
+    <tr><td><code>SRCBLEND</code></td><td><code>SRCALPHA</code></td><td>src × α = 라이트색 × 감쇠<br>(TSS에서 안 한 곱셈)</td></tr>
+    <tr><td><code>DESTBLEND</code></td><td><code>ONE</code></td><td>기존 값 유지 → 순수 가산<br>라이트 여러 개 누적</td></tr>
+    <tr><td><code>ZFUNC</code></td><td><code>EQUAL</code></td><td>①에서 Z 채운 같은 삼각형 재그리기<br>동일 정점·변환 → Z 비트 단위 동일</td></tr>
+    <tr><td><code>ZWRITEENABLE</code></td><td>FALSE</td><td>Z 건드릴 필요 없음</td></tr>
+    <tr><td><code>ALPHATEST</code></td><td>TRUE<br><code>GREATER</code>, ref 0</td><td>α = 0(반경 밖) 버림<br>결과 같음, 대역폭 절약</td></tr>
+  </table></div>
+  <pre>dest = src.rgb × src.a + dest × 1
+     = <span class="hl">dest + LightColor × α</span></pre>
+</section>
+
+<section>
+  <h2><span class="n">7</span>알아두면 좋은 디테일</h2>
+  <h3>감쇠 곡선</h3>
+  <p class="lead">이 방식의 감쇠는 실제 빛보다 단순한, 반경 안에서 끝나는 곡선이다.</p>
+  <ul>
+    <li>1 − d²/R²</li>
+    <li>중심 근처 완만, 가장자리에서 가파르게 0</li>
+    <li>물리 1/d² 아님. 반경 안에서 끝나는 게임용</li>
+    <li><code>m_AttCoefs</code> 이 경로에선 안 씀 (모델 HW 라이트 <span class="m">setuptouchinglights.cpp</span> 전용)</li>
+  </ul>
+  <h3>각도 감쇠 없음</h3>
+  <p class="lead">표면 방향을 보지 않기 때문에, 라이트를 등진 면도 반경 안에 있으면 밝아진다.</p>
+  <ul>
+    <li>라이트 등진 면도 반경 안이면 밝아짐</li>
+    <li><code>FLAG_DONTLIGHTBACKFACING</code> 라이트
+      <ul>
+        <li><code>DrawTris</code>가 CPU에서 등진 삼각형 제거</li>
+        <li>임시 IB로 다시 그림</li>
+      </ul>
+    </li>
+    <li><code>DynamicLight_Backfacing</code> = 1 → 컬링 생략</li>
+  </ul>
+  <h3>텍셀 중심 오차</h3>
+  <p class="lead">텍스처를 채울 때 쓴 기준과 하드웨어가 샘플링하는 기준이 반 텍셀 정도 어긋난다.</p>
+  <ul>
+    <li>채울 때 기준: i / (N−1)</li>
+    <li>샘플 기준: (i + 0.5) / N</li>
+    <li>N=256 → 반 텍셀 이하. 무시 가능</li>
+  </ul>
+  <h3>정밀도 / 상태</h3>
+  <p class="lead">8비트 알파의 한계, 그리고 라이트 패스 전후로 렌더 상태를 백업하고 복구하는 부분이다.</p>
+  <ul>
+    <li>8비트 알파 → α 계단 1/255</li>
+    <li>아주 어두운 가장자리 밴딩 가능</li>
+    <li>필터 상태 안 건드림 (이전 상태 따라감)</li>
+    <li><code>SaveState</code> → 건드리는 TSS·RS 전부 백업</li>
+    <li>라이트 루프 끝 <code>ResetStates</code> → 복구</li>
+  </ul>
+</section>
+
+</div>
+
+<script>
+(function(){
+  var cv=document.getElementById('cv'),ctx=cv.getContext('2d'),zs=document.getElementById('zs'),
+      zv=document.getElementById('zv'),rd=document.getElementById('rd'),N=cv.width,img=ctx.createImageData(N,N);
+  function draw(){
+    var z=parseFloat(zs.value),z2=Math.min(1,z*z),k=2/(N-1);
+    for(var j=0;j<N;j++){var y=j*k-1;for(var i=0;i<N;i++){var x=i*k-1;
+      var xy=1-Math.min(1,Math.max(0,x*x+y*y));var a=Math.max(0,xy-z2);var o=(j*N+i)*4;
+      img.data[o]=Math.round(20+235*a);img.data[o+1]=Math.round(20+140*a);img.data[o+2]=Math.round(24+10*a);img.data[o+3]=255;}}
+    ctx.putImageData(img,0,0);
+    zv.textContent=z.toFixed(2);
+    var r=z2<1?Math.sqrt(1-z2):0;
+    rd.textContent='Z 텍셀 z²      = '+z2.toFixed(3)+'\n중심 α         = '+Math.max(0,1-z2).toFixed(3)+'\n밝은 원 반지름 = '+r.toFixed(3)+' R';
+  }
+  zs.addEventListener('input',draw);draw();
+})();
+</script>
+
+</body>
+</html>
