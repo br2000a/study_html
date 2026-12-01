@@ -1,0 +1,1761 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>라이트맵 1패스 병합</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: 단일 칼럼 작업 노트. 섹션 = 적용 순서(현재 구조 → 데이터 → 막히는 점 → 재구성 → 예제 → 아틀라스 → 셰이더 → 수정 지점 → 함정 → 검증). 강조색 = 앰버 */
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --fg:#1b2230; --muted:#5d6878; --line:#d5dae2;
+  --accent:#b8650a; --accent-soft:#fbeedd; --code:#eef1f5; --warn:#b3261e;
+  --sans:"IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;
+  --mono:"JetBrains Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#14181f; --panel:#1b2029; --fg:#e3e7ee; --muted:#9aa4b3; --line:#323a47;
+  --accent:#f0a04b; --accent-soft:#3a2a17; --code:#232a35; --warn:#f2867b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#14181f; --panel:#1b2029; --fg:#e3e7ee; --muted:#9aa4b3; --line:#323a47;
+  --accent:#f0a04b; --accent-soft:#3a2a17; --code:#232a35; --warn:#f2867b; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.7}
+.wrap{max-width:860px;margin:0 auto;padding-block:32px 80px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:40px}
+section{min-width:0}
+h1{font-size:28px;margin:0;text-wrap:balance}
+h2{font-size:20px;margin:0 0 12px;text-wrap:balance;display:flex;gap:10px;align-items:baseline}
+h2 .n{font-family:var(--mono);color:var(--accent);font-size:15px}
+h3{font-size:16px;margin:24px 0 6px;text-wrap:balance}
+p{margin:6px 0}
+a{color:var(--accent)}
+.sub{color:var(--muted);margin-top:6px}
+code,.m{font-family:var(--mono);font-size:13px;font-variant-ligatures:none}
+figure svg text{font-variant-ligatures:none}
+li code,td code,p code{background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--code);padding:12px 14px;border-radius:6px;overflow-x:auto;font-family:var(--mono);font-size:13.5px;line-height:1.7;margin:8px 0;font-variant-ligatures:none}
+.hl{color:var(--accent);font-weight:600}
+.cm{color:var(--muted)}
+.warn{color:var(--warn);font-weight:600}
+.lead{margin:12px 0 4px;font-weight:600;line-height:1.6}
+.formula{border:1px solid var(--accent);background:var(--accent-soft)}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+td{line-height:1.6}
+th{color:var(--muted);font-weight:600;font-size:13px}
+th.num,td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+figure{margin:10px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto}
+figure svg{width:100%;height:auto;display:block;min-width:600px}
+figcaption{color:var(--muted);font-size:13px;margin-top:8px}
+.src{font-size:12.5px;color:var(--muted);font-family:var(--mono)}
+ul{margin:6px 0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+ul ul{margin-top:2px}
+.toc{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:14px;font-family:var(--mono);font-size:13px}
+.toc a{text-decoration:none}
+.toc a:hover,.toc a:focus-visible{text-decoration:underline}
+.step{display:grid;grid-template-columns:28px 1fr;gap:6px;margin-top:14px}
+.step>b.k{font-family:var(--mono);color:var(--accent)}
+.step>div{min-width:0}
+.step pre{margin:4px 0 0}
+.code{border:1px solid var(--line);border-radius:8px;background:var(--code);margin:10px 0;min-width:0}
+.code .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 8px 6px 12px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.code pre{margin:0;border-radius:0 0 8px 8px;max-height:640px;font-size:12.5px;line-height:1.6}
+.copy{font:600 12px var(--sans);color:var(--accent);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 14px;min-height:30px;cursor:pointer}
+.copy:hover,.copy:focus-visible{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:1px}
+details{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:8px 12px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.demo{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.demo .plot{min-width:0;display:flex;flex-direction:column;gap:6px}
+.demo canvas{width:380px;max-width:100%;aspect-ratio:19/12;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.demo .ctl{flex:1;min-width:220px;display:flex;flex-direction:column;gap:8px}
+.legend{font-size:12.5px;color:var(--muted);display:flex;gap:6px 16px;flex-wrap:wrap}
+.sw{display:inline-block;width:22px;vertical-align:middle;margin-right:6px;border-top:2px solid var(--accent)}
+.sw.dash{border-top:2px dashed var(--muted)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chk{display:flex;gap:8px;align-items:center}
+.read{font-family:var(--mono);font-size:13px;background:var(--code);padding:8px 10px;border-radius:6px;font-variant-numeric:tabular-nums;white-space:pre;overflow-x:auto}
+</style>
+
+<div class="wrap">
+
+<header>
+  <h1>라이트맵 1패스 병합</h1>
+  <p class="sub">.dat는 그대로 두고, 로드 때 Lightmap 섹션을 Lightmap_Texture 섹션에 합쳐서 PS 한 번에 텍스처 × 라이트맵을 계산</p>
+  <p class="src">d3d_renderblock.cpp · d3d_rendershader_lightmap.cpp · d3d_rendershader_base.h · d3d_renderworld.cpp · PCRenderTree.cpp · PCRenderTreeNode.cpp · PCLMPacker.cpp</p>
+  <nav class="toc" aria-label="목차">
+    <a href="#s0">0 결론</a><a href="#s1">1 지금 구조</a><a href="#s2">2 .dat 데이터</a><a href="#s3">3 막히는 점</a><a href="#s4">4 로드 때 재구성</a><a href="#s5">5 예제</a><a href="#s6">6 드로우콜·아틀라스</a><a href="#s7">7 셰이더</a><a href="#s8">8 수정 지점</a><a href="#s9">9 함정</a><a href="#s10">10 검증</a><a href="#s11">11 디테일</a>
+  </nav>
+</header>
+
+<section id="s0">
+  <h2><span class="n">0</span>결론부터</h2>
+  <pre class="formula"><span class="cm">// 지금 : 프레임버퍼에서 계산 (패스 최대 4개)</span>
+F = LM                      <span class="cm">// #11 Lightmap</span>
+F = F + Σ C·α               <span class="cm">// 동적광 닿는 RB만</span>
+F = Tex × F                 <span class="cm">// #12 Lightmap_Texture</span>
+F = lerp(F, Tex, a)         <span class="cm">// fullbright 텍스처만</span>
+
+<span class="cm">// 바꾼 뒤 : PS 한 번</span>
+L = sat(LM + Σ C·α)
+c = sat(Tex × L × k)        <span class="cm">// k = Saturate ? 2 : 1</span>
+c = lerp(c, Tex, a × fb)    <span class="cm">// fb = fullbright ? 1 : 0</span>
+c = <span class="hl">lerp(c, Fog, f)</span>         <span class="cm">// fog 1번</span></pre>
+  <p class="lead">맵을 다시 굽지 않고 RenderBlock 로드 직후에 섹션을 다시 짜면 되고, 드로우콜까지 줄이려면 라이트맵 아틀라스가 함께 필요하다.</p>
+  <ul>
+    <li>필요한 정보는 .dat에 이미 다 있음
+      <ul>
+        <li>같은 삼각형이 Lightmap 섹션과 Lightmap_Texture 섹션에 2벌</li>
+        <li>Lightmap 섹션 정점의 u0/v0 = LM UV</li>
+        <li>Lightmap_Texture 섹션 정점의 u1/v1 = 빈칸 (0)</li>
+      </ul>
+    </li>
+    <li>실측: TO2 리테일 맵 8개에서 텍스처 삼각형 ↔ LM 삼각형 짝 <b>100%</b></li>
+    <li>"정점에 LM UV만 추가"로는 안 됨 (<a href="#s3">3절</a>)
+      <ul>
+        <li>정점을 쪼개서 다시 weld</li>
+        <li>섹션을 (텍스처 × LM 페이지)로 분할</li>
+        <li>짝은 위치로 찾음 (허용오차 0.15, 1:1)</li>
+      </ul>
+    </li>
+    <li>아틀라스 없이 합치면 드로우콜은 안 줄거나 늘어남 (<a href="#s6">6절</a>)</li>
+    <li>효과
+      <ul>
+        <li>LM 표면 삼각형 절반, 정점 40~49% 감소</li>
+        <li>LM 표면 픽셀 2번 → 1번, 블렌드 읽기 없음</li>
+        <li>fog 정상식, ZBIAS 꼼수 없음</li>
+        <li>아틀라스 쓰면 LM 패스 드로우콜 전부 삭제</li>
+      </ul>
+    </li>
+  </ul>
+</section>
+
+<section id="s1">
+  <h2><span class="n">1</span>지금 그리는 방식 (2패스)</h2>
+  <p class="lead">프레임버퍼를 먼저 라이트맵으로 채우고, 그 위에 텍스처 패스를 곱하기 블렌드로 덮는 구조다.</p>
+  <figure>
+    <svg viewBox="0 0 820 300" role="img" aria-label="지금은 라이트맵, 동적광, 텍스처 곱, fullbright 네 패스를 블렌드로 쌓고, 바꾼 뒤에는 같은 계산을 PS 한 번에 한다">
+      <defs>
+        <marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>
+        <marker id="ar1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#e08a2a"/></marker>
+      </defs>
+      <g font-family="JetBrains Mono,IBM Plex Sans KR,monospace" font-size="12" fill="currentColor">
+        <text x="10" y="16" font-weight="600" font-size="13">지금 · 패스 최대 4개, 블렌드로 계산</text>
+        <rect x="23" y="24" width="150" height="22" rx="11" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity=".7"/>
+        <text x="98" y="39" text-anchor="middle" font-size="11" opacity=".85">BLEND OFF · Z 기록</text>
+        <rect x="231" y="24" width="150" height="22" rx="11" fill="#e08a2a"/>
+        <text x="306" y="39" text-anchor="middle" font-size="11" font-weight="600" fill="#1b1206">BLEND 가산 · Z EQUAL</text>
+        <rect x="439" y="24" width="150" height="22" rx="11" fill="#e08a2a"/>
+        <text x="514" y="39" text-anchor="middle" font-size="11" font-weight="600" fill="#1b1206">BLEND 곱 · ZBIAS 1</text>
+        <rect x="647" y="24" width="150" height="22" rx="11" fill="#e08a2a"/>
+        <text x="722" y="39" text-anchor="middle" font-size="11" font-weight="600" fill="#1b1206">BLEND 알파</text>
+
+        <rect x="10" y="54" width="176" height="92" rx="6" fill="none" stroke="currentColor"/>
+        <text x="98" y="76" text-anchor="middle" font-weight="600">① #11 Lightmap</text>
+        <text x="98" y="96" text-anchor="middle">LM 그대로 출력</text>
+        <text x="98" y="114" text-anchor="middle">모든 RB</text>
+        <text x="98" y="136" text-anchor="middle" opacity=".7">F = LM</text>
+
+        <rect x="218" y="54" width="176" height="92" rx="6" fill="none" stroke="currentColor"/>
+        <text x="306" y="76" text-anchor="middle" font-weight="600">② 동적광</text>
+        <text x="306" y="96" text-anchor="middle">닿는 RB만, 라이트마다</text>
+        <text x="306" y="114" text-anchor="middle">SRCALPHA + ONE</text>
+        <text x="306" y="136" text-anchor="middle" opacity=".7">F += C·α</text>
+
+        <rect x="426" y="54" width="176" height="92" rx="6" fill="none" stroke="currentColor"/>
+        <text x="514" y="76" text-anchor="middle" font-weight="600">③ #12 LM_Texture</text>
+        <text x="514" y="96" text-anchor="middle">DESTCOLOR × ZERO</text>
+        <text x="514" y="114" text-anchor="middle">FOGCOLOR 흰색</text>
+        <text x="514" y="136" text-anchor="middle" opacity=".7">F = Tex × F</text>
+
+        <rect x="634" y="54" width="176" height="92" rx="6" fill="none" stroke="currentColor"/>
+        <text x="722" y="76" text-anchor="middle" font-weight="600">④ fullbright만</text>
+        <text x="722" y="96" text-anchor="middle">같은 범위 1번 더</text>
+        <text x="722" y="114" text-anchor="middle">SRCALPHA / INVSRC</text>
+        <text x="722" y="136" text-anchor="middle" opacity=".7">F = lerp(F, Tex, a)</text>
+
+        <line x1="186" y1="100" x2="216" y2="100" stroke="currentColor" marker-end="url(#ar1)"/>
+        <line x1="394" y1="100" x2="424" y2="100" stroke="currentColor" marker-end="url(#ar1)"/>
+        <line x1="602" y1="100" x2="632" y2="100" stroke="currentColor" marker-end="url(#ar1)"/>
+
+        <line x1="410" y1="152" x2="410" y2="188" stroke="#e08a2a" stroke-width="2" marker-end="url(#ar1a)"/>
+        <text x="422" y="175" font-size="11" fill="#e08a2a">PS 한 줄씩으로</text>
+
+        <rect x="10" y="194" width="800" height="98" rx="6" fill="none" stroke="#e08a2a" stroke-width="2"/>
+        <text x="24" y="216" font-weight="600" fill="#e08a2a">바꾼 뒤 · 패스 1개, PS로 계산</text>
+        <rect x="606" y="202" width="96" height="22" rx="11" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity=".7"/>
+        <text x="654" y="217" text-anchor="middle" font-size="11" opacity=".85">BLEND OFF</text>
+        <rect x="708" y="202" width="96" height="22" rx="11" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity=".7"/>
+        <text x="756" y="217" text-anchor="middle" font-size="11" opacity=".85">ZBIAS 0</text>
+
+        <rect x="16" y="234" width="164" height="26" rx="4" fill="none" stroke="#e08a2a"/>
+        <text x="98" y="251" text-anchor="middle" font-size="11.5">① L = LM 샘플</text>
+        <rect x="224" y="234" width="164" height="26" rx="4" fill="none" stroke="#e08a2a"/>
+        <text x="306" y="251" text-anchor="middle" font-size="11.5">② L += C·α (루프)</text>
+        <rect x="432" y="234" width="164" height="26" rx="4" fill="none" stroke="#e08a2a"/>
+        <text x="514" y="251" text-anchor="middle" font-size="11.5">③ c = Tex × sat(L)</text>
+        <rect x="640" y="234" width="164" height="26" rx="4" fill="none" stroke="#e08a2a"/>
+        <text x="722" y="251" text-anchor="middle" font-size="11.5">④ c = lerp(c, Tex, a)</text>
+        <text x="410" y="282" text-anchor="middle" opacity=".85">→ c = lerp(c, Fog, f) 한 번 → 출력</text>
+      </g>
+    </svg>
+    <figcaption>①~④는 같은 삼각형을 다시 그리는 패스. 위 칩 = 그 패스가 켜는 상태<br>바꾼 뒤에는 ①~④가 PS 안의 한 줄씩이 되고, 블렌드와 ZBIAS가 없어짐</figcaption>
+  </figure>
+
+  <h3>굽기: 같은 폴리를 두 번 넣음</h3>
+  <p class="lead">프리프로세서가 라이트맵 폴리를 RenderBlock에 두 번 넣어서, 한 면이 섹션 두 개로 나뉘어 저장된다.</p>
+  <ul>
+    <li><code>PCRenderTree.cpp:96</code> <code>AddPoly(pPoly, false)</code> → Lightmap 섹션
+      <ul><li>텍스처 이름 자리 = LM 애니 이름</li></ul>
+    </li>
+    <li><code>:104</code> <code>AddPoly(모든 폴리, true)</code> → SURF_LIGHTMAP 폴리는 Lightmap_Texture 섹션</li>
+    <li>RB 나누기(<code>ReduceTriCount</code>)는 위치만 봄 → 두 벌은 항상 같은 RB</li>
+  </ul>
+
+  <h3>그리는 순서</h3>
+  <p class="lead">셰이더 ID 순서로 Flush하기 때문에 #11 Lightmap이 #12 Lightmap_Texture보다 항상 먼저 그려진다.</p>
+  <ul>
+    <li><code>d3d_renderworld.cpp:783</code> 셰이더 0 → 17 순서로 Flush</li>
+    <li>동적광 닿는 RB
+      <ul>
+        <li>#11이 큐를 안 거치고 즉시 그림 + 라이트마다 가산 (<code>lightmap.cpp:252</code>)</li>
+        <li>#12는 라이트와 상관없이 항상 큐 (<code>:518</code>)</li>
+      </ul>
+    </li>
+  </ul>
+
+  <h3>텍스처 패스가 바꾸는 상태</h3>
+  <p class="lead">#12가 화면에 깔린 라이트맵 위에 텍스처를 곱하려고 바꾸는 상태들이다.</p>
+  <div class="tbl"><table>
+    <tr><th>상태</th><th>값</th><th>하는 일</th></tr>
+    <tr><td><code>SRCBLEND</code><br><code>DESTBLEND</code></td><td><code>DESTCOLOR</code><br><code>ZERO</code> (Saturate면 <code>SRCCOLOR</code>)</td><td>F = Tex × F<br>Saturate면 2 × Tex × F</td></tr>
+    <tr><td><code>ZBIAS</code></td><td>1</td><td>같은 면 두 번째 그리기의 Z 싸움 방지</td></tr>
+    <tr><td><code>FOGCOLOR</code></td><td>흰색<br>(Saturate면 <code>0x808080</code>)</td><td>곱하기 패스에서 fog가 "× 1"이 되게</td></tr>
+    <tr><td>fullbright</td><td>같은 범위 1번 더<br><code>SRCALPHA</code> / <code>INVSRCALPHA</code></td><td>텍스처 알파만큼 조명 무시</td></tr>
+  </table></div>
+  <p class="src">d3d_rendershader_lightmap.cpp:528-551 PreFlush · :567-591 PostFlushBlock</p>
+
+  <h3>fog가 틀어지는 이유</h3>
+  <p class="lead">두 패스가 서로 다른 색으로 fog를 먹은 다음 곱해지기 때문에, 중간 거리에서 정답과 달라진다.</p>
+  <pre>정답 = lerp(LM × Tex, Fog, f)
+지금 = lerp(LM, Fog, f) × lerp(Tex, 1, f)
+
+f = 0   → 둘 다 LM × Tex
+f = 1   → 둘 다 Fog
+그 사이 → 다름  <span class="cm">// 7절 데모</span></pre>
+
+  <h3>원래 2패스였던 이유</h3>
+  <p class="lead">텍스처 섹션과 LM 페이지가 서로 엇갈려 있어서, 패스를 나눠야 각자 따로 묶어 그릴 수 있었다.</p>
+  <ul>
+    <li>#11: LM 텍스처 기준 정렬 (섹션마다 1장이라 사실상 안 묶임)</li>
+    <li>#12: 텍스처 기준 정렬 → 같은 텍스처를 RB 넘어 한 콜로</li>
+    <li>한 패스로 하면 정렬 키 = (텍스처, LM 페이지) → 조합 폭발</li>
+    <li>고정 파이프라인에선 동적광을 LM에 더하려면 프레임버퍼 누적이 필요</li>
+    <li>→ PS + LM 아틀라스면 두 이유 다 없어짐</li>
+  </ul>
+</section>
+
+<section id="s2">
+  <h2><span class="n">2</span>.dat에 이미 있는 것</h2>
+  <p class="lead">필요한 데이터는 전부 RenderBlock 안에 있고, 텍스처 섹션 정점에는 LM UV를 넣을 빈칸까지 있다.</p>
+  <div class="tbl"><table>
+    <tr><th>섹션 (셰이더 코드)</th><th>정점 u0 / v0</th><th>정점 u1 / v1</th><th>섹션 데이터</th></tr>
+    <tr><td>Lightmap (2)</td><td>LM UV<br>페이지 기준 0~1</td><td>0</td><td>압축 LM 1페이지<br>pow2 16~256</td></tr>
+    <tr><td>Lightmap_Texture (4)</td><td>텍스처 UV</td><td><span class="hl">0 (빈칸)</span></td><td>베이스 텍스처</td></tr>
+    <tr><td>Lightmap_DualTexture (9)</td><td>텍스처0 UV</td><td>텍스처1 UV</td><td>텍스처 2장<br>리테일 맵엔 없음</td></tr>
+    <tr><td>Gouraud (1)<br>DualTexture (8)</td><td>텍스처 UV</td><td>0<br>텍스처1 UV</td><td>정점색 조명</td></tr>
+  </table></div>
+  <ul>
+    <li>정점 = <code>SRBVertex</code> 44바이트
+      <ul>
+        <li>{pos, u0 v0, u1 v1, color, normal}</li>
+        <li>파일 그대로 통째 Read (<code>d3d_renderblock.cpp:557</code>)</li>
+      </ul>
+    </li>
+    <li>섹션끼리 정점 공유 없음
+      <ul><li>섹션마다 weld 맵을 비우고 시작 (<code>PCRenderTreeNode.cpp:1817</code>)</li></ul>
+    </li>
+    <li>어느 UV를 정점에 남길지 = <code>GetShaderVert</code> (<code>:1700</code>)
+      <ul>
+        <li>Lightmap → u0/v0 = LM UV</li>
+        <li>Lightmap_Texture → u0/v0 = 텍스처 UV, u1/v1 = 0</li>
+      </ul>
+    </li>
+    <li>u1/v1을 읽는 셰이더 = DualTexture 계열뿐 (<code>lightmap.cpp:1543</code>, <code>gouraud.cpp:1721</code>)
+      <ul><li>→ Lightmap_Texture · Detail · EnvMap · EnvBumpMap은 u1/v1에 LM UV를 넣어도 정점 포맷 그대로</li></ul>
+    </li>
+    <li>LM 페이지 (<code>PCLMPacker.cpp</code>)
+      <ul>
+        <li>크기 = pow2, 16~256 (<code>:441</code>)</li>
+        <li>UV = (폴리 안 좌표 + 패킹 위치) / 페이지 크기 (<code>:509-512</code>)</li>
+        <li>페이지 바깥 1텍셀 테두리는 지움 → CLAMP에 의존 (<code>:649</code>)</li>
+        <li>런타임은 섹션마다 텍스처 1장 생성 (<code>lightmap.cpp:156</code>)</li>
+      </ul>
+    </li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="n">3</span>그대로는 안 되는 이유 3개</h2>
+  <p class="lead">벽 하나를 이루는 폴리 A, B로 세 가지를 다 볼 수 있다.</p>
+  <figure>
+    <svg viewBox="0 0 820 262" role="img" aria-label="벽 A와 B의 경계 정점 t1과 t4는 텍스처 섹션에선 하나씩이지만, LM 섹션에선 A용과 B용이 따로 있고 LM UV가 달라서 병합하면 두 개씩으로 나뉜다">
+      <defs>
+        <pattern id="pg" width="6.75" height="6.75" patternUnits="userSpaceOnUse" patternTransform="translate(596,44)">
+          <path d="M6.75 0H0V6.75" fill="none" stroke="currentColor" stroke-width=".5"/>
+        </pattern>
+      </defs>
+      <g font-family="JetBrains Mono,IBM Plex Sans KR,monospace" font-size="11" fill="currentColor">
+        <text x="30" y="18" font-weight="600" font-size="12">텍스처 섹션 · 정점 6</text>
+        <text x="310" y="18" font-weight="600" font-size="12">LM 섹션 · 정점 8</text>
+        <text x="596" y="18" font-weight="600" font-size="12">LM 페이지 32 × 16</text>
+
+        <rect x="30" y="50" width="112" height="56" fill="none" stroke="currentColor"/>
+        <rect x="142" y="50" width="112" height="56" fill="none" stroke="currentColor"/>
+        <line x1="30" y1="106" x2="142" y2="50" stroke="currentColor" opacity=".45"/>
+        <line x1="142" y1="106" x2="254" y2="50" stroke="currentColor" opacity=".45"/>
+        <text x="62" y="68" font-size="13" font-weight="600" opacity=".55">A</text>
+        <text x="174" y="68" font-size="13" font-weight="600" opacity=".55">B</text>
+        <circle cx="30" cy="106" r="3.5"/><circle cx="254" cy="106" r="3.5"/>
+        <circle cx="30" cy="50" r="3.5"/><circle cx="254" cy="50" r="3.5"/>
+        <circle cx="142" cy="106" r="5" fill="#e08a2a"/><circle cx="142" cy="50" r="5" fill="#e08a2a"/>
+        <text x="30" y="124" text-anchor="middle">t0</text>
+        <text x="142" y="124" text-anchor="middle" fill="#e08a2a" font-weight="600">t1</text>
+        <text x="254" y="124" text-anchor="middle">t2</text>
+        <text x="30" y="40" text-anchor="middle">t3</text>
+        <text x="142" y="40" text-anchor="middle" fill="#e08a2a" font-weight="600">t4</text>
+        <text x="254" y="40" text-anchor="middle">t5</text>
+        <text x="142" y="148" text-anchor="middle" fill="#e08a2a">t1 · t4 = A, B가 같이 씀</text>
+
+        <rect x="310" y="50" width="112" height="56" fill="none" stroke="currentColor"/>
+        <rect x="442" y="50" width="112" height="56" fill="none" stroke="currentColor"/>
+        <line x1="310" y1="106" x2="422" y2="50" stroke="currentColor" opacity=".45"/>
+        <line x1="442" y1="106" x2="554" y2="50" stroke="currentColor" opacity=".45"/>
+        <text x="342" y="68" font-size="13" font-weight="600" opacity=".55">A</text>
+        <text x="474" y="68" font-size="13" font-weight="600" opacity=".55">B</text>
+        <circle cx="310" cy="106" r="3.5"/><circle cx="310" cy="50" r="3.5"/>
+        <circle cx="554" cy="106" r="3.5"/><circle cx="554" cy="50" r="3.5"/>
+        <circle cx="422" cy="106" r="5" fill="#e08a2a"/><circle cx="422" cy="50" r="5" fill="#e08a2a"/>
+        <circle cx="442" cy="106" r="5" fill="#e08a2a"/><circle cx="442" cy="50" r="5" fill="#e08a2a"/>
+        <text x="310" y="124" text-anchor="middle">a0</text>
+        <text x="419" y="124" text-anchor="end" fill="#e08a2a" font-weight="600">a1</text>
+        <text x="445" y="124" text-anchor="start" fill="#e08a2a" font-weight="600">b0</text>
+        <text x="554" y="124" text-anchor="middle">b1</text>
+        <text x="310" y="40" text-anchor="middle">a3</text>
+        <text x="419" y="40" text-anchor="end" fill="#e08a2a" font-weight="600">a2</text>
+        <text x="445" y="40" text-anchor="start" fill="#e08a2a" font-weight="600">b3</text>
+        <text x="554" y="40" text-anchor="middle">b2</text>
+        <text x="432" y="148" text-anchor="middle" fill="#e08a2a">a1 · b0 = 같은 위치, LM UV 다름</text>
+        <text x="432" y="166" text-anchor="middle" opacity=".7">(그림은 떼어 그림. 실제로는 겹침)</text>
+
+        <rect x="596" y="44" width="216" height="108" fill="url(#pg)" opacity=".35"/>
+        <rect x="596" y="44" width="216" height="108" fill="none" stroke="currentColor"/>
+        <rect x="596" y="44" width="60.75" height="33.75" fill="#e08a2a" fill-opacity=".16" stroke="#e08a2a"/>
+        <rect x="670.25" y="44" width="60.75" height="33.75" fill="#e08a2a" fill-opacity=".16" stroke="#e08a2a"/>
+        <text x="620" y="70" font-size="12" font-weight="600" opacity=".7">A</text>
+        <text x="694" y="70" font-size="12" font-weight="600" opacity=".7">B</text>
+        <circle cx="653.4" cy="47.4" r="3" fill="#e08a2a"/>
+        <circle cx="673.6" cy="47.4" r="3" fill="#e08a2a"/>
+        <text x="650" y="38" text-anchor="end" fill="#e08a2a" font-weight="600">a1</text>
+        <text x="677" y="38" text-anchor="start" fill="#e08a2a" font-weight="600">b0</text>
+        <text x="596" y="172">a1 = (0.2656, 0.0313)</text>
+        <text x="596" y="188">b0 = (0.3594, 0.0313)</text>
+        <text x="596" y="204" opacity=".7">A 9×5 (x 0) · B 9×5 (x 11)</text>
+
+        <rect x="30" y="218" width="782" height="36" rx="6" fill="none" stroke="#e08a2a"/>
+        <text x="421" y="241" text-anchor="middle" font-size="12">병합 정점 = (텍스처 정점, LM 정점) 쌍 · t1 → (t1,a1) (t1,b0) · t4 → (t4,a2) (t4,b3) · 6 + 8 → 8</text>
+      </g>
+    </svg>
+    <figcaption>A·B = 같은 평면, 같은 텍스처, 이어진 텍스처 매핑<br>텍스처 섹션: 경계 정점 t1·t4를 A·B가 같이 씀 (정점 6)<br>LM 섹션: A용 a1·a2와 B용 b0·b3가 따로 있고 LM UV가 다름 (정점 8)<br>패킹 위치는 예시 (실제로는 같은 RB의 다른 폴리들과 같이 패킹됨)</figcaption>
+  </figure>
+
+  <h3>① 정점이 1:1이 아니다</h3>
+  <p class="lead">텍스처 섹션은 폴리를 넘어 정점을 합치는데, LM UV는 폴리마다 달라서 한 정점에 LM UV가 여러 개 붙는다.</p>
+  <ul>
+    <li>텍스처 섹션 weld 키 = (위치, 텍스처 UV, 색, 노멀) → 경계 정점 공유</li>
+    <li>LM 섹션 weld 키 = (위치, LM UV, 색, 노멀) → 폴리마다 페이지 안 자리가 달라 공유 안 됨</li>
+    <li>해결: 삼각형 꼭짓점 단위로 짝을 찾고, (텍스처 정점, LM 정점) 쌍으로 다시 weld</li>
+    <li>결과 정점 수 = LM 섹션 정점 수 (실측 차이 0~9개)</li>
+  </ul>
+
+  <h3>② 텍스처 섹션 하나가 LM 페이지 여러 장에 걸친다</h3>
+  <p class="lead">LM은 페이지 크기(최대 256²)로 끊기고 텍스처 섹션은 텍스처로 묶이기 때문에, 두 경계가 서로 맞지 않는다.</p>
+  <ul>
+    <li>LM 섹션 = 페이지 1장 (넘치면 섹션 복제, <code>PCRenderTreeNode.cpp:1763</code>)</li>
+    <li>텍스처 섹션 = (텍스처, 텍스처2, 이펙트, 셰이더)</li>
+    <li>실측: 텍스처 섹션의 3~53%가 페이지 2장 이상</li>
+    <li>해결: 텍스처 섹션을 페이지별로 쪼갬 → 새 섹션 = (텍스처, 페이지)</li>
+  </ul>
+
+  <h3>③ 짝을 알려주는 키가 파일에 없다</h3>
+  <p class="lead">삼각형마다 poly index가 저장돼 있긴 하지만, 저장할 때 두 배열의 순서가 어긋나서 쓸 수 없다.</p>
+  <ul>
+    <li><code>Write</code> (<code>PCRenderTreeNode.cpp:1295-1297</code>)
+      <ul>
+        <li>인덱스 = <code>m_aIndexTris[n]</code> (섹션 순서)</li>
+        <li>poly = <code>m_aTris[n]</code> (추가한 순서)</li>
+      </ul>
+    </li>
+    <li>런타임도 읽고 버림 (<code>d3d_renderblock.cpp:598</code>)</li>
+    <li>실측: 짝끼리 poly index 불일치 72~99%</li>
+    <li>해결: 위치로 매칭
+      <ul>
+        <li>허용오차 0.15: FixTJunctions가 0.1 안의 정점을 스냅하는데 (<code>:952</code>) 두 벌이 다르게 스냅될 때가 있음. C07s01에서 4개, 0.092 차이</li>
+        <li>1:1 배정: 같은 자리에 겹친 폴리가 있음 (c01 66개, CP_c01s02 86개) → 아직 안 쓴 LM 삼각형 우선</li>
+        <li>꼭짓점 순서는 보존됨 (회전 0건). 그래도 회전 3가지 검사</li>
+      </ul>
+    </li>
+  </ul>
+
+  <h3>실측: TO2 리테일 맵 8개</h3>
+  <p class="lead">8개 맵 모두 짝을 100% 찾았고, 병합 후 정점 수는 LM 섹션 정점 수와 거의 같았다.</p>
+  <div class="tbl"><table>
+    <tr><th>맵</th><th class="num">RB<br>(라이트그룹)</th><th class="num">LM 삼각형<br>= 텍스처 삼각형</th><th class="num">짝<br>실패</th><th>특이</th><th class="num">쪼갤<br>정점</th><th class="num">여러 페이지<br>텍스처 섹션</th><th class="num">poly index<br>불일치</th><th class="num">LM 표면 정점<br>전 → 후</th></tr>
+    <tr><td>Tut_Lights</td><td class="num">40 (0)</td><td class="num">2,597</td><td class="num">0</td><td>-</td><td class="num">41.3%</td><td class="num">26 / 49</td><td class="num">99.2%</td><td class="num">8,000 → 4,834</td></tr>
+    <tr><td>Tut_AI</td><td class="num">137 (98)</td><td class="num">1,171</td><td class="num">0</td><td>-</td><td class="num">11.8%</td><td class="num">2 / 68</td><td class="num">72.2%</td><td class="num">4,086 → 2,165</td></tr>
+    <tr><td>c01</td><td class="num">179 (0)</td><td class="num">11,347</td><td class="num">0</td><td>겹침 66</td><td class="num">4.2%</td><td class="num">103 / 596</td><td class="num">98.6%</td><td class="num">37,341 → 19,071</td></tr>
+    <tr><td>C03s03</td><td class="num">373 (212)</td><td class="num">1,476</td><td class="num">0</td><td>-</td><td class="num">15.1%</td><td class="num">23 / 136</td><td class="num">83.5%</td><td class="num">4,672 → 2,510</td></tr>
+    <tr><td>C07s01</td><td class="num">232 (57)</td><td class="num">12,708</td><td class="num">0</td><td>스냅 4</td><td class="num">14.6%</td><td class="num">79 / 941</td><td class="num">97.7%</td><td class="num">41,121 → 22,237</td></tr>
+    <tr><td>C07s02</td><td class="num">312 (56)</td><td class="num">28,013</td><td class="num">0</td><td>-</td><td class="num">18.8%</td><td class="num">233 / 1,521</td><td class="num">93.8%</td><td class="num">96,303 → 54,169</td></tr>
+    <tr><td>CP_c01s01</td><td class="num">348 (33)</td><td class="num">12,119</td><td class="num">0</td><td>-</td><td class="num">3.1%</td><td class="num">108 / 1,223</td><td class="num">95.4%</td><td class="num">39,954 → 20,306</td></tr>
+    <tr><td>CP_c01s02</td><td class="num">255 (51)</td><td class="num">15,624</td><td class="num">0</td><td>겹침 86</td><td class="num">4.9%</td><td class="num">157 / 1,043</td><td class="num">99.3%</td><td class="num">51,349 → 26,320</td></tr>
+  </table></div>
+  <ul>
+    <li>쪼갤 정점 = LM UV가 2개 이상 붙는 텍스처 섹션 정점 비율</li>
+    <li>RB 수 = 메인 월드 + 월드모델 전부</li>
+    <li>숫자 = <a href="#s10">10절</a> 분석 스크립트 결과</li>
+  </ul>
+</section>
+
+<section id="s4">
+  <h2><span class="n">4</span>로드 때 재구성</h2>
+  <p class="lead"><code>CD3D_RenderBlock::Load</code>가 라이트그룹까지 다 읽은 직후에, 섹션·정점·인덱스를 새로 만들어 통째로 바꾼다.</p>
+  <ul>
+    <li>위치: <code>d3d_renderblock.cpp</code> <code>Load()</code>의 마지막 <code>return true</code> 직전 (<code>:676</code>)
+      <ul><li>라이트그룹을 리맵해야 해서 맨 끝이어야 함</li></ul>
+    </li>
+    <li>맵 파일 그대로, 런타임 메모리만 바뀜</li>
+    <li>월드모델도 같은 <code>Load</code>를 타서 자동 적용</li>
+    <li>이후 <code>PreBind</code> / <code>Bind</code> / <code>Draw</code>는 새 섹션을 원래처럼 처리</li>
+  </ul>
+
+  <h3>단계</h3>
+  <p class="lead">한 RB 안에서 짝 찾기, 섹션 다시 짜기, 라이트그룹 맞추기를 순서대로 한다.</p>
+  <pre>0. 삼각형 → 섹션 표.  LM · 텍스처 섹션 둘 다 없으면 끝
+1. LM 삼각형 → 무게중심 격자 (0.25)
+2. 텍스처 삼각형마다 짝 LM 삼각형 (1:1)
+3. LM 섹션   → 페이지 배열 (압축 데이터 포인터만 이동)
+   기타 섹션 → 그대로 복사
+   텍스처 섹션 → 페이지별로 쪼개고 정점 다시 weld
+4. 라이트그룹 → 새 섹션 · 새 정점 기준으로 리맵
+5. m_aSections / m_aVertices / m_aIndices 교체</pre>
+
+  <h3>삼각형 짝 규칙</h3>
+  <p class="lead">위치만으로 찾되, 스냅 오차와 겹친 폴리 두 가지만 조심하면 된다.</p>
+  <div class="tbl"><table>
+    <tr><th>항목</th><th>값</th><th>이유</th></tr>
+    <tr><td>후보</td><td>LM 삼각형 무게중심 → 0.25 격자<br>주변 27칸</td><td>오차 0.15여도 무게중심은 0.15 이하로 움직임</td></tr>
+    <tr><td>비교</td><td>꼭짓점 3개를 같은 순서로<br>회전 0 / 1 / 2</td><td>앞뒤가 뒤집힌 겹친 면 구분</td></tr>
+    <tr><td>허용오차</td><td>축별 0.15</td><td>FixTJunctions 스냅 0.1 + 여유</td></tr>
+    <tr><td>우선순위</td><td>안 쓴 LM 삼각형<br>→ 오차 작은 것</td><td>겹친 폴리도 1:1</td></tr>
+    <tr><td>실패 시</td><td>그 삼각형들은 <code>eShader_Gouraud</code> 섹션으로</td><td>정점색 조명<br>리테일 맵 0건</td></tr>
+  </table></div>
+
+  <h3>새 정점</h3>
+  <p class="lead">텍스처 섹션 정점을 복사하고, 비어 있던 u1/v1에 짝 LM 정점의 UV를 넣는다.</p>
+  <pre>새 정점    = 텍스처 섹션 정점 복사
+새.u0, v0  = 텍스처 UV (그대로)
+새.u1, v1  = 짝 LM 정점의 u0, v0
+새.color   = 텍스처 정점 색      <span class="cm">// LightMap 0 폴백용</span>
+weld 키    = (옛 텍스처 정점 번호, 옛 LM 정점 번호)</pre>
+  <ul>
+    <li>새 섹션마다 정점 구간 연속
+      <ul><li><code>AddSection</code>이 [StartVertex, +VertexCount] 구간을 통째로 VB에 복사 (<code>d3d_rendershader_base.h:599</code>)</li></ul>
+    </li>
+    <li>새 정점 수 ≤ 옛 정점 수 → 16비트 인덱스 안전</li>
+  </ul>
+
+  <h3>라이트그룹 리맵</h3>
+  <p class="lead">라이트그룹 데이터는 옛 섹션 번호와 옛 정점 순서로 저장돼 있어서, 둘 다 새 기준으로 바꿔야 한다.</p>
+  <div class="tbl"><table>
+    <tr><th>데이터</th><th>지금 기준</th><th>바꿀 것</th><th>읽는 곳</th></tr>
+    <tr><td><code>m_aSectionLMs</code><br>서브 라이트맵</td><td>옛 섹션 번호<br>LM 섹션만 값 있음</td><td>페이지 순서 배열<br><code>m_aPageLMs</code></td><td><code>UpdateShaderLightmaps</code> (<code>:1109</code>)</td></tr>
+    <tr><td><code>m_aVertexIntensities</code><br>정점 강도</td><td>옛 정점 순서 RLE<br>0, n = 강도 0이 n+1개</td><td>풀어서 새 정점 순서 배열<br><code>m_aFlatIntensity</code></td><td><code>GetLitVertexData</code> (<code>:898</code>)<br><code>GetTriVertexColors</code> (<code>:981</code>)</td></tr>
+  </table></div>
+  <ul>
+    <li>라이트그룹 RB 실측: C03s03 212 / 373, Tut_AI 98 / 137 → 예외 처리가 아니라 필수</li>
+  </ul>
+
+  <h3>코드</h3>
+  <p class="lead">원본 멤버 이름 그대로 쓴 뼈대다. 포트 쪽 이름에 맞춰 옮기면 된다.</p>
+  <div class="code"><div class="bar"><span>C++ · d3d_renderblock.h 추가</span><button class="copy" type="button">복사</button></div><pre>// ── d3d_renderblock.h 에 추가 ───────────────────────────────
+
+// 옛 Lightmap 섹션 1개 = LM 페이지 1장
+struct SRBLMPage
+{
+    uint32  m_nWidth, m_nHeight;      // pow2, 16 ~ 256
+    uint32  m_nDataSize;
+    uint8  *m_pData;                  // 압축 LM. 옛 섹션에서 포인터째 옮겨 옴 (RB 소멸자에서 delete[])
+    uint32  m_nOldSection;            // 옛 섹션 번호 (라이트그룹 리맵용)
+
+    // BindAll 에서 채움
+    uint32  m_nAtlas;                 // 아틀라스 번호
+    uint32  m_nCellX, m_nCellY;       // 아틀라스 안 셀 좌상단 (테두리 1텍셀 포함)
+};
+
+// CRBSection 에 추가 (생성자 = 0, 복사생성자·operator= 에서 복사)
+const SRBLMPage *m_pLMPage;           // 병합 섹션만 값 있음
+
+// SRBLightGroup 에 추가 (복사생성자·operator=·소멸자는 m_aSectionLMs 처리 그대로 따라 함)
+TSectionLMList     m_aPageLMs;        // m_aSectionLMs 를 페이지 순서로 옮긴 것
+std::vector&lt;uint8&gt; m_aFlatIntensity;  // 정점강도 RLE 를 풀어서 새 정점 순서로
+
+// CD3D_RenderBlock 에 추가
+std::vector&lt;SRBLMPage&gt; m_aLMPages;
+void MergeLightmapSections();         // Load() 끝에서 호출
+void RemapLightGroups(const std::vector&lt;uint32&gt; &amp;aVOld);
+bool FindLMTri(uint32 nTX, const TCellMap &amp;cGrid, const std::vector&lt;uint8&gt; &amp;aUsed,
+               uint32 *pLM, uint32 *pRot) const;
+LTVector TriCentroid(uint32 nTri) const;</pre></div>
+  <div class="code"><div class="bar"><span>C++ · MergeLightmapSections</span><button class="copy" type="button">복사</button></div><pre>// ── d3d_renderblock.cpp : Load() 의 마지막 return true 직전에 MergeLightmapSections() ──
+
+static const uint32 k_NoMatch = 0xFFFFFFFF;
+
+static bool IsTXShader(ERenderShader e)
+{
+    return (e == eShader_Lightmap_Texture) || (e == eShader_Lightmap_DualTexture);
+}
+
+static void ReleaseTextureRefs(CRBSection &amp;c)       // 소멸자의 참조 -1 이 주석 처리돼 있어서 직접
+{
+    for (uint32 i = 0; i &lt; CRBSection::kNumTextures; ++i)
+        if (c.m_pTexture[i])
+            c.m_pTexture[i]-&gt;SetRefCount(c.m_pTexture[i]-&gt;GetRefCount() - 1);
+}
+
+void CD3D_RenderBlock::MergeLightmapSections()
+{
+    // 0. 삼각형 → 섹션. LM 섹션과 텍스처 섹션이 둘 다 있어야 할 일 있음
+    std::vector&lt;uint32&gt; aTriSec(m_nTriCount);
+    bool bLM = false, bTX = false;
+    for (uint32 s = 0; s &lt; m_aSections.size(); ++s)
+    {
+        const CRBSection &amp;c = m_aSections[s];
+        for (uint32 t = 0; t &lt; c.m_nTriCount; ++t)
+            aTriSec[c.m_nStartIndex / 3 + t] = s;
+        bLM |= (c.m_eShader == eShader_Lightmap);
+        bTX |= IsTXShader(c.m_eShader);
+    }
+    if (!bLM || !bTX)
+        return;
+
+    // 1. LM 삼각형을 무게중심 격자에 넣음
+    TCellMap cGrid;
+    for (uint32 t = 0; t &lt; m_nTriCount; ++t)
+        if (m_aSections[aTriSec[t]].m_eShader == eShader_Lightmap)
+            cGrid[CellOf(TriCentroid(t))].push_back(t);
+
+    // 2. 텍스처 삼각형마다 짝 LM 삼각형 (1:1)
+    std::vector&lt;uint8&gt;  aUsed(m_nTriCount, 0), aRot(m_nTriCount, 0);
+    std::vector&lt;uint32&gt; aMatch(m_nTriCount, k_NoMatch);
+    for (uint32 t = 0; t &lt; m_nTriCount; ++t)
+    {
+        if (!IsTXShader(m_aSections[aTriSec[t]].m_eShader))
+            continue;
+        uint32 nLM, nRot;
+        if (FindLMTri(t, cGrid, aUsed, &amp;nLM, &amp;nRot))
+        {
+            aMatch[t]  = nLM;
+            aRot[t]    = (uint8)nRot;
+            aUsed[nLM] = 1;
+        }
+    }
+
+    // 3-a. LM 섹션 → 페이지 (압축 데이터 포인터만 옮김)
+    std::vector&lt;uint32&gt; aPageOfSec(m_aSections.size(), k_NoMatch);
+    for (uint32 s = 0; s &lt; m_aSections.size(); ++s)
+    {
+        CRBSection &amp;c = m_aSections[s];
+        if (c.m_eShader != eShader_Lightmap)
+            continue;
+        SRBLMPage pg = {};
+        pg.m_nWidth      = c.m_nLightmapWidth;
+        pg.m_nHeight     = c.m_nLightmapHeight;
+        pg.m_nDataSize   = c.m_nLightmapSize;
+        pg.m_pData       = c.m_pLightmapData;
+        pg.m_nOldSection = s;
+        c.m_pLightmapData = 0;                       // ★ ~CRBSection 이 delete[] 하므로 null
+        c.m_nLightmapSize = 0;
+        aPageOfSec[s] = m_aLMPages.size();
+        m_aLMPages.push_back(pg);
+    }
+
+    // 3-b. 새 정점 · 인덱스 · 섹션
+    std::vector&lt;SRBVertex&gt; aV;                       // 새 정점
+    std::vector&lt;uint16&gt;    aI;                       // 새 인덱스
+    std::vector&lt;uint32&gt;    aVOld;                    // 새 정점 → 옛 정점 (라이트그룹용)
+    std::vector&lt;uint32&gt;    aSecPage;                 // 새 섹션 → 페이지 (k_NoMatch 가능)
+    TSectionList           aS;
+
+    for (uint32 s = 0; s &lt; m_aSections.size(); ++s)
+    {
+        const CRBSection &amp;c = m_aSections[s];
+        if (c.m_eShader == eShader_Lightmap)
+            continue;                                // LM 지오메트리는 버림
+
+        if (!IsTXShader(c.m_eShader))
+        {   // 기타 섹션: 정점 구간 그대로 복사, 인덱스만 리베이스
+            CRBSection cNew(c);
+            cNew.m_nIndex       = aS.size();         // ★ 복사생성자가 m_nIndex 를 안 옮김
+            cNew.m_nStartIndex  = aI.size();
+            cNew.m_nStartVertex = aV.size();
+            for (uint32 v = 0; v &lt; c.m_nVertexCount; ++v)
+            {
+                aV.push_back(m_aVertices[c.m_nStartVertex + v]);
+                aVOld.push_back(c.m_nStartVertex + v);
+            }
+            for (uint32 i = 0; i &lt; c.m_nTriCount * 3; ++i)
+                aI.push_back((uint16)(m_aIndices[c.m_nStartIndex + i] - c.m_nStartVertex + cNew.m_nStartVertex));
+            aS.push_back(cNew);
+            aSecPage.push_back(k_NoMatch);
+            continue;
+        }
+
+        // 텍스처 섹션: 삼각형을 LM 페이지별로 모음 (짝 없음 = k_NoMatch 묶음)
+        std::map&lt;uint32, std::vector&lt;uint32&gt; &gt; cByPage;
+        for (uint32 t = c.m_nStartIndex / 3; t &lt; c.m_nStartIndex / 3 + c.m_nTriCount; ++t)
+            cByPage[(aMatch[t] == k_NoMatch) ? k_NoMatch : aPageOfSec[aTriSec[aMatch[t]]]].push_back(t);
+
+        for (std::map&lt;uint32, std::vector&lt;uint32&gt; &gt;::iterator it = cByPage.begin(); it != cByPage.end(); ++it)
+        {
+            CRBSection cNew(c);
+            cNew.m_nIndex       = aS.size();         // ★
+            cNew.m_nStartIndex  = aI.size();
+            cNew.m_nStartVertex = aV.size();
+            cNew.m_nTriCount    = it-&gt;second.size();
+            if (it-&gt;first == k_NoMatch)
+                cNew.m_eShader = eShader_Gouraud;    // 짝 없음 → 정점색 조명 (리테일 맵 0건)
+
+            // (옛 텍스처 정점, 옛 LM 정점) 쌍 → 새 정점
+            std::map&lt;std::pair&lt;uint16, uint16&gt;, uint16&gt; cWeld;
+            for (size_t n = 0; n &lt; it-&gt;second.size(); ++n)
+            {
+                const uint32 t = it-&gt;second[n];
+                for (uint32 k = 0; k &lt; 3; ++k)
+                {
+                    const uint16 nTex = m_aIndices[t * 3 + k];
+                    const uint16 nLM  = (aMatch[t] == k_NoMatch) ? 0xFFFF
+                                      : m_aIndices[aMatch[t] * 3 + (k + aRot[t]) % 3];
+                    const std::pair&lt;uint16, uint16&gt; key(nTex, nLM);
+                    std::map&lt;std::pair&lt;uint16, uint16&gt;, uint16&gt;::iterator w = cWeld.find(key);
+                    if (w == cWeld.end())
+                    {
+                        SRBVertex v = m_aVertices[nTex];
+                        if (nLM != 0xFFFF)
+                        {
+                            v.m_fU1 = m_aVertices[nLM].m_fU0;   // ★ LM UV → 비어 있던 u1/v1
+                            v.m_fV1 = m_aVertices[nLM].m_fV0;
+                        }
+                        w = cWeld.insert(std::make_pair(key, (uint16)aV.size())).first;
+                        aV.push_back(v);
+                        aVOld.push_back(nTex);
+                    }
+                    aI.push_back(w-&gt;second);
+                }
+            }
+            cNew.m_nVertexCount = aV.size() - cNew.m_nStartVertex;
+            aS.push_back(cNew);
+            aSecPage.push_back(it-&gt;first);
+        }
+    }
+    ASSERT(aV.size() &lt; 65536);                       // 새 정점 수 &lt;= 옛 정점 수라 안 걸림
+
+    // 4. 라이트그룹: 옛 섹션 번호 · 옛 정점 번호 → 새 것  (m_nVertexCount 바꾸기 전에)
+    RemapLightGroups(aVOld);
+
+    // 5. 교체
+    for (uint32 s = 0; s &lt; m_aSections.size(); ++s)
+        ReleaseTextureRefs(m_aSections[s]);          // 옛 섹션 몫 참조 -1 (새 섹션은 복사 때 +1 됨)
+    m_aSections.swap(aS);
+    for (uint32 s = 0; s &lt; m_aSections.size(); ++s)  // 벡터 확정 뒤에 페이지 포인터 연결
+        m_aSections[s].m_pLMPage = (aSecPage[s] == k_NoMatch) ? 0 : &amp;m_aLMPages[aSecPage[s]];
+
+    delete[] m_aVertices;
+    m_nVertexCount = aV.size();
+    m_aVertices = new SRBVertex[m_nVertexCount];
+    memcpy(m_aVertices, &amp;aV[0], sizeof(SRBVertex) * m_nVertexCount);
+
+    delete[] m_aIndices;
+    m_nTriCount = aI.size() / 3;
+    m_aIndices = new uint16[aI.size()];
+    memcpy(m_aIndices, &amp;aI[0], sizeof(uint16) * aI.size());
+}</pre></div>
+  <div class="code"><div class="bar"><span>C++ · FindLMTri (짝 찾기)</span><button class="copy" type="button">복사</button></div><pre>// ── 삼각형 짝 찾기 ──────────────────────────────────────────
+
+struct SCell
+{
+    int32 x, y, z;
+    bool operator&lt;(const SCell &amp;o) const
+    {
+        if (x != o.x) return x &lt; o.x;
+        if (y != o.y) return y &lt; o.y;
+        return z &lt; o.z;
+    }
+};
+typedef std::map&lt;SCell, std::vector&lt;uint32&gt; &gt; TCellMap;
+
+static const float k_fCell = 0.25f;   // 무게중심 격자 한 칸
+static const float k_fTol  = 0.15f;   // 축별 허용오차. FixTJunctions 스냅 거리 0.1 보다 커야 함
+
+static SCell CellOf(const LTVector &amp;v)
+{
+    SCell c = { (int32)floorf(v.x / k_fCell + 0.5f),
+                (int32)floorf(v.y / k_fCell + 0.5f),
+                (int32)floorf(v.z / k_fCell + 0.5f) };
+    return c;
+}
+
+static float MaxAxisDiff(const LTVector &amp;a, const LTVector &amp;b)
+{
+    return LTMAX(fabsf(a.x - b.x), LTMAX(fabsf(a.y - b.y), fabsf(a.z - b.z)));
+}
+
+LTVector CD3D_RenderBlock::TriCentroid(uint32 t) const
+{
+    const uint16 *p = &amp;m_aIndices[t * 3];
+    return (m_aVertices[p[0]].m_vPos + m_aVertices[p[1]].m_vPos + m_aVertices[p[2]].m_vPos) * (1.0f / 3.0f);
+}
+
+// 텍스처 삼각형 nTX 의 짝 LM 삼각형.  우선순위: 아직 안 쓴 것 → 오차 작은 것
+bool CD3D_RenderBlock::FindLMTri(uint32 nTX, const TCellMap &amp;cGrid, const std::vector&lt;uint8&gt; &amp;aUsed,
+                                 uint32 *pLM, uint32 *pRot) const
+{
+    const uint16 *T  = &amp;m_aIndices[nTX * 3];
+    const SCell   c0 = CellOf(TriCentroid(nTX));
+    bool  bFound = false, bBestUsed = true;
+    float fBest  = FLT_MAX;
+
+    for (int32 dx = -1; dx &lt;= 1; ++dx)
+    for (int32 dy = -1; dy &lt;= 1; ++dy)
+    for (int32 dz = -1; dz &lt;= 1; ++dz)
+    {
+        const SCell c = { c0.x + dx, c0.y + dy, c0.z + dz };
+        TCellMap::const_iterator it = cGrid.find(c);
+        if (it == cGrid.end())
+            continue;
+
+        for (size_t n = 0; n &lt; it-&gt;second.size(); ++n)
+        {
+            const uint32  nLM = it-&gt;second[n];
+            const uint16 *L   = &amp;m_aIndices[nLM * 3];
+            for (uint32 r = 0; r &lt; 3; ++r)          // 꼭짓점 순서 회전 (실측 회전 0건, 그래도 검사)
+            {
+                float fErr = 0.0f;
+                for (uint32 k = 0; k &lt; 3; ++k)
+                    fErr = LTMAX(fErr, MaxAxisDiff(m_aVertices[T[k]].m_vPos,
+                                                   m_aVertices[L[(k + r) % 3]].m_vPos));
+                if (fErr &gt;= k_fTol)
+                    continue;
+
+                const bool bUsed = (aUsed[nLM] != 0);
+                if (!bFound || (bBestUsed &amp;&amp; !bUsed) || ((bUsed == bBestUsed) &amp;&amp; (fErr &lt; fBest)))
+                {
+                    bFound = true;  bBestUsed = bUsed;  fBest = fErr;
+                    *pLM = nLM;     *pRot = r;
+                }
+                break;                               // 이 LM 삼각형은 판정 끝
+            }
+        }
+    }
+    return bFound;
+}</pre></div>
+  <div class="code"><div class="bar"><span>C++ · RemapLightGroups</span><button class="copy" type="button">복사</button></div><pre>// ── 라이트그룹 리맵 ─────────────────────────────────────────
+
+// 정점강도 RLE 풀기. GetLitVertexData 와 같은 규칙:  0, n  =  강도 0 인 정점 n+1 개
+static void DecodeIntensity(const SRBLightGroup::TVertexIntensityData &amp;in, uint32 nVerts,
+                            std::vector&lt;uint8&gt; &amp;out)
+{
+    out.assign(nVerts, 0);
+    size_t i = 0;
+    for (uint32 v = 0; (v &lt; nVerts) &amp;&amp; (i &lt; in.size()); ++v)
+    {
+        const uint8 x = in[i++];
+        if (x == 0)
+        {
+            v += in[i++];                    // for 의 ++v 까지 합쳐 n+1 개 건너뜀
+            continue;
+        }
+        out[v] = x;
+    }
+}
+
+// aVOld[새 정점] = 옛 정점.  m_nVertexCount 를 바꾸기 전에 호출
+void CD3D_RenderBlock::RemapLightGroups(const std::vector&lt;uint32&gt; &amp;aVOld)
+{
+    for (TLightGroupList::iterator lg = m_aLightGroups.begin(); lg != m_aLightGroups.end(); ++lg)
+    {
+        // 정점강도: 옛 정점 순서 RLE → 새 정점 순서 평평한 배열
+        std::vector&lt;uint8&gt; aOld;
+        DecodeIntensity(lg-&gt;m_aVertexIntensities, m_nVertexCount, aOld);
+        lg-&gt;m_aFlatIntensity.resize(aVOld.size());
+        for (size_t v = 0; v &lt; aVOld.size(); ++v)
+            lg-&gt;m_aFlatIntensity[v] = aOld[aVOld[v]];
+
+        // 서브 라이트맵: 옛 섹션 번호 → 페이지 순서 (포인터 이동, 원래 자리는 0)
+        lg-&gt;m_aPageLMs.assign(m_aLMPages.size(), 0);
+        for (size_t p = 0; p &lt; m_aLMPages.size(); ++p)
+        {
+            const uint32 s = m_aLMPages[p].m_nOldSection;
+            if (s &lt; lg-&gt;m_aSectionLMs.size())
+            {
+                lg-&gt;m_aPageLMs[p]     = lg-&gt;m_aSectionLMs[s];
+                lg-&gt;m_aSectionLMs[s]  = 0;
+            }
+        }
+        lg-&gt;ClearSectionLMList();            // 남은 건 전부 0 (LM 섹션에만 값이 있었음)
+    }
+}
+
+// 읽는 곳 바꾸기
+//   GetLitVertexData   (:898)   RLE 루프 → m_aFlatIntensity[v]
+//   GetTriVertexColors (:981)   RLE 루프 → m_aFlatIntensity[인덱스]
+//   UpdateShaderLightmaps (:1083)  m_aSectionLMs[섹션] → m_aPageLMs[페이지]</pre></div>
+</section>
+
+<section id="s5">
+  <h2><span class="n">5</span>예제: 벽 A | B 끝까지 따라가기</h2>
+  <p class="lead">3절 그림의 벽을 실제 굽기 공식으로 계산해서, 정점이 어떻게 쪼개지고 아틀라스 좌표가 어떻게 나오는지 본 것이다.</p>
+  <pre>벽          = x 0 평면.  s = 가로(월드 z),  t = 세로(월드 y)
+A           = s 0 ~ 128,    t 0 ~ 64
+B           = s 128 ~ 256,  t 0 ~ 64
+LM 격자     = 16
+LM 크기     = (128/16 + 1) × (64/16 + 1) = 9 × 5    <span class="cm">// A, B 각각</span>
+패킹 칸     = (9 + 2) × (5 + 2) = 11 × 7
+페이지      = 32 × 16
+A 위치      = (0, 0)
+B 위치      = (11, 0)                    <span class="cm">// 예시 배치</span>
+텍스처 매핑 = u = s / 128,  v = t / 128   <span class="cm">// 예시</span></pre>
+
+  <div class="step"><b class="k">1</b><div>
+    <p class="lead">LM UV는 폴리 원점 기준 거리를 격자로 나누고, 패킹 위치를 더해서 페이지 크기로 나눈 값이다.</p>
+    <pre>U = (P·(pos − PolyO) / 16 + 0.5 + 패킹x) / 32
+V = (Q·(pos − PolyO) / 16 + 0.5 + 패킹y) / 16</pre>
+    <p class="src">PCRenderVert.h CPCRenderVert3T (U2/V2) · PCLMPacker.cpp:509-512</p>
+  </div></div>
+
+  <div class="step"><b class="k">2</b><div>
+    <p class="lead">같은 점 (s 128, t 0)이 A에서 볼 때와 B에서 볼 때 LM UV가 다르게 나온다.</p>
+    <pre>A 쪽, PolyO s = 0
+U = (128/16 + 0.5 + 0) / 32 = 8.5 / 32 = 0.265625
+V = (0 + 0.5 + 0) / 16      = 0.03125
+
+B 쪽, PolyO s = 128
+U = (0/16 + 0.5 + 11) / 32 = 11.5 / 32 = 0.359375
+V = 0.03125
+
+텍스처 UV (A, B 공통)
+u = 1
+v = 0          <span class="cm">// 텍스처 섹션에선 정점 t1 하나</span></pre>
+  </div></div>
+
+  <div class="step"><b class="k">3</b><div>
+    <p class="lead">텍스처 삼각형 4개가 위치로 LM 삼각형 4개와 짝지어진다.</p>
+    <pre>텍스처 (t0, t1, t4)  ↔  LM (a0, a1, a2)   회전 0
+텍스처 (t0, t4, t3)  ↔  LM (a0, a2, a3)
+텍스처 (t1, t2, t5)  ↔  LM (b0, b1, b2)
+텍스처 (t1, t5, t4)  ↔  LM (b0, b2, b3)</pre>
+  </div></div>
+
+  <div class="step"><b class="k">4</b><div>
+    <p class="lead">꼭짓점마다 (텍스처 정점, LM 정점) 쌍을 만들면 처음 나온 순서대로 새 정점 8개가 된다.</p>
+    <pre>m0 = (t0, a0)     m4 = (t1, b0)
+m1 = (t1, a1)     m5 = (t2, b1)
+m2 = (t4, a2)     m6 = (t5, b2)
+m3 = (t3, a3)     m7 = (t4, b3)
+
+t1 → m1, m4      <span class="cm">// 2개로 쪼개짐</span>
+t4 → m2, m7</pre>
+  </div></div>
+
+  <div class="step"><b class="k">5</b><div>
+    <p class="lead">쪼개진 두 정점은 위치와 텍스처 UV는 같고 u1/v1만 다르다.</p>
+    <pre>m1   pos (s 128, t 0)   u0v0 (1, 0)   u1v1 (0.265625, 0.03125)
+m4   pos (s 128, t 0)   u0v0 (1, 0)   u1v1 (0.359375, 0.03125)</pre>
+  </div></div>
+
+  <div class="step"><b class="k">6</b><div>
+    <p class="lead">페이지가 아틀라스 (512, 256) 셀에 놓였다면, VB를 채울 때 u1/v1이 이렇게 바뀐다.</p>
+    <pre>아틀라스   = 2048 × 2048
+페이지 셀  = (512, 256)에서 34 × 18      <span class="cm">// 테두리 포함</span>
+
+m1.u = (512 + 1 + 0.265625 × 32) / 2048 = 521.5 / 2048 = 0.2546387
+m1.v = (256 + 1 + 0.03125 × 16) / 2048  = 257.5 / 2048 = 0.1257324
+m4.u = (512 + 1 + 0.359375 × 32) / 2048 = 524.5 / 2048 = 0.2561035
+m4.v = 0.1257324</pre>
+  </div></div>
+
+  <div class="step"><b class="k">7</b><div>
+    <p class="lead">검산: 두 UV 모두 텍셀 한가운데를 가리키고, 그 텍셀이 같은 월드 위치(s 128)의 샘플이다.</p>
+    <pre>m1 페이지 텍셀 x   = 0.265625 × 32 − 0.5 = 8     → A의 마지막 열, s = 8 × 16 = 128     ✓
+m4 페이지 텍셀 x   = 0.359375 × 32 − 0.5 = 11    → B의 첫 열, s = 128 + 0 × 16 = 128   ✓
+m1 아틀라스 텍셀 x = 521.5 − 0.5 = 521 = 512 + 1 + 8                                    ✓
+정점   = 6 + 8 = 14 → 8
+삼각형 = 4 + 4 = 8  → 4</pre>
+  </div></div>
+</section>
+
+<section id="s6">
+  <h2><span class="n">6</span>드로우콜과 LM 아틀라스</h2>
+  <p class="lead">LM 페이지는 RB마다 따로라서, 합친 섹션을 RB 넘어 묶으려면 페이지들을 텍스처 한 장에 모아야 한다.</p>
+  <figure>
+    <svg viewBox="0 0 820 296" role="img" aria-label="RB 두 개, 텍스처 세 종류일 때 원본은 5콜, 아틀라스 없이 합치면 6콜, 아틀라스로 합치면 3콜">
+      <g font-family="JetBrains Mono,IBM Plex Sans KR,monospace" font-size="11.5" fill="currentColor">
+        <rect x="10" y="4" width="256" height="288" rx="8" fill="none" stroke="currentColor" opacity=".35"/>
+        <rect x="282" y="4" width="256" height="288" rx="8" fill="none" stroke="currentColor" opacity=".35"/>
+        <rect x="554" y="4" width="256" height="288" rx="8" fill="none" stroke="#e08a2a" stroke-width="2"/>
+
+        <text x="138" y="26" text-anchor="middle" font-weight="600" font-size="12.5">원본 2패스</text>
+        <text x="410" y="26" text-anchor="middle" font-weight="600" font-size="12.5">합침 · 페이지 텍스처 그대로</text>
+        <text x="682" y="26" text-anchor="middle" font-weight="600" font-size="12.5" fill="#e08a2a">합침 + LM 아틀라스</text>
+
+        <rect x="43" y="36" width="190" height="22" rx="11" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity=".7"/>
+        <text x="138" y="51" text-anchor="middle" font-size="11">키 = LM 텍스처 / 텍스처</text>
+        <rect x="315" y="36" width="190" height="22" rx="11" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity=".7"/>
+        <text x="410" y="51" text-anchor="middle" font-size="11">키 = 텍스처 × 페이지</text>
+        <rect x="587" y="36" width="190" height="22" rx="11" fill="#e08a2a"/>
+        <text x="682" y="51" text-anchor="middle" font-size="11" font-weight="600" fill="#1b1206">키 = 텍스처</text>
+
+        <rect x="26" y="68" width="224" height="24" rx="4" fill="none" stroke="currentColor" stroke-dasharray="4 3"/>
+        <text x="38" y="84">#11 LM · P1 (RB1)</text>
+        <rect x="26" y="98" width="224" height="24" rx="4" fill="none" stroke="currentColor" stroke-dasharray="4 3"/>
+        <text x="38" y="114">#11 LM · P2 (RB2)</text>
+        <rect x="26" y="128" width="224" height="24" rx="4" fill="none" stroke="currentColor"/>
+        <text x="38" y="144">#12 brick · RB1+RB2</text>
+        <rect x="26" y="158" width="224" height="24" rx="4" fill="none" stroke="currentColor"/>
+        <text x="38" y="174">#12 metal · RB1+RB2</text>
+        <rect x="26" y="188" width="224" height="24" rx="4" fill="none" stroke="currentColor"/>
+        <text x="38" y="204">#12 wood · RB1+RB2</text>
+
+        <rect x="298" y="68" width="224" height="24" rx="4" fill="none" stroke="currentColor"/>
+        <text x="310" y="84">brick · P1 (RB1)</text>
+        <rect x="298" y="98" width="224" height="24" rx="4" fill="none" stroke="currentColor"/>
+        <text x="310" y="114">metal · P1 (RB1)</text>
+        <rect x="298" y="128" width="224" height="24" rx="4" fill="none" stroke="currentColor"/>
+        <text x="310" y="144">wood · P1 (RB1)</text>
+        <rect x="298" y="158" width="224" height="24" rx="4" fill="none" stroke="currentColor"/>
+        <text x="310" y="174">brick · P2 (RB2)</text>
+        <rect x="298" y="188" width="224" height="24" rx="4" fill="none" stroke="currentColor"/>
+        <text x="310" y="204">metal · P2 (RB2)</text>
+        <rect x="298" y="218" width="224" height="24" rx="4" fill="none" stroke="currentColor"/>
+        <text x="310" y="234">wood · P2 (RB2)</text>
+
+        <rect x="570" y="68" width="224" height="24" rx="4" fill="none" stroke="#e08a2a"/>
+        <text x="582" y="84">brick · RB1+RB2</text>
+        <rect x="570" y="98" width="224" height="24" rx="4" fill="none" stroke="#e08a2a"/>
+        <text x="582" y="114">metal · RB1+RB2</text>
+        <rect x="570" y="128" width="224" height="24" rx="4" fill="none" stroke="#e08a2a"/>
+        <text x="582" y="144">wood · RB1+RB2</text>
+
+        <text x="138" y="276" text-anchor="middle" font-weight="600" font-size="14">5콜</text>
+        <text x="410" y="276" text-anchor="middle" font-weight="600" font-size="14">6콜</text>
+        <text x="682" y="276" text-anchor="middle" font-weight="600" font-size="14" fill="#e08a2a">3콜</text>
+      </g>
+    </svg>
+    <figcaption>RB 2개가 각자 LM 페이지 1장(P1, P2)을 갖고, 텍스처 3종을 둘 다 쓰는 경우. 점선 = LM 패스<br>원본 #12는 같은 텍스처를 RB 넘어 1콜로 묶음<br>아틀라스 없이 합치면 정렬 키에 RB마다 다른 페이지가 들어가서 못 묶음<br>아틀라스로 모으면 키에 텍스처만 남아서 다시 묶임</figcaption>
+  </figure>
+  <ul>
+    <li>원본 #11: 섹션마다 LM 텍스처가 달라 1섹션 1콜 (<code>CSection_Lightmap::operator==</code>, <code>lightmap.h:28</code>)</li>
+    <li>원본 #12: 같은 텍스처 섹션이 VB에서 붙어 있어서, 큐된 것끼리 이어서 1콜 (<code>Flush</code>, <code>base.h:1137</code>)</li>
+  </ul>
+
+  <h3>실측 (전부 보일 때)</h3>
+  <p class="lead">아틀라스 없이 합치면 원본이 하나도 못 묶을 때 수준에 머물고, 아틀라스를 쓰면 LM 패스만큼 확실히 줄어든다.</p>
+  <div class="tbl"><table>
+    <tr><th>맵</th><th class="num">원본<br>LM + 텍스처</th><th class="num">합침<br>아틀라스 X</th><th class="num">합침<br>+ 아틀라스</th><th class="num">아틀라스 텍셀<br>(테두리 포함)</th></tr>
+    <tr><td>Tut_Lights</td><td class="num">22 + 10~49</td><td class="num">81</td><td class="num">10~49</td><td class="num">180,280</td></tr>
+    <tr><td>Tut_AI</td><td class="num">38 + 46~68</td><td class="num">70</td><td class="num">46~68</td><td class="num">102,232</td></tr>
+    <tr><td>c01</td><td class="num">123 + 60~596</td><td class="num">702</td><td class="num">60~596</td><td class="num">400,236</td></tr>
+    <tr><td>C03s03</td><td class="num">65 + 33~136</td><td class="num">159</td><td class="num">33~136</td><td class="num">841,860</td></tr>
+    <tr><td>C07s01</td><td class="num">164 + 135~941</td><td class="num">1,023</td><td class="num">135~941</td><td class="num">931,024</td></tr>
+    <tr><td>C07s02</td><td class="num">299 + 193~1,521</td><td class="num">1,768</td><td class="num">193~1,521</td><td class="num">1,399,436</td></tr>
+    <tr><td>CP_c01s01</td><td class="num">282 + 147~1,223</td><td class="num">1,331</td><td class="num">147~1,223</td><td class="num">603,816</td></tr>
+    <tr><td>CP_c01s02</td><td class="num">234 + 82~1,043</td><td class="num">1,202</td><td class="num">82~1,043</td><td class="num">627,976</td></tr>
+  </table></div>
+  <ul>
+    <li>범위 = 텍스처 패스가 RB 넘어 전부 묶일 때 ~ 하나도 안 묶일 때. 실제 프레임은 보이는 RB만이라 그 사이</li>
+    <li>아틀라스 X: 원본 최악(안 묶임)의 0.7~1.1배. 원본이 잘 묶일 때와 비교하면 큰 맵은 3~4배</li>
+    <li>아틀라스: 텍스처 패스 배칭 그대로 + LM 패스 통째 삭제</li>
+  </ul>
+
+  <h3>아틀라스 만들기</h3>
+  <p class="lead">모든 LM 페이지를 한 장에 모으되, 페이지마다 테두리 1텍셀을 가장자리 복제로 채워서 원래 CLAMP와 같은 결과를 낸다.</p>
+  <ul>
+    <li>시점: 메인 월드 <code>BindAll</code> 맨 앞, <code>PreBind</code> 루프 전 (<code>d3d_renderworld.cpp:496</code>)
+      <ul><li>월드모델 페이지까지 같이 (월드모델 <code>BindAll</code>은 메인 안에서 호출, <code>:537</code>)</li></ul>
+    </li>
+    <li>셀 = (W+2) × (H+2), 높이 큰 순 shelf 패킹</li>
+    <li>테두리 = 가장자리 텍셀 복사 → bilinear가 반 텍셀 밖을 읽어도 CLAMP와 같은 값</li>
+    <li>밉 1레벨 (원본 LM 텍스처도 1레벨)</li>
+    <li>크기
+      <ul>
+        <li>리테일 맵 최대 = C07s02, 테두리 포함 1,399,436 텍셀</li>
+        <li>2048 × 1024 (RGBA8 8MB)면 리테일 맵 전부 들어감</li>
+        <li>넘치면 아틀라스 2장째 → 정렬 키에 아틀라스 번호</li>
+      </ul>
+    </li>
+  </ul>
+  <pre>u_atlas = (셀X + 1 + u1 × W) / 아틀라스W
+v_atlas = (셀Y + 1 + v1 × H) / 아틀라스H</pre>
+  <ul>
+    <li>변환은 VB 채울 때 <code>TranslateVertices</code>에서
+      <ul><li>섹션 데이터 접근은 Detail 셰이더가 이미 쓰는 방식 그대로 (<code>m_aRenderBlocks[m_nCurRB]</code>, <code>lightmap.cpp:785</code>)</li></ul>
+    </li>
+    <li>SRBVertex의 u1/v1은 페이지 기준으로 남겨 둠 → 디버그 코드(<code>GetLMTexel</code>)도 그대로 계산 가능</li>
+  </ul>
+
+  <h3>라이트그룹 갱신</h3>
+  <p class="lead">라이트그룹 색이 바뀌면 그 페이지만 다시 합성해서 아틀라스의 해당 셀에 덮어쓴다.</p>
+  <ul>
+    <li><code>UpdateShaderLightmaps</code> (<code>d3d_renderblock.cpp:1083</code>)
+      <ul>
+        <li>루프 대상: <code>eShader_Lightmap</code> 섹션 → 페이지</li>
+        <li>서브 LM 합성 코드: 그대로</li>
+        <li>마지막 <code>UpdateLightmap</code>(LockRect) → 아틀라스 셀 업로드 (테두리 포함)</li>
+      </ul>
+    </li>
+    <li>VB 재업로드 없음
+      <ul><li>라이트그룹 변경 때 <code>UpdateShaderData(false)</code>는 셰이더 0~11만 다시 올림 (<code>:1315</code>)</li></ul>
+    </li>
+  </ul>
+  <div class="code"><div class="bar"><span>C++ · LM 아틀라스</span><button class="copy" type="button">복사</button></div><pre>// ── LM 아틀라스 : d3d_renderworld.cpp BindAll() 맨 앞 (PreBind 루프 전) ──
+
+// 1) 셀 배치.  셀 = (W+2) x (H+2).  높이 큰 순 정렬 → 왼쪽부터 채우고 넘치면 다음 줄
+const uint32 kAtlasW = 2048, kAtlasH = 2048;
+std::vector&lt;SRBLMPage*&gt; aPages;        // 메인 월드 + 월드모델 전부의 RB::m_aLMPages
+std::sort(aPages.begin(), aPages.end(), SortByHeightDesc);
+
+uint32 nAtlas = 0, x = 0, y = 0, nShelfH = 0;
+for (size_t i = 0; i &lt; aPages.size(); ++i)
+{
+    SRBLMPage &amp;pg = *aPages[i];
+    const uint32 w = pg.m_nWidth + 2, h = pg.m_nHeight + 2;
+    if (x + w &gt; kAtlasW) { x = 0;  y += nShelfH;  nShelfH = 0; }          // 다음 줄
+    if (y + h &gt; kAtlasH) { ++nAtlas;  x = 0;  y = 0;  nShelfH = 0; }      // 다음 아틀라스
+    pg.m_nAtlas = nAtlas;  pg.m_nCellX = x;  pg.m_nCellY = y;
+    x += w;
+    nShelfH = LTMAX(nShelfH, h);
+}
+
+// 2) 아틀라스 텍스처: R8G8B8A8, 밉 1레벨, DEFAULT, SRV.  (nAtlas + 1) 장
+
+// 3) 페이지 올리기 : 바인드 때 1번 + 라이트그룹 색 바뀌면 그 페이지만
+//    pRGB = DecompressLMData 결과에 라이트그룹 서브 LM 까지 더한 W x H x 3 바이트
+void UploadPage(const SRBLMPage &amp;pg, const uint8 *pRGB)
+{
+    const uint32 W = pg.m_nWidth, H = pg.m_nHeight, CW = W + 2, CH = H + 2;
+    std::vector&lt;uint32&gt; aCell(CW * CH);
+    for (uint32 j = 0; j &lt; CH; ++j)
+        for (uint32 i = 0; i &lt; CW; ++i)
+        {
+            // 테두리 = 가장자리 텍셀 복제 → bilinear 가 반 텍셀 밖을 읽어도 원래 CLAMP 와 같은 값
+            const uint32 si = (uint32)LTCLAMP((int32)i - 1, 0, (int32)W - 1);
+            const uint32 sj = (uint32)LTCLAMP((int32)j - 1, 0, (int32)H - 1);
+            aCell[j * CW + i] = ToRGBA8(&amp;pRGB[(sj * W + si) * 3]);
+            // 채널 순서는 원본 UpdateLightmap_Internal 의 변환(BPP_24, R=0xFF0000)과 똑같이
+        }
+    D3D11_BOX box = { pg.m_nCellX, pg.m_nCellY, 0, pg.m_nCellX + CW, pg.m_nCellY + CH, 1 };
+    pContext-&gt;UpdateSubresource(g_aLMAtlas[pg.m_nAtlas], 0, &amp;box, &amp;aCell[0], CW * 4, 0);
+}
+
+// 4) VB 채울 때 (병합 셰이더 TranslateVertices) : 페이지 UV(u1/v1) → 아틀라스 UV
+//    pg = 지금 채우는 섹션의 m_pLMPage  (Detail 셰이더처럼 m_aRenderBlocks[m_nCurRB] 로 섹션 접근)
+pOut-&gt;m_fLMU = (pg.m_nCellX + 1 + pIn-&gt;m_fU1 * pg.m_nWidth)  / (float)kAtlasW;
+pOut-&gt;m_fLMV = (pg.m_nCellY + 1 + pIn-&gt;m_fV1 * pg.m_nHeight) / (float)kAtlasH;</pre></div>
+</section>
+
+<section id="s7">
+  <h2><span class="n">7</span>셰이더 (VS / PS)</h2>
+  <p class="lead">블렌드로 하던 곱하기·가산·fullbright·fog를 전부 PS 한 줄씩으로 옮긴다.</p>
+  <div class="tbl"><table>
+    <tr><th>원본</th><th>위치</th><th>PS에서</th></tr>
+    <tr><td>#11 LM 출력</td><td><code>lightmap.cpp:314</code></td><td>L = LM 샘플</td></tr>
+    <tr><td>동적광 가산 패스</td><td><code>:252</code><br><code>base.h:1309</code></td><td>L += C × sat(1 − d²/R²)</td></tr>
+    <tr><td>8비트 프레임버퍼 클램프</td><td>하드웨어</td><td>L = sat(L)</td></tr>
+    <tr><td>DESTCOLOR 곱</td><td><code>:534-538</code></td><td>c = Tex × L</td></tr>
+    <tr><td>Saturate<br>(DESTBLEND = SRCCOLOR)</td><td><code>:538</code></td><td>× 2</td></tr>
+    <tr><td>fullbright 2번째 드로우</td><td><code>:567</code></td><td>c = lerp(c, Tex, a)</td></tr>
+    <tr><td>FOGCOLOR 흰색</td><td><code>:541</code></td><td>c = lerp(c, Fog, f) 1번</td></tr>
+    <tr><td>ZBIAS 1</td><td><code>:530</code></td><td>없음</td></tr>
+    <tr><td>등진 삼각형 CPU 컬<br>(FLAG_DONTLIGHTBACKFACING)</td><td><code>base.h:1340</code></td><td>dot(N, d) ≤ 0 → 그 라이트 0</td></tr>
+  </table></div>
+  <div class="code"><div class="bar"><span>HLSL · 병합 Lightmap_Texture</span><button class="copy" type="button">복사</button></div><pre>// ── 병합 Lightmap_Texture (DX11) ────────────────────────────
+
+Texture2D    tBase : register(t0);
+Texture2D    tLM   : register(t1);          // LM 아틀라스
+SamplerState sBase : register(s0);          // 베이스: 기존 필터, WRAP
+SamplerState sLM   : register(s1);          // LM: LINEAR, CLAMP, 밉 없음
+
+cbuffer cbObject : register(b0)
+{
+    float4x4 g_mWorldViewProj;
+    float4   g_FogColor;                    // rgb.  additive 월드모델이면 0
+    float4   g_Params;                      // x = Saturate ? 2 : 1
+                                            // y = fullbright ? 1 : 0
+                                            // z = LightmapsOnly ? 1 : 0
+};
+
+cbuffer cbLights : register(b1)             // 동적광 닿는 RB 만 채움 (원본도 이 RB 는 즉시 그림)
+{
+    uint4  g_NumLights;                     // x = 개수 (최대 8, 넘치면 남은 라이트는 가산 패스)
+    float4 g_LightPos[8];                   // xyz = 모델 공간 위치,  w = 1 / R²
+    float4 g_LightColor[8];                 // rgb = 색 / 255,  w = 1 이면 등진 면 제외
+};
+
+struct VSIn
+{
+    float3 pos    : POSITION;
+    float3 normal : NORMAL;
+    float2 uv0    : TEXCOORD0;              // 텍스처 UV
+    float2 uvLM   : TEXCOORD1;              // 아틀라스 UV (TranslateVertices 에서 변환해 둠)
+};
+
+struct VSOut
+{
+    float4 pos    : SV_Position;
+    float2 uv0    : TEXCOORD0;
+    float2 uvLM   : TEXCOORD1;
+    float3 posM   : TEXCOORD2;              // 모델 공간 위치 (동적광용)
+    float3 normal : TEXCOORD3;
+    float  fog    : TEXCOORD4;              // 0 = 안개 없음, 1 = 안개색
+};
+
+VSOut VS(VSIn i)
+{
+    VSOut o;
+    o.pos    = mul(float4(i.pos, 1), g_mWorldViewProj);
+    o.uv0    = i.uv0;                       // 텍스처 이펙트(Base 채널) 행렬이 있으면 여기서 곱함
+    o.uvLM   = i.uvLM;
+    o.posM   = i.pos;
+    o.normal = i.normal;
+    o.fog    = ComputeFog(o.pos);           // 지금 쓰는 fog 계산 그대로
+    return o;
+}
+
+float4 PS(VSOut i) : SV_Target
+{
+    float4 tex = tBase.Sample(sBase, i.uv0);           // Detail/EnvMap 변형: 여기까지 기존 스테이지 조합
+    float3 L   = tLM.Sample(sLM, i.uvLM).rgb;           // ① #11 Lightmap 패스
+
+    for (uint k = 0; k &lt; g_NumLights.x; ++k)             // ② 동적광 가산 패스
+    {
+        float3 d = g_LightPos[k].xyz - i.posM;
+        float  a = saturate(1 - dot(d, d) * g_LightPos[k].w);   // 룩업 텍스처 2장 = 1 - d²/R²
+        if (g_LightColor[k].w &gt; 0 &amp;&amp; dot(i.normal, d) &lt;= 0)
+            a = 0;                                               // 원본: CPU 에서 삼각형째 뺌
+        L += g_LightColor[k].rgb * a;
+    }
+    L = saturate(L);                                     // 원본: 8비트 프레임버퍼에서 잘린 뒤 곱해짐
+
+    float3 c = saturate(tex.rgb * L * g_Params.x);       // ③ DESTCOLOR 곱, Saturate 면 x2
+    c = lerp(c, tex.rgb, tex.a * g_Params.y);            // ④ fullbright 2번째 드로우
+    c = lerp(c, L, g_Params.z);                          // 콘솔 LightmapsOnly
+    c = lerp(c, g_FogColor.rgb, i.fog);                  // fog 1번 (흰색 FOGCOLOR 꼼수 없음)
+    return float4(c, 1);
+}</pre></div>
+
+  <h3>PS 한 번 계산해 보기</h3>
+  <p class="lead">동적광 1개가 닿고 fog가 조금 낀 픽셀 하나를 PS 순서대로 계산한 것이다.</p>
+  <pre>Tex   = (0.80, 0.60, 0.40)
+LM    = (0.50, 0.50, 0.50)
+C     = (0.40, 0.40, 0.20)        <span class="cm">// 라이트 색</span>
+d     = 64,  R = 128
+α     = 1 − 64² / 128² = 0.75
+L     = LM + C × α = (0.80, 0.80, 0.65)
+c     = Tex × L    = (0.64, 0.48, 0.26)
+f     = 0.25,  Fog = (0.60, 0.60, 0.70)
+c     = c × 0.75 + Fog × 0.25 = (0.63, 0.51, 0.37)</pre>
+
+  <h3>동적광 감쇠식 근거</h3>
+  <p class="lead">원본 동적광 룩업 텍스처 두 장이 만들던 값과 같은 식이다.</p>
+  <ul>
+    <li>XY 텍셀 = 1 − sat(x² + y²), Z 텍셀 = z² → 빼면 1 − d²/R² (<code>dynamiclight.cpp:322-368</code>)</li>
+    <li>각도 감쇠(N·L) 없음. 원본도 없음</li>
+    <li>라이트 위치 = 모델 공간 (<code>SetupLight</code>의 <code>m_mInvWorld</code>, <code>:387</code>) → 월드모델도 그대로</li>
+    <li>RB마다 라이트 목록이 달라서 그 RB만 즉시 그림 (원본과 같음)</li>
+  </ul>
+
+  <h3>변형 셰이더</h3>
+  <p class="lead">Detail·EnvMap·EnvBumpMap은 지금 스테이지 조합을 PS 앞부분으로 옮기고, 마지막에 L만 곱하면 된다.</p>
+  <ul>
+    <li>각 클래스 <code>PreFlush</code>의 TSS 조합 = PS 앞부분</li>
+    <li>fullbright 처리 같음</li>
+    <li>DualTexture: u1/v1이 텍스처1 UV → LM UV는 세 번째 UV 필요 (리테일 맵 0개)</li>
+    <li>텍스처 이펙트 LightMap 채널 (<code>TSChannel_LightMap</code>): 리테일 맵 0개
+      <ul><li>있으면 그 행렬을 페이지 UV에 먼저 적용하고 아틀라스 변환</li></ul>
+    </li>
+  </ul>
+
+  <h3>C++ 쪽 (Lightmap_Texture 계열 4개)</h3>
+  <p class="lead">셰이더 클래스는 정렬 키, 정점, 상태 세팅, 동적광 경로 네 군데만 바뀐다.</p>
+  <div class="tbl"><table>
+    <tr><th>함수</th><th>지금</th><th>바꿀 것</th></tr>
+    <tr><td><code>CSection_*</code><br><code>operator&lt;</code> / <code>==</code></td><td>텍스처, fullbright</td><td>+ 아틀라스 번호</td></tr>
+    <tr><td><code>SVertex_*</code></td><td>pos, uv</td><td>+ normal, uvLM</td></tr>
+    <tr><td><code>TranslateVertices</code></td><td>u0/v0 복사</td><td>+ u1/v1 → 아틀라스 UV<br>+ normal</td></tr>
+    <tr><td><code>FillSection</code></td><td>텍스처, fullbright</td><td>+ 아틀라스 번호<br>(<code>CRBSection::m_pLMPage</code>)</td></tr>
+    <tr><td><code>PreFlush</code><br><code>PostFlush</code></td><td>블렌드 · ZBIAS · FOGCOLOR<br>세팅 / 복구</td><td>삭제<br>t1 = 아틀라스, s1 = CLAMP</td></tr>
+    <tr><td><code>PostFlushBlock</code></td><td>fullbright 2번째 드로우</td><td>삭제<br>(텍스처 이펙트 Uninstall만)</td></tr>
+    <tr><td><code>DrawNormal</code></td><td>항상 큐 (<code>:518</code>)</td><td>라이트 있으면 즉시<br>없으면 큐</td></tr>
+    <tr><td><code>DrawGlow</code></td><td>기본 구현</td><td>그대로<br>(입력 레이아웃만 새 정점에)</td></tr>
+  </table></div>
+  <div class="code"><div class="bar"><span>C++ · DrawNormal</span><button class="copy" type="button">복사</button></div><pre>// ── d3d_rendershader_lightmap.cpp : CRenderShader_Lightmap_Texture (변형 3개도 같은 식) ──
+
+void CRenderShader_Lightmap_Texture::DrawNormal(const DrawState &amp;cState, uint32 nRenderBlock)
+{
+    if (cState.m_nNumLights == 0)
+    {
+        QueueRenderBlock(nRenderBlock);     // 대부분 RB : 큐 → Flush 에서 텍스처별 배칭
+        return;
+    }
+    // 동적광 닿는 RB : 원본 CRenderShader_Lightmap::DrawLights 처럼 이 RB 섹션만 즉시
+    FillLightCB(cState);                    // 위치는 cState.m_pParams-&gt;m_mInvWorld 로 모델 공간 (SetupLight :387 과 같음)
+    PreFlush();
+    CRenderBlockData &amp;cRB = m_aRenderBlocks[nRenderBlock];
+    for (CRenderBlockData::TSectionIndexList::iterator it = cRB.m_aSections.begin(); it != cRB.m_aSections.end(); ++it)
+    {
+        CInternalSection &amp;cSection = m_aSections[*it];
+        ChangeSection(cSection);
+        FlushChangeSection(cSection);       // t0 = 베이스, t1 = 아틀라스
+        PreFlushBlock(cSection);
+        DrawIndexed(cSection.m_nTriCount * 3, cSection.m_nStartIndex, 0);   // IB 값이 이미 VB 절대 인덱스 (AddSection 리베이스)
+        PostFlushBlock(cSection, cSection.m_nStartIndex, cSection.m_nEndIndex,
+                       cSection.m_nStartVertex, cSection.m_nEndVertex);
+    }
+    PostFlush();
+    ClearLightCB();                         // 다음 Flush 배치에 라이트 안 남게
+}
+
+// PreFlush  : 블렌드 / ZBIAS / FOGCOLOR 세팅 전부 삭제.  t1 = 아틀라스 SRV, s1 = LM 샘플러
+// PostFlushBlock : fullbright 2번째 드로우 삭제 (텍스처 이펙트 Uninstall 만 남김)</pre></div>
+
+  <h3>데모: fog 차이</h3>
+  <p class="lead">LM·텍스처·fog 색을 고르고 f를 움직이면, 2패스 결과가 정답 곡선에서 얼마나 벗어나는지 보인다.</p>
+  <div class="demo">
+    <div class="plot">
+      <canvas id="fogcv" aria-label="fog 계수 f에 따른 정답과 2패스 결과 그래프"></canvas>
+      <div class="legend"><span><i class="sw"></i>정답 lerp(LM·Tex, Fog, f)</span><span><i class="sw dash"></i>2패스</span><span>가로 = f, 세로 = 결과</span></div>
+    </div>
+    <div class="ctl">
+      <label for="d_lm">LM : <span id="d_lmv" class="m">0.30</span></label>
+      <input id="d_lm" type="range" min="0" max="1" step="0.01" value="0.30">
+      <label for="d_tex">Tex : <span id="d_texv" class="m">0.40</span></label>
+      <input id="d_tex" type="range" min="0" max="1" step="0.01" value="0.40">
+      <label for="d_fog">Fog 색 : <span id="d_fogv" class="m">0.85</span></label>
+      <input id="d_fog" type="range" min="0" max="1" step="0.01" value="0.85">
+      <label for="d_f">f : <span id="d_fv" class="m">0.50</span></label>
+      <input id="d_f" type="range" min="0" max="1" step="0.01" value="0.50">
+      <label class="chk" for="d_sat"><input id="d_sat" type="checkbox"> Saturate (×2, fog 색 0.5)</label>
+      <div class="read" id="fogrd"></div>
+    </div>
+  </div>
+  <pre>2패스 − 정답 = (LM − Fog) × (1 − Tex) × f × (1 − f)     <span class="cm">// Saturate 끔</span>
+
+f = 0.5에서 가장 큼
+어두운 LM · 밝은 fog · 어두운 텍스처일수록 큼</pre>
+</section>
+
+<section id="s8">
+  <h2><span class="n">8</span>엔진 수정 지점</h2>
+  <p class="lead">바꿔야 하는 곳을 파일별로 모은 표다. 위에서부터 하면 된다.</p>
+  <div class="tbl"><table>
+    <tr><th>#</th><th>파일</th><th>위치</th><th>할 일</th></tr>
+    <tr><td class="num">1</td><td><code>d3d_renderblock.h</code></td><td><code>CRBSection</code><br><code>SRBLightGroup</code><br><code>CD3D_RenderBlock</code></td><td>페이지 구조체, <code>m_pLMPage</code>, <code>m_aPageLMs</code>, <code>m_aFlatIntensity</code> 추가</td></tr>
+    <tr><td class="num">2</td><td><code>d3d_renderblock.cpp</code></td><td><code>Load</code> 끝 (<code>:676</code>)</td><td><code>MergeLightmapSections()</code> 호출</td></tr>
+    <tr><td class="num">3</td><td>〃</td><td><code>GetLitVertexData</code> (<code>:898</code>)<br><code>GetTriVertexColors</code> (<code>:981</code>)</td><td>RLE 루프 → 평평한 배열</td></tr>
+    <tr><td class="num">4</td><td>〃</td><td><code>UpdateShaderLightmaps</code> (<code>:1083</code>)</td><td>페이지 루프 + 아틀라스 셀 업로드</td></tr>
+    <tr><td class="num">5</td><td>〃</td><td><code>~CD3D_RenderBlock</code></td><td>페이지 <code>m_pData</code> delete[]</td></tr>
+    <tr><td class="num">6</td><td><code>d3d_renderworld.cpp</code></td><td><code>BindAll</code> (<code>:496</code>)</td><td><code>PreBind</code> 전에 아틀라스 배치 · 생성 · 업로드</td></tr>
+    <tr><td class="num">7</td><td>〃</td><td><code>AllocShader</code> (<code>:919</code>)</td><td>그대로. LightmapsOnly만 PS 분기</td></tr>
+    <tr><td class="num">8</td><td><code>d3d_rendershader_lightmap.h / .cpp</code></td><td>Lightmap_Texture · Detail · EnvMap · EnvBumpMap</td><td>7절 C++ 표</td></tr>
+    <tr><td class="num">9</td><td><code>modelshadowshader.cpp</code></td><td><code>GetZBias</code> (<code>:450</code>)</td><td>Lightmap_Texture 계열 1 → 0</td></tr>
+    <tr><td class="num">10</td><td>〃</td><td><code>BeginShader</code> (<code>:107</code>)</td><td>새 정점 stride · 입력 레이아웃</td></tr>
+    <tr><td class="num">11</td><td><code>drawworldmodel.cpp</code></td><td>반투명 월드모델 (<code>:82</code>)</td><td>바깥 블렌드 상태 유지<br>additive면 fog 색 0 (<code>:92</code>)</td></tr>
+    <tr><td class="num">12</td><td><code>d3d_renderblock.cpp</code></td><td><code>GetIntersectInfo</code> (<code>:1712</code>)</td><td>디버그 전용. 고치려면 u1/v1 + 페이지로 샘플</td></tr>
+    <tr><td class="num">13</td><td>셰이더 파일</td><td>병합 VS / PS</td><td>7절 HLSL</td></tr>
+  </table></div>
+</section>
+
+<section id="s9">
+  <h2><span class="n">9</span>함정: 빠뜨리면 바로 터지는 것</h2>
+  <p class="lead">아래는 빠뜨리면 assert가 나거나 화면이 틀어지는 것들이다.</p>
+  <div class="tbl"><table>
+    <tr><th>증상</th><th>원인</th><th>처리</th></tr>
+    <tr><td class="warn">AddSection assert<br>"Found section index mismatch"</td><td><code>CRBSection</code> 복사생성자 · 대입이 <code>m_nIndex</code>를 안 옮김 (<code>d3d_renderblock.cpp:113</code>, <code>:155</code>)<br><code>AddSection</code>이 비교 (<code>base.h:586</code>)</td><td>복사 후 <code>m_nIndex</code> = 새 번호</td></tr>
+    <tr><td class="warn">이중 해제 크래시</td><td><code>~CRBSection</code>이 <code>m_pLightmapData</code> delete[] (<code>:106</code>)</td><td>페이지로 옮긴 뒤 원래 포인터 null</td></tr>
+    <tr><td class="warn">섹션 정점이 엉뚱하게 그려짐</td><td><code>AddSection</code>이 정점 구간 통째 복사 + 인덱스에서 오프셋 빼기 (<code>base.h:599</code>, <code>:607</code>)</td><td>새 섹션마다 정점 구간 연속</td></tr>
+    <tr><td class="warn">"Vertex intensity underflow / overflow" assert<br>엉뚱한 정점이 밝아짐</td><td>정점 강도 RLE가 옛 정점 순서 (<code>:942-959</code>)</td><td>풀어서 리맵</td></tr>
+    <tr><td class="warn">라이트그룹 켜도 LM이 안 바뀜</td><td><code>m_aSectionLMs</code>가 옛 섹션 번호 (<code>:1109</code>)</td><td>페이지 순서로</td></tr>
+    <tr><td class="warn">일부 삼각형만 짝 못 찾음</td><td>허용오차 &lt; 0.1 → 스냅된 정점 놓침</td><td>0.15</td></tr>
+    <tr><td class="warn">짝이 엉뚱하게 붙음</td><td>파일의 poly index 사용</td><td>위치 매칭만</td></tr>
+    <tr><td class="warn">그림자 Z 싸움 · 안 보임</td><td>그림자 셰이더가 Lightmap_Texture 계열에 ZBIAS 1 가정 (<code>modelshadowshader.cpp:454-459</code>)</td><td>0</td></tr>
+    <tr><td class="warn">페이지 경계 얼룩</td><td>아틀라스에선 CLAMP가 안 걸림</td><td>테두리 1텍셀 복제</td></tr>
+    <tr><td class="warn">가산 패스로 남긴 동적광이 안 보임</td><td>ZFUNC EQUAL인데 베이스와 depth bias가 다름</td><td>베이스와 같은 bias</td></tr>
+    <tr><td class="warn">레벨 바꿔도 텍스처가 안 내려감</td><td>섹션 복사 = 참조 +1, 소멸자 −1은 주석 처리 (<code>:86-93</code>)</td><td>옛 섹션 참조 −1</td></tr>
+  </table></div>
+</section>
+
+<section id="s10">
+  <h2><span class="n">10</span>검증</h2>
+  <p class="lead">병합 경로를 콘솔 변수로 켜고 끌 수 있게 해 두고, 같은 자리 스크린샷을 비교한다.</p>
+  <ul>
+    <li>토글: 콘솔 변수 1개 → 로드 때 적용이라 월드 다시 로드</li>
+    <li>숫자: 프레임 통계 <code>eFS_ShaderDrawPrim</code>(드로우콜), <code>eFS_WorldTriangles</code></li>
+  </ul>
+
+  <h3>비교 장면</h3>
+  <p class="lead">원본과 같아야 하는 곳과, 원본이 틀려서 달라지는 게 정상인 곳을 나눠서 본다.</p>
+  <div class="tbl"><table>
+    <tr><th>장면</th><th>기대</th></tr>
+    <tr><td>fog 없는 일반 벽</td><td>같음</td></tr>
+    <tr><td>Saturate 1</td><td>같음</td></tr>
+    <tr><td>fullbright 텍스처 (네온 · 창문)</td><td>같음</td></tr>
+    <tr><td>라이트그룹 켜고 끄기 (스위치 조명)</td><td>같음</td></tr>
+    <tr><td>동적광 (총구 화염 · 손전등)</td><td>같음<br>fog 낀 곳은 달라질 수 있음</td></tr>
+    <tr><td>월드모델 (문 · 엘리베이터)</td><td>같음</td></tr>
+    <tr><td>그림자 받는 바닥</td><td>같음 (<code>GetZBias</code> 0 확인)</td></tr>
+    <tr><td>콘솔 LightMap 0 / DrawFlat 1 / LightmapsOnly 1</td><td>같음</td></tr>
+    <tr><td>fog 낀 중간 거리</td><td><span class="hl">달라짐 = 정상</span> (원본 식이 틀림)</td></tr>
+    <tr><td>반투명 LM 월드모델</td><td><span class="hl">달라짐 = 정상</span> (원본은 반투명이 안 먹음)</td></tr>
+    <tr><td>스냅 어긋난 삼각형 (C07s01 등)</td><td>원본의 틈이 사라짐</td></tr>
+  </table></div>
+
+  <h3>분석 스크립트</h3>
+  <p class="lead">맵 .dat만 읽어서 매칭률·페이지 분포·아틀라스 크기·드로우콜 추정을 뽑는 도구다.</p>
+  <ul>
+    <li>읽기만 함. 맵 수정 없음</li>
+    <li>사용: <code>python -X utf8 lm_merge_probe.py 맵.dat ...</code>
+      <ul><li><code>--csv</code>를 앞에 붙이면 표 형식</li></ul>
+    </li>
+    <li>전제: .dat 포맷 = 원본 Jupiter 월드 버전 85</li>
+    <li>이 페이지의 실측 숫자 = 이 스크립트 결과</li>
+  </ul>
+  <details>
+    <summary>lm_merge_probe.py 펼치기</summary>
+    <div class="code"><div class="bar"><span>Python · lm_merge_probe.py</span><button class="copy" type="button">복사</button></div><pre>#!/usr/bin/env python3
+"""LithTech Jupiter 월드(.dat) 라이트맵 1패스 병합 사전 점검. 읽기 전용.
+
+RenderBlock마다 Lightmap(2) 섹션 삼각형과 Lightmap_Texture(4) / Lightmap_DualTexture(9)
+섹션 삼각형을 위치로 짝지어서, 로드 때 병합이 되는지와 규모를 잰다.
+.dat 포맷 = 월드 버전 85 (원본 Jupiter) 기준.
+
+사용:  python lm_merge_probe.py 맵1.dat [맵2.dat ...]
+       python lm_merge_probe.py --csv 맵1.dat [맵2.dat ...]
+"""
+import os
+import struct
+import sys
+from collections import defaultdict
+
+TOL = 0.15    # 축별 허용오차. FixTJunctions 스냅 거리 0.1보다 커야 함
+CELL = 0.25   # 무게중심 격자 한 칸 크기
+
+SH_LM, SH_LMTEX, SH_LMDUAL = 2, 4, 9
+TX_CODES = (SH_LMTEX, SH_LMDUAL)
+
+
+class Reader:
+    def __init__(self, data, offset):
+        self.b, self.o = data, offset
+
+    def u8(self):
+        v = self.b[self.o]
+        self.o += 1
+        return v
+
+    def u16(self):
+        v = struct.unpack_from('&lt;H', self.b, self.o)[0]
+        self.o += 2
+        return v
+
+    def u32(self):
+        v = struct.unpack_from('&lt;I', self.b, self.o)[0]
+        self.o += 4
+        return v
+
+    def vec(self):
+        v = struct.unpack_from('&lt;3f', self.b, self.o)
+        self.o += 12
+        return v
+
+    def string(self):                      # ILTStream::ReadString = uint16 길이 + 문자
+        n = self.u16()
+        v = self.b[self.o:self.o + n].decode('latin1')
+        self.o += n
+        return v
+
+    def skip(self, n):
+        self.o += n
+
+
+def read_rb(r):
+    """CD3D_RenderBlock::Load 와 같은 순서로 읽음."""
+    r.vec(); r.vec()                                   # center, halfdims
+    secs = []
+    for _ in range(r.u32()):
+        t0, t1 = r.string(), r.string()
+        sh, tc, eff = r.u8(), r.u32(), r.string()
+        lw, lh, ls = r.u32(), r.u32(), r.u32()
+        r.skip(ls)                                     # 압축 LM 데이터
+        secs.append(dict(t0=t0, t1=t1, sh=sh, tc=tc, eff=eff, lw=lw, lh=lh))
+    nv = r.u32()
+    verts = [struct.unpack_from('&lt;7fI3f', r.b, r.o + i * 44) for i in range(nv)]   # SRBVertex 44B
+    r.skip(nv * 44)
+    nt = r.u32()
+    tris = [struct.unpack_from('&lt;4I', r.b, r.o + i * 16) for i in range(nt)]       # i0 i1 i2 polyIndex
+    r.skip(nt * 16)
+    for _ in range(r.u32()):                           # 스카이 포털
+        r.skip(12 * r.u8() + 16)
+    for _ in range(r.u32()):                           # 오클루더
+        r.skip(12 * r.u8() + 20)
+    n_lg = r.u32()
+    for _ in range(n_lg):                              # 라이트그룹
+        r.string(); r.vec(); r.skip(r.u32())
+        for _ in range(r.u32()):
+            for _ in range(r.u32()):
+                r.skip(16); r.skip(r.u32())
+    r.u8(); r.u32(); r.u32()                           # 자식 플래그 + 자식 인덱스 2개
+    return dict(secs=secs, verts=verts, tris=tris, n_lg=n_lg)
+
+
+def read_world(r, name, out):
+    """CD3D_RenderWorld::Load: RB 배열 → 월드모델(이름 + 재귀)."""
+    rbs = [read_rb(r) for _ in range(r.u32())]
+    out.append((name, rbs))
+    for _ in range(r.u32()):
+        read_world(r, r.string(), out)
+
+
+def centroid_cell(p):
+    return tuple(round((p[0][k] + p[1][k] + p[2][k]) / 3.0 / CELL) for k in range(3))
+
+
+def max_err(a, b):
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2]))
+
+
+def match_rb(wname, rb, S, tx_keys):
+    secs, verts, tris = rb['secs'], rb['verts'], rb['tris']
+    pos = lambda t: [verts[i][:3] for i in tris[t][:3]]
+
+    tri_sec, start = [], 0
+    for si, s in enumerate(secs):
+        tri_sec += [si] * s['tc']
+    ranges = []
+    for si, s in enumerate(secs):
+        ranges.append((si, start, start + s['tc']))
+        start += s['tc']
+
+    S['rb'] += 1
+    S['lg_rbs'] += 1 if rb['n_lg'] else 0
+    grid = defaultdict(list)
+    for si, a, e in ranges:
+        sh = secs[si]['sh']
+        if sh == SH_LM:
+            S['sec_lm'] += 1
+            S['lm_tris'] += e - a
+            S['lm_verts'] += len({i for t in range(a, e) for i in tris[t][:3]})
+            w, h = secs[si]['lw'], secs[si]['lh']
+            S['lm_texels'] += w * h
+            S['gutter_texels'] += (w + 2) * (h + 2)
+            if secs[si]['eff']:
+                S['lm_sec_with_effect'] += 1
+            for t in range(a, e):
+                grid[centroid_cell(pos(t))].append(t)
+        elif sh in TX_CODES:
+            S['sec_tx'] += 1
+            S['dual_secs'] += 1 if sh == SH_LMDUAL else 0
+            tx_keys.add((wname, secs[si]['t0'], secs[si]['t1'], secs[si]['eff'], sh))
+
+    used = set()
+    for si, a, e in ranges:
+        if secs[si]['sh'] not in TX_CODES:
+            continue
+        pages, pairs, lm_uvs_of = set(), set(), defaultdict(set)
+        for t in range(a, e):
+            S['tx_tris'] += 1
+            P = pos(t)
+            k0 = centroid_cell(P)
+            cands = []                                  # (이미 씀?, 오차, LM삼각형, 회전)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for dz in (-1, 0, 1):
+                        for lt in grid.get((k0[0] + dx, k0[1] + dy, k0[2] + dz), ()):
+                            L = tris[lt][:3]
+                            for rot in range(3):
+                                err = max(max_err(P[c], verts[L[(c + rot) % 3]][:3]) for c in range(3))
+                                if err &lt; TOL:
+                                    cands.append((lt in used, err, lt, rot))
+                                    break
+            if not cands:
+                S['tx_unmatched'] += 1
+                continue
+            if len(cands) &gt; 1:
+                S['tx_ambiguous'] += 1
+            in_use, err, lt, rot = min(cands)          # 안 쓴 것 우선 → 오차 작은 것
+            if in_use:
+                S['lm_reused'] += 1
+            if err &gt; 0.001:
+                S['tx_snapped'] += 1
+            if rot:
+                S['tx_rotated'] += 1
+            if tris[lt][3] != tris[t][3]:
+                S['polyidx_mismatch'] += 1
+            used.add(lt)
+            pages.add(tri_sec[lt])
+            L = tris[lt][:3]
+            for c in range(3):
+                tv, lv = tris[t][c], L[(c + rot) % 3]
+                pairs.add((tv, lv))
+                lm_uvs_of[tv].add((round(verts[lv][3], 5), round(verts[lv][4], 5), tri_sec[lt]))
+        S['tex_page_pairs'] += len(pages)
+        S['multi_page_secs'] += 1 if len(pages) &gt; 1 else 0
+        S['tx_verts'] += len(lm_uvs_of)
+        S['split_verts'] += sum(1 for v in lm_uvs_of.values() if len(v) &gt; 1)
+        S['merged_verts'] += len(pairs)
+    S['lm_unused'] += sum(1 for si, a, e in ranges if secs[si]['sh'] == SH_LM
+                          for t in range(a, e) if t not in used)
+
+
+def probe(path):
+    data = open(path, 'rb').read()
+    hdr = struct.unpack_from('&lt;7I', data, 0)          # version, objectData, blind, lightgrid, collision, particleBlocker, renderData
+    if hdr[0] != 85:
+        raise ValueError('월드 버전 %d (85 아님)' % hdr[0])
+    worlds = []
+    read_world(Reader(data, hdr[6]), '&lt;main&gt;', worlds)
+    S, tx_keys = defaultdict(int), set()
+    for wname, rbs in worlds:
+        for rb in rbs:
+            match_rb(wname, rb, S, tx_keys)
+    S['worlds'] = len(worlds)
+    S['tx_keys'] = len(tx_keys)
+    return S
+
+
+def pct(a, b):
+    return '%.1f%%' % (100.0 * a / b) if b else '-'
+
+
+def report(name, S):
+    before = S['lm_verts'] + S['tx_verts']
+    print('=' * 64)
+    print(name)
+    print('  월드(메인+월드모델) %d, RB %d, 라이트그룹 RB %d' % (S['worlds'], S['rb'], S['lg_rbs']))
+    print('  섹션          LM %d / 텍스처 %d (DualTexture %d, 이펙트 달린 LM %d)'
+          % (S['sec_lm'], S['sec_tx'], S['dual_secs'], S['lm_sec_with_effect']))
+    print('  삼각형        LM %d / 텍스처 %d' % (S['lm_tris'], S['tx_tris']))
+    print('  매칭 실패     텍스처 %d / 남은 LM %d / LM 재사용 %d' % (S['tx_unmatched'], S['lm_unused'], S['lm_reused']))
+    print('  특이 케이스   중복 후보 %d / 스냅 오차 %d / 회전 %d' % (S['tx_ambiguous'], S['tx_snapped'], S['tx_rotated']))
+    print('  poly index    불일치 %s (파일 값 못 씀)' % pct(S['polyidx_mismatch'], S['tx_tris']))
+    print('  정점          %d → %d  (분리 필요 텍스처 정점 %s)'
+          % (before, S['merged_verts'], pct(S['split_verts'], S['tx_verts'])))
+    print('  여러 페이지   텍스처 섹션 %d / %d' % (S['multi_page_secs'], S['sec_tx']))
+    print('  드로우콜(전부 보일 때)')
+    print('    원본          %d + %d~%d' % (S['sec_lm'], S['tx_keys'], S['sec_tx']))
+    print('    합침, 아틀라스X %d' % S['tex_page_pairs'])
+    print('    합침+아틀라스   %d~%d' % (S['tx_keys'], S['sec_tx']))
+    print('  LM 텍셀       %d (거터 포함 %d, RGBA8 %.1f MB)'
+          % (S['lm_texels'], S['gutter_texels'], S['lm_texels'] * 4 / 1048576.0))
+
+
+COLS = ['rb', 'lg_rbs', 'sec_lm', 'sec_tx', 'tx_keys', 'tex_page_pairs', 'multi_page_secs',
+        'lm_tris', 'tx_unmatched', 'lm_unused', 'tx_ambiguous', 'tx_snapped', 'polyidx_mismatch',
+        'lm_verts', 'tx_verts', 'split_verts', 'merged_verts', 'dual_secs', 'lm_sec_with_effect',
+        'lm_texels', 'gutter_texels']
+
+
+def main(argv):
+    csv = bool(argv) and argv[0] == '--csv'
+    paths = argv[1:] if csv else argv
+    if not paths:
+        print(__doc__)
+        return 1
+    if csv:
+        print('map,' + ','.join(COLS))
+    for path in paths:
+        S = probe(path)
+        if csv:
+            print(os.path.basename(path) + ',' + ','.join(str(S[c]) for c in COLS))
+        else:
+            report(os.path.basename(path), S)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))</pre></div>
+  </details>
+</section>
+
+<section id="s11">
+  <h2><span class="n">11</span>알아두면 좋은 디테일</h2>
+
+  <h3>오버드로</h3>
+  <p class="lead">원래는 LM 패스가 깊이를 먼저 채워서 텍스처 패스의 가려진 픽셀이 Z에서 걸러졌는데, 1패스에는 그 효과가 없다.</p>
+  <ul>
+    <li>#12는 #11이 채운 Z로 early-Z 거름</li>
+    <li>병합 후: 텍스처 순 정렬이라 앞뒤 순서 없음</li>
+    <li>PS가 텍스처 샘플 2번이라 비용 작음</li>
+  </ul>
+
+  <h3>반투명 월드모델</h3>
+  <p class="lead">원본은 텍스처 패스가 블렌드를 DESTCOLOR로 덮어써서 반투명이 제대로 안 먹는데, 1패스는 바깥 블렌드를 그대로 쓰면 된다.</p>
+  <ul>
+    <li><code>drawworldmodel.cpp:82</code> 반투명 상태 세팅 후 일반 Draw</li>
+    <li><code>lightmap.cpp:534-538</code>이 그 블렌드를 덮어씀</li>
+    <li>병합 셰이더는 블렌드를 안 건드림 → 의도대로 반투명</li>
+    <li>원본과 결과가 달라지는 곳 → 의도 확인</li>
+  </ul>
+
+  <h3>콘솔 변수 경로</h3>
+  <p class="lead"><code>AllocShader</code>가 콘솔 변수로 셰이더를 바꾸는 경로는 병합 후에도 대부분 그대로 동작한다.</p>
+  <div class="tbl"><table>
+    <tr><th>변수</th><th>원본</th><th>병합 후</th></tr>
+    <tr><td><code>LightMap 0</code></td><td>Lightmap_Texture → Gouraud_Texture (<code>renderworld.cpp:942</code>)</td><td>그대로<br>병합 정점에 color 남아 있음</td></tr>
+    <tr><td><code>DrawFlat 1</code></td><td>Gouraud</td><td>그대로</td></tr>
+    <tr><td><code>LightmapsOnly 1</code></td><td>텍스처 섹션 안 그림 (<code>:1045</code>)</td><td>PS에서 L만 출력</td></tr>
+    <tr><td><code>Saturate 1</code></td><td>DESTBLEND = SRCCOLOR</td><td><code>g_Params.x</code> = 2</td></tr>
+  </table></div>
+
+  <h3>LM 섹션의 텍스처 참조</h3>
+  <p class="lead">LM 섹션도 로드 때 LM 애니 이름으로 SharedTexture를 하나 잡고 참조를 올린다.</p>
+  <ul>
+    <li><code>d3d_renderblock.cpp:503</code> <code>GetSharedTexture(이름)</code> + 참조 +1</li>
+    <li><code>CRBSection</code> 소멸자의 참조 −1은 주석 처리돼 있음 (<code>:86-93</code>)</li>
+    <li>섹션 버릴 때 직접 −1 (코드의 <code>ReleaseTextureRefs</code>)</li>
+  </ul>
+
+  <h3>정점 수 한계</h3>
+  <p class="lead">병합 후 정점 수는 항상 원래보다 적어서 16비트 인덱스 한계를 넘지 않는다.</p>
+  <ul>
+    <li>원래 = LM 섹션 정점 + 텍스처 섹션 정점</li>
+    <li>병합 후 ≈ LM 섹션 정점</li>
+    <li>굽기 때 RB 정점 &lt; 65536 보장 (<code>PCRenderTreeNode.cpp:1281</code>)</li>
+  </ul>
+</section>
+
+</div>
+
+<script>
+(function(){
+  // 코드 복사 버튼
+  var btns = document.querySelectorAll('.copy');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].addEventListener('click', function(ev){
+      var btn = ev.currentTarget, pre = btn.closest('.code').querySelector('pre');
+      var text = pre.textContent;
+      function show(t){ btn.textContent = t; setTimeout(function(){ btn.textContent = '복사'; }, 1400); }
+      function fallback(){
+        var r = document.createRange(); r.selectNodeContents(pre);
+        var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+        show('선택됨');
+      }
+      try {
+        navigator.clipboard.writeText(text).then(function(){ show('복사됨'); }, fallback);
+      } catch (e) { fallback(); }
+    });
+  }
+})();
+
+(function(){
+  // fog 데모
+  var cv = document.getElementById('fogcv');
+  if (!cv) return;
+  var ctx = cv.getContext('2d');
+  var lm = document.getElementById('d_lm'), tx = document.getElementById('d_tex'),
+      fg = document.getElementById('d_fog'), fv = document.getElementById('d_f'),
+      st = document.getElementById('d_sat'), rd = document.getElementById('fogrd');
+  var vl = document.getElementById('d_lmv'), vt = document.getElementById('d_texv'),
+      vg = document.getElementById('d_fogv'), vf = document.getElementById('d_fv');
+
+  function tok(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  function good(L, T, F, f, k){ var c = Math.min(1, L * T * k); return c + (F - c) * f; }
+  function two(L, T, F, f, k){
+    var w = (k === 2) ? 0.5 : 1;            // 텍스처 패스 FOGCOLOR: 흰색, Saturate면 0x808080
+    var d = L + (F - L) * f;                // LM 패스: 진짜 fog 색
+    var s = T + (w - T) * f;
+    return Math.min(1, k * s * d);
+  }
+  function sign(v){ return (v >= 0 ? '+' : '') + v.toFixed(3); }
+
+  function draw(){
+    var L = +lm.value, T = +tx.value, F = +fg.value, f = +fv.value, k = st.checked ? 2 : 1;
+    vl.textContent = L.toFixed(2); vt.textContent = T.toFixed(2);
+    vg.textContent = F.toFixed(2); vf.textContent = f.toFixed(2);
+
+    var W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return;
+    var dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    var cFg = tok('--fg'), cMu = tok('--muted'), cLn = tok('--line'), cAc = tok('--accent');
+    var l = 38, r = 22, t = 12, b = 26, pw = W - l - r, ph = H - t - b;
+    function X(v){ return l + v * pw; }
+    function Y(v){ return t + (1 - v) * ph; }
+
+    ctx.font = '11px "JetBrains Mono", Consolas, monospace';
+    ctx.lineWidth = 1;
+    [0, 0.5, 1].forEach(function(v){
+      ctx.strokeStyle = cLn; ctx.beginPath(); ctx.moveTo(X(0), Y(v)); ctx.lineTo(X(1), Y(v)); ctx.stroke();
+      ctx.fillStyle = cMu; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(v.toFixed(1), l - 6, Y(v));
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(v.toFixed(1), X(v), t + ph + 6);
+    });
+
+    function curve(fn, color, dash){
+      ctx.beginPath();
+      for (var i = 0; i <= 120; i++) {
+        var x = i / 120, y = fn(L, T, F, x, k);
+        if (i) ctx.lineTo(X(x), Y(y)); else ctx.moveTo(X(x), Y(y));
+      }
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dash); ctx.stroke(); ctx.setLineDash([]);
+    }
+    curve(two, cMu, [5, 4]);
+    curve(good, cAc, []);
+
+    ctx.strokeStyle = cFg; ctx.globalAlpha = 0.35; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(X(f), Y(0)); ctx.lineTo(X(f), Y(1)); ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    var g = good(L, T, F, f, k), w2 = two(L, T, F, f, k);
+    function dot(y, c){ ctx.fillStyle = c; ctx.beginPath(); ctx.arc(X(f), Y(y), 4, 0, 6.2832); ctx.fill(); }
+    dot(w2, cMu); dot(g, cAc);
+
+    var md = 0, mf = 0;
+    for (var i = 0; i <= 200; i++) {
+      var x = i / 200, dd = two(L, T, F, x, k) - good(L, T, F, x, k);
+      if (Math.abs(dd) > Math.abs(md)) { md = dd; mf = x; }
+    }
+    rd.textContent =
+      '정답      = ' + g.toFixed(3) + '\n' +
+      '2패스     = ' + w2.toFixed(3) + '\n' +
+      '차이      = ' + sign(w2 - g) + '\n' +
+      '최대 차이 = ' + sign(md) + '  (f = ' + mf.toFixed(2) + ')';
+  }
+
+  [lm, tx, fg, fv, st].forEach(function(e){ e.addEventListener('input', draw); });
+  window.addEventListener('resize', draw);
+  try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw); } catch (e) {}
+  try { new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) {}
+  draw();
+})();
+</script>
+
+</body>
+</html>
