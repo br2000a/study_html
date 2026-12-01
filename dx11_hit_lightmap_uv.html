@@ -1,0 +1,1007 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>히트 지점 라이트맵 UV</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: 단일 칼럼 작업 노트. 섹션 = 조회 순서(있는 것 → 원리 → 표 만들기 → 사본 → 런타임 → 예제 → 실측 → 페인트). 강조색 = 앰버 */
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --fg:#1b2230; --muted:#5d6878; --line:#d5dae2;
+  --accent:#b8650a; --accent-soft:#fbeedd; --code:#eef1f5; --warn:#b3261e;
+  --sans:"IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;
+  --mono:"JetBrains Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#14181f; --panel:#1b2029; --fg:#e3e7ee; --muted:#9aa4b3; --line:#323a47;
+  --accent:#f0a04b; --accent-soft:#3a2a17; --code:#232a35; --warn:#f2867b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#14181f; --panel:#1b2029; --fg:#e3e7ee; --muted:#9aa4b3; --line:#323a47;
+  --accent:#f0a04b; --accent-soft:#3a2a17; --code:#232a35; --warn:#f2867b; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.7}
+.wrap{max-width:860px;margin:0 auto;padding-block:32px 80px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:40px}
+section{min-width:0}
+h1{font-size:28px;margin:0;text-wrap:balance}
+h2{font-size:20px;margin:0 0 12px;text-wrap:balance;display:flex;gap:10px;align-items:baseline}
+h2 .n{font-family:var(--mono);color:var(--accent);font-size:15px}
+h3{font-size:16px;margin:24px 0 6px;text-wrap:balance}
+p{margin:6px 0}
+a{color:var(--accent)}
+.sub{color:var(--muted);margin-top:6px}
+code,.m{font-family:var(--mono);font-size:13px;font-variant-ligatures:none}
+li code,td code,p code{background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--code);padding:12px 14px;border-radius:6px;overflow-x:auto;font-family:var(--mono);font-size:13.5px;line-height:1.7;margin:8px 0;font-variant-ligatures:none}
+.hl{color:var(--accent);font-weight:600}
+.cm{color:var(--muted)}
+.lead{margin:12px 0 4px;font-weight:600;line-height:1.6}
+.formula{border:1px solid var(--accent);background:var(--accent-soft)}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+td{line-height:1.6}
+th{color:var(--muted);font-weight:600;font-size:13px}
+th.num,td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+figure{margin:10px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto}
+figure svg{width:100%;height:auto;display:block;min-width:600px}
+figure svg text{font-variant-ligatures:none}
+figcaption{color:var(--muted);font-size:13px;margin-top:8px}
+.src{font-size:12.5px;color:var(--muted);font-family:var(--mono)}
+ul{margin:6px 0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+ul ul{margin-top:2px}
+.toc{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:14px;font-family:var(--mono);font-size:13px}
+.toc a{text-decoration:none}
+.toc a:hover,.toc a:focus-visible{text-decoration:underline}
+.step{display:grid;grid-template-columns:28px 1fr;gap:6px;margin-top:14px}
+.step>b.k{font-family:var(--mono);color:var(--accent)}
+.step>div{min-width:0}
+.step pre{margin:4px 0 0}
+.code{border:1px solid var(--line);border-radius:8px;background:var(--code);margin:10px 0;min-width:0}
+.code .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 8px 6px 12px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.code pre{margin:0;border-radius:0 0 8px 8px;max-height:1000px;font-size:12.5px;line-height:1.6}
+.copy{font:600 12px var(--sans);color:var(--accent);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 14px;min-height:30px;cursor:pointer}
+.copy:hover,.copy:focus-visible{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:1px}
+details{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:8px 12px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.demo{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.demo .plot{flex:1 1 380px;min-width:0;max-width:460px;display:flex;flex-direction:column;gap:6px}
+.demo canvas{width:100%;display:block;border:1px solid var(--line);border-radius:6px;background:var(--panel);touch-action:pan-y;cursor:crosshair}
+.demo .ctl{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.legend{font-size:12.5px;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.read{font-family:var(--mono);font-size:13px;background:var(--code);padding:8px 10px;border-radius:6px;font-variant-numeric:tabular-nums;white-space:pre;overflow-x:auto}
+</style>
+
+<div class="wrap">
+
+<header>
+  <h1>히트 지점 라이트맵 UV</h1>
+  <p class="sub">총알 레이가 맞은 자리의 라이트맵 페이지와 UV를, 다 뒤지지 않고 표 조회 + 내적 2번으로 얻기</p>
+  <p class="src">fullintersectline.cpp · de_mainworld.cpp · ClientWeapon.cpp · PCRenderWorld.cpp · PCLMPacker.cpp · d3d_renderworld.cpp</p>
+  <nav class="toc" aria-label="목차">
+    <a href="#s0">0 결론</a><a href="#s1">1 있는 것·없는 것</a><a href="#s2">2 원리</a><a href="#s3">3 표 만들기</a><a href="#s4">4 LM 사본</a><a href="#s5">5 런타임</a><a href="#s6">6 예제·데모</a><a href="#s7">7 실측</a><a href="#s8">8 페인트</a><a href="#s9">9 디테일</a><a href="#s10">10 스크립트</a>
+  </nav>
+</header>
+
+<section id="s0">
+  <h2><span class="n">0</span>결론부터</h2>
+  <pre class="formula"><span class="cm">// 로드 때 1번</span>
+표[HPOLY] = LM 사본 1~4개 { 페이지, a_u, b_u, a_v, b_v }
+
+<span class="cm">// 총 쏠 때 (레이는 원래 쏨)</span>
+info = IntersectSegment(…, INTERSECT_HPOLY)
+c    = 표[info.m_hPoly]           <span class="cm">// 배열 조회</span>
+u    = <span class="hl">a_u · p + b_u</span>              <span class="cm">// 내적 1번</span>
+v    = <span class="hl">a_v · p + b_v</span>              <span class="cm">// 내적 1번</span></pre>
+  <p class="lead">BSP 레이가 이미 맞은 폴리 번호(HPOLY)를 주고 라이트맵은 그 폴리 단위로 구워져 있어서, 로드 때 폴리별 계수 표만 만들면 히트 지점 UV는 배열 조회와 내적 두 번으로 나온다.</p>
+  <ul>
+    <li>엔진엔 HPOLY와 라이트맵을 잇는 표가 없음 → 새로 만들 것은 이 표 하나</li>
+    <li>렌더러의 <code>CastRay</code>는 RB 전부와 삼각형 전부를 뒤짐 (디버그용)</li>
+    <li>실측: TO2 메인 월드 8개
+      <ul>
+        <li>LM 삼각형 99.4% 이상이 BSP 폴리 하나에 들어감</li>
+        <li>사본 안 1차식 오차 최대 0.04텍셀 (= 정확)</li>
+        <li>LM 폴리의 0.5~13%만 사본 2~4벌</li>
+      </ul>
+    </li>
+    <li>주의: LM이 덮는 면적은 맵마다 1~69% → LM 없는 면은 UV 자체가 없음 (<a href="#s8">8절</a>)</li>
+  </ul>
+</section>
+
+<section id="s1">
+  <h2><span class="n">1</span>있는 것과 없는 것</h2>
+  <p class="lead">총알 레이가 맞은 폴리 번호까지는 엔진이 빠르게 주는데, 그 폴리의 라이트맵이 어디 있는지는 아무도 모른다.</p>
+  <figure>
+    <svg viewBox="0 0 820 292" role="img" aria-label="총알 레이는 WorldTree와 BSP를 거쳐 HPOLY를 주고, 추가할 표가 HPOLY를 라이트맵 사본과 계수로 바꿔 내적 두 번으로 UV를 낸다. 렌더러 CastRay는 전부 뒤지는 느린 길이다">
+      <defs>
+        <marker id="hr1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>
+        <marker id="hr1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#e08a2a"/></marker>
+      </defs>
+      <g font-family="JetBrains Mono,IBM Plex Sans KR,monospace" font-size="12" fill="currentColor">
+        <text x="10" y="16" font-weight="600" font-size="13">총 쏠 때 · 이미 있는 것</text>
+        <rect x="10" y="26" width="176" height="70" rx="6" fill="none" stroke="currentColor"/>
+        <text x="98" y="48" text-anchor="middle" font-weight="600">① DoVector</text>
+        <text x="98" y="68" text-anchor="middle">ClientWeapon.cpp:5060</text>
+        <text x="98" y="86" text-anchor="middle" opacity=".75">INTERSECT_HPOLY</text>
+        <rect x="218" y="26" width="176" height="70" rx="6" fill="none" stroke="currentColor"/>
+        <text x="306" y="48" text-anchor="middle" font-weight="600">② WorldTree</text>
+        <text x="306" y="68" text-anchor="middle">선분이 지나는 노드만</text>
+        <text x="306" y="86" text-anchor="middle" opacity=".75">후보 오브젝트</text>
+        <rect x="426" y="26" width="176" height="70" rx="6" fill="none" stroke="currentColor"/>
+        <text x="514" y="48" text-anchor="middle" font-weight="600">③ BSP 내려가기</text>
+        <text x="514" y="68" text-anchor="middle">평면 따라 한쪽씩</text>
+        <text x="514" y="86" text-anchor="middle" opacity=".75">O(트리 깊이)</text>
+        <rect x="634" y="26" width="176" height="70" rx="6" fill="none" stroke="currentColor"/>
+        <text x="722" y="48" text-anchor="middle" font-weight="600">④ 결과</text>
+        <text x="722" y="68" text-anchor="middle">히트 점 p</text>
+        <text x="722" y="86" text-anchor="middle" opacity=".75">HPOLY (월드, 폴리)</text>
+        <line x1="186" y1="61" x2="216" y2="61" stroke="currentColor" marker-end="url(#hr1)"/>
+        <line x1="394" y1="61" x2="424" y2="61" stroke="currentColor" marker-end="url(#hr1)"/>
+        <line x1="602" y1="61" x2="632" y2="61" stroke="currentColor" marker-end="url(#hr1)"/>
+
+        <path d="M722,96 V124 H306 V150" fill="none" stroke="#e08a2a" stroke-width="1.6" marker-end="url(#hr1a)"/>
+        <text x="514" y="118" text-anchor="middle" font-size="11" fill="#e08a2a">HPOLY, p</text>
+        <text x="10" y="142" font-weight="600" font-size="13" fill="#e08a2a">추가할 것 · 표 하나</text>
+
+        <rect x="10" y="152" width="176" height="70" rx="6" fill="none" stroke="#e08a2a" stroke-dasharray="5 4"/>
+        <text x="98" y="174" text-anchor="middle" font-weight="600">로드 때 1번</text>
+        <text x="98" y="194" text-anchor="middle">LM 삼각형 → BSP 폴리</text>
+        <text x="98" y="212" text-anchor="middle" opacity=".75">계수 풀어 표에</text>
+        <rect x="218" y="152" width="176" height="70" rx="6" fill="none" stroke="#e08a2a" stroke-width="2"/>
+        <text x="306" y="174" text-anchor="middle" font-weight="600">⑤ 표[HPOLY]</text>
+        <text x="306" y="194" text-anchor="middle">배열 조회</text>
+        <text x="306" y="212" text-anchor="middle" opacity=".75">LM 사본 1~4개</text>
+        <rect x="426" y="152" width="176" height="70" rx="6" fill="none" stroke="#e08a2a" stroke-width="2"/>
+        <text x="514" y="174" text-anchor="middle" font-weight="600">⑥ 내적 2번</text>
+        <text x="514" y="194" text-anchor="middle">u = a_u·p + b_u</text>
+        <text x="514" y="212" text-anchor="middle">v = a_v·p + b_v</text>
+        <rect x="634" y="152" width="176" height="70" rx="6" fill="none" stroke="#e08a2a" stroke-width="2"/>
+        <text x="722" y="174" text-anchor="middle" font-weight="600">⑦ 페이지 UV</text>
+        <text x="722" y="194" text-anchor="middle">아틀라스면 계수에 접음</text>
+        <text x="722" y="212" text-anchor="middle" opacity=".75">→ 아틀라스 UV</text>
+        <line x1="186" y1="187" x2="216" y2="187" stroke="#e08a2a" stroke-dasharray="4 3" marker-end="url(#hr1a)"/>
+        <line x1="394" y1="187" x2="424" y2="187" stroke="#e08a2a" marker-end="url(#hr1a)"/>
+        <line x1="602" y1="187" x2="632" y2="187" stroke="#e08a2a" marker-end="url(#hr1a)"/>
+
+        <rect x="10" y="238" width="800" height="46" rx="6" fill="none" stroke="currentColor" stroke-dasharray="4 4" opacity=".55"/>
+        <text x="24" y="257" font-weight="600" opacity=".8">있는 다른 길 · 렌더러 CastRay (d3d_renderworld.cpp:1275)</text>
+        <text x="24" y="275" opacity=".7">RB 전부 → AABB 걸린 RB는 삼각형 전부 검사 → 디버그용, 클라 전용</text>
+        <rect x="692" y="250" width="106" height="22" rx="11" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity=".7"/>
+        <text x="745" y="265" text-anchor="middle" font-size="11" opacity=".85">다 뒤짐</text>
+      </g>
+    </svg>
+    <figcaption>①~④ = 총알 처리에서 원래 일어나는 일. 주황 = 새로 추가할 것<br>추가 비용은 ⑤⑥⑦ (배열 조회 + 내적 2번)뿐</figcaption>
+  </figure>
+  <h3>있는 것</h3>
+  <p class="lead">게임 코드가 총알을 쏠 때 이미 HPOLY를 받아서 표면 재질을 고르는 데 쓰고 있다.</p>
+  <ul>
+    <li><code>CClientWeapon::DoVector</code> (<code>ClientWeapon.cpp:5060</code>): <code>INTERSECT_HPOLY</code>로 쏨</li>
+    <li><code>HandleVectorImpact</code> (<code>:5164</code>): <code>GetSurfaceType(iInfo-&gt;m_hPoly)</code></li>
+    <li>HPOLY = <code>m_nWorldIndex</code>, <code>m_nPolyIndex</code> → 게임 코드에서 바로 꺼냄 (<code>ltbasetypes.h</code>)</li>
+    <li>엔진 <code>GetPolyFromHPoly</code> = 배열 인덱싱 (<code>de_mainworld.cpp:322</code>)</li>
+  </ul>
+  <h3>없는 것</h3>
+  <p class="lead">BSP 폴리 쪽에도, 렌더 데이터 쪽에도 서로를 가리키는 정보가 없다.</p>
+  <ul>
+    <li><code>WorldPoly</code> = 평면 · 서피스 · 정점 · 인덱스뿐. LM 정보 없음 (<code>de_world.h:238</code>)</li>
+    <li>렌더 데이터의 삼각형별 poly index는 저장 순서가 어긋나 있어서 못 씀 (불일치 72~99%)</li>
+    <li>렌더러 <code>CastRay</code>
+      <ul>
+        <li>RB 전부 루프 → AABB 걸리면 그 RB 삼각형 전부 (<code>IntersectRay</code>, <code>d3d_renderblock.cpp:1519</code>)</li>
+        <li><code>DebugTri</code> 콘솔용, 클라에만 있음</li>
+      </ul>
+    </li>
+  </ul>
+</section>
+
+<section id="s2">
+  <h2><span class="n">2</span>왜 표 하나로 되나</h2>
+  <p class="lead">라이트맵 UV는 폴리 안에서 위치의 1차식이라, 폴리마다 계수 두 줄이면 어느 점이든 바로 계산된다.</p>
+  <h3>LM = PhysicsBSP 폴리 단위</h3>
+  <p class="lead">라이트맵을 구운 폴리와 충돌 레이가 돌려주는 폴리가 같은 PhysicsBSP 폴리다.</p>
+  <ul>
+    <li>렌더 트리 입력 = PhysicsBSP 폴리 (<code>PCRenderWorld.cpp:76</code>, <code>ReadWorld(pWorld, pWorld-&gt;GetPhysicsBSP())</code>)</li>
+    <li>런타임 충돌 레이도 같은 PhysicsBSP를 내려감</li>
+    <li>→ HPOLY = LM을 구운 폴리</li>
+    <li>실측: 같은 폴리·같은 RB 삼각형끼리 계수가 0.04텍셀 이내로 일치</li>
+  </ul>
+  <h3>UV 식</h3>
+  <p class="lead">굽기 때 UV 공식을 풀어 쓰면, 위치에 대한 1차식 하나가 된다.</p>
+  <pre><span class="cm">// 굽기 때 (CPCRenderVert3T U2 + 패커)</span>
+u   = (P·(pos − PolyO) / 격자 + 0.5 + 패킹x) / 페이지W
+
+<span class="cm">// 정리</span>
+u   = a_u · pos + b_u
+a_u = P / (격자 × 페이지W)
+b_u = (0.5 + 패킹x − P·PolyO / 격자) / 페이지W</pre>
+  <ul>
+    <li>v도 같은 모양 (Q, 패킹y, 페이지H)</li>
+    <li>P, Q는 면 법선에 수직 (P = N × 축평면Q, Q = P × N)
+      <ul><li>→ a · n = 0</li></ul>
+    </li>
+    <li>→ 삼각형 하나(위치 3 + UV 3)로 계수를 정확히 되살릴 수 있음
+      <ul><li>식 3개: a·e1 = Δ1, a·e2 = Δ2, a·n = 0</li></ul>
+    </li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="n">3</span>표 만들기 (로드 때 1번)</h2>
+  <p class="lead">LM 삼각형마다 어느 BSP 폴리에 들어가는지 찾고, 같은 폴리·같은 페이지끼리 묶어서 계수를 하나씩 남긴다.</p>
+  <pre>1. BSP 폴리 → 128 격자 (AABB). 후보 찾기용
+2. LM 삼각형마다 무게중심 c. 후보 중 조건 3개를 다 맞는 폴리
+   - 꼭짓점 3개가 폴리 평면에서 0.15 이내
+   - 앞면 (폴리 법선 · 삼각형 법선 &gt; 0)
+   - c 가 폴리 안
+3. 계수 풀기 (a·e1 = Δ1, a·e2 = Δ2, a·n = 0)
+4. (폴리, 페이지, 계수)로 묶음 → 사본 1개. 계수 = 그 사본에서 가장 큰 삼각형 것
+5. 폴리 번호 순 배열로 펼침 → 표[월드][폴리]</pre>
+  <h3>예외 경우</h3>
+  <p class="lead">대부분은 조건 3개로 한 번에 정해지고, 남는 경우는 네 가지다.</p>
+  <div class="tbl"><table>
+    <tr><th>경우</th><th>처리</th><th>실측 (8맵)</th></tr>
+    <tr><td>등 맞댄 반대 방향 면<br>(같은 평면, 법선 반대)</td><td>앞면 조건으로 제외</td><td>c01 769, C07s02 1,714 삼각형</td></tr>
+    <tr><td>같은 방향으로 겹친 폴리<br>(z-fight 자리)</td><td>후보 전부에 같은 사본 등록</td><td>0~306 삼각형 (≤ 2%)</td></tr>
+    <tr><td>평면에서 떨어진 삼각형<br>(0.2~2.7)</td><td>허용 3.0으로 한 번 더</td><td>0~168 삼각형 (≤ 0.6%)</td></tr>
+    <tr><td>T-junction 슬리버 삼각형</td><td>계수는 사본에서 가장 큰 삼각형으로</td><td>슬리버로 풀면 계수가 틀어짐</td></tr>
+  </table></div>
+  <ul>
+    <li>입력 LM 삼각형
+      <ul>
+        <li>클라: 렌더러의 RB Lightmap 섹션</li>
+        <li>서버: 렌더 데이터를 안 올리므로 .dat 렌더 섹션을 직접 읽음 (위치 · UV · 섹션만)</li>
+      </ul>
+    </li>
+    <li>대안: 무게중심에서 법선 방향 짧은 레이(±4)로 HPOLY 받기
+      <ul>
+        <li>런타임 레이와 같은 BSP 판정</li>
+        <li>월드모델은 로컬 좌표라 기하 판정이 더 편함</li>
+      </ul>
+    </li>
+    <li>비용: LM 삼각형 909~27,371개 × 후보 몇 개</li>
+    <li>메모리: 사본 382~12,731개 × 36바이트 (최대 약 460KB)</li>
+  </ul>
+  <div class="code"><div class="bar"><span>C++ · 표 구조 · 계수 풀기 · 표 만들기</span><button class="copy" type="button">복사</button></div><pre>// ── 표 구조 ───────────────────────────────────────────────────
+
+struct SLMCopy                          // 폴리 LM 사본 1개 (RB 하나에 사본 하나)
+{
+    uint32   m_nPage;                   // 전역 LM 페이지 번호 = (월드, RB, LM 섹션 순번)
+    LTVector m_vU;  float m_fU;         // u = m_vU · p + m_fU   (페이지 UV. 아틀라스 쓰면 아틀라스 UV)
+    LTVector m_vV;  float m_fV;         // v = m_vV · p + m_fV
+};
+
+struct SPolyLM
+{
+    uint32 m_nFirst;                    // g_aLMCopies 안 시작 위치
+    uint32 m_nCount;                    // 사본 수. 0 = LM 없는 면 (정점 조명)
+};
+
+std::vector&lt;SPolyLM&gt; g_aPolyLM[MAX_WORLDS];   // [HPOLY.m_nWorldIndex][HPOLY.m_nPolyIndex]
+std::vector&lt;SLMCopy&gt; g_aLMCopies;
+
+// ── 계수 풀기 : a·e1 = Δ1,  a·e2 = Δ2,  a·n = 0 ───────────────
+//    P(LM 축)가 면 법선에 수직이라 a·n = 0 을 넣으면 굽기 때 식이 그대로 나옴
+static bool SolveLMAffine(const LTVector p[3], const float uv[3][2], const LTVector &amp;n,
+                          LTVector &amp;aU, float &amp;bU, LTVector &amp;aV, float &amp;bV)
+{
+    const LTVector e1 = p[1] - p[0], e2 = p[2] - p[0];
+    const LTVector c0 = e2.Cross(n), c1 = n.Cross(e1);
+    const float det = e1.Dot(c0);
+    if (fabsf(det) &lt; 1e-6f)
+        return false;                                   // 슬리버 삼각형 → 같은 사본의 다른 삼각형으로
+    const float inv = 1.0f / det;
+    aU = (c0 * (uv[1][0] - uv[0][0]) + c1 * (uv[2][0] - uv[0][0])) * inv;
+    aV = (c0 * (uv[1][1] - uv[0][1]) + c1 * (uv[2][1] - uv[0][1])) * inv;
+    bU = uv[0][0] - aU.Dot(p[0]);
+    bV = uv[0][1] - aV.Dot(p[0]);
+    return true;
+}
+
+// ── 로드 때 1번 : LM 삼각형 → BSP 폴리 → 사본 ─────────────────
+//    aTris = Lightmap 섹션 삼각형 (위치 3, LM UV 3, 전역 페이지 번호)
+//            클라는 렌더러에서 받고, 서버는 .dat 렌더 섹션을 직접 읽어서 만듦
+//    bsp   = 같은 월드의 PhysicsBSP (WorldBsp::m_Polies)
+void BuildPolyLMTable(uint32 nWorld, const WorldBsp &amp;bsp, const TLMTriList &amp;aTris)
+{
+    CPolyGrid cGrid(bsp);                               // 폴리 AABB → 128 격자. 후보 찾기용
+    TCopyMap  cCopies;                                  // (폴리, 페이지, 계수) → 가장 큰 삼각형의 계수
+    uint32    nMiss = 0;
+
+    for (size_t i = 0; i &lt; aTris.size(); ++i)
+    {
+        const SLMTri &amp;t  = aTris[i];
+        const LTVector c  = (t.p[0] + t.p[1] + t.p[2]) * (1.0f / 3.0f);
+        const LTVector tn = (t.p[1] - t.p[0]).Cross(t.p[2] - t.p[0]);
+
+        // c 를 품는 앞면 BSP 폴리. 0.15 로 먼저, 없으면 평면에서 떨어진 삼각형 대비 3.0
+        std::vector&lt;uint32&gt; aHits;
+        const float aTol[2] = { 0.15f, 3.0f };
+        for (uint32 k = 0; (k &lt; 2) &amp;&amp; aHits.empty(); ++k)
+            cGrid.FindContaining(c, t.p, tn, aTol[k], aHits);   // 평면 거리 · 앞면 · 점-다각형
+        if (aHits.empty())
+        {
+            ++nMiss;                                    // 리테일 맵 0 ~ 0.6%
+            continue;
+        }
+
+        LTVector aU, aV;
+        float bU, bV;
+        if (!SolveLMAffine(t.p, t.uv, bsp.m_Polies[aHits[0]]-&gt;GetPlane()-&gt;m_Normal, aU, bU, aV, bV))
+            continue;
+
+        // 같은 방향으로 겹친 폴리(z-fight 자리)는 후보 전부에 같은 사본을 등록
+        for (size_t h = 0; h &lt; aHits.size(); ++h)
+            cCopies.Add(aHits[h], t.nPage, aU, bU, aV, bV, t.fArea);   // 계수는 텍셀 0.01 단위로 묶음
+    }
+
+    // 폴리 번호 순으로 펼치기
+    g_aPolyLM[nWorld].assign(bsp.m_nPolies, SPolyLM());
+    cCopies.Flatten(g_aPolyLM[nWorld], g_aLMCopies);
+}</pre></div>
+</section>
+
+<section id="s4">
+  <h2><span class="n">4</span>폴리 LM 사본</h2>
+  <p class="lead">RB 경계에 걸친 폴리는 RB마다 LM 전체를 따로 하나씩 갖고 있어서, 읽을 땐 아무 사본이나 되고 칠할 땐 전부에 써야 한다.</p>
+  <figure>
+    <svg viewBox="0 0 820 236" role="img" aria-label="RB 경계에 걸친 폴리의 삼각형 T1은 자식 RB1, T2와 T3은 부모 RB0에 들어가고, 두 RB 페이지에 폴리 LM 전체 사본이 하나씩 있다">
+      <g font-family="JetBrains Mono,IBM Plex Sans KR,monospace" font-size="12" fill="currentColor">
+        <text x="20" y="18" font-weight="600" font-size="13">폴리 하나가 RB 분할면에 걸침</text>
+        <polygon points="40,128 110,48 178,58" fill="#e08a2a" fill-opacity=".22" stroke="#e08a2a" stroke-width="1.5"/>
+        <polygon points="40,128 178,58 330,118" fill="currentColor" fill-opacity=".07" stroke="currentColor"/>
+        <polygon points="40,128 330,118 160,208" fill="currentColor" fill-opacity=".07" stroke="currentColor"/>
+        <line x1="200" y1="36" x2="200" y2="222" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
+        <text x="204" y="34" font-size="11" opacity=".75">RB 분할면</text>
+        <text x="109" y="82" text-anchor="middle" font-weight="600" fill="#e08a2a">T1</text>
+        <text x="183" y="104" text-anchor="middle" font-weight="600">T2</text>
+        <text x="177" y="154" text-anchor="middle" font-weight="600">T3</text>
+        <text x="240" y="180" fill="#e08a2a">T1 → 자식 RB1</text>
+        <text x="240" y="198">T2 · T3 → 걸려서 부모 RB0</text>
+
+        <text x="430" y="24" font-weight="600">RB1 페이지</text>
+        <rect x="430" y="30" width="170" height="110" fill="none" stroke="currentColor"/>
+        <rect x="450" y="50" width="120" height="70" fill="none" stroke="#e08a2a" stroke-width="1.5"/>
+        <polygon points="455.6,85 481.9,55 507.4,58.8" fill="#e08a2a" fill-opacity=".45"/>
+        <polygon points="455.6,85 481.9,55 507.4,58.8 564.4,81.3 500.6,115" fill="none" stroke="currentColor" opacity=".6"/>
+
+        <text x="630" y="24" font-weight="600">RB0 페이지</text>
+        <rect x="630" y="30" width="170" height="110" fill="none" stroke="currentColor"/>
+        <rect x="650" y="50" width="120" height="70" fill="none" stroke="#e08a2a" stroke-width="1.5"/>
+        <polygon points="655.6,85 707.4,58.8 764.4,81.3 700.6,115" fill="currentColor" fill-opacity=".22"/>
+        <polygon points="655.6,85 681.9,55 707.4,58.8 764.4,81.3 700.6,115" fill="none" stroke="currentColor" opacity=".6"/>
+
+        <text x="430" y="160" font-size="11.5">사본 ① = 폴리 LM 전체</text>
+        <text x="430" y="176" font-size="11.5" opacity=".75">T1이 읽는 부분만 칠해 둠</text>
+        <text x="630" y="160" font-size="11.5">사본 ② = 폴리 LM 전체</text>
+        <text x="630" y="176" font-size="11.5" opacity=".75">T2 · T3이 읽는 부분</text>
+        <text x="430" y="204">계수만 다름 (페이지 · 패킹 위치)</text>
+        <text x="430" y="224" font-weight="600" fill="#e08a2a">읽기 = 아무 사본 · 칠하기 = 사본 전부</text>
+      </g>
+    </svg>
+    <figcaption>폴리 삼각형은 부채꼴(v0 공유)이라 v0 쪽 자식에 들어가는 것과 분할면에 걸려 부모에 남는 것으로 나뉨<br>페이지 안 칠한 부분 = 그 RB 삼각형이 실제로 읽는 영역. 사각형은 둘 다 폴리 LM 전체</figcaption>
+  </figure>
+  <ul>
+    <li>RB는 삼각형 단위로 나눔 (<code>ReduceTriCount</code>) → 폴리 삼각형이 RB 여러 곳에</li>
+    <li>패커는 RB마다 폴리 LM 전체 크기로 자리 잡음
+      <ul><li><code>m_nSize = m_pLMData-&gt;m_Width + 2</code> (<code>PCLMPacker.cpp:374</code>)</li></ul>
+    </li>
+    <li>→ 사본마다 LM 전체. 계수만 다르고 가리키는 월드 위치는 같음</li>
+    <li>읽기: 사본 하나 (값 같음)</li>
+    <li>칠하기: 사본 전부. 안 하면 RB 경계에서 칠이 끊김</li>
+    <li>실측: LM 폴리의 0.5~13%가 2벌 이상, 최대 4벌</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="n">5</span>런타임 조회</h2>
+  <p class="lead">총알 처리에서 <code>GetSurfaceType</code>으로 HPOLY를 보는 자리에 표 조회 한 줄만 붙이면 된다.</p>
+  <div class="code"><div class="bar"><span>C++ · LookupHitLM + 호출 자리</span><button class="copy" type="button">복사</button></div><pre>// ── 총 맞은 자리 → LM 사본들의 UV ─────────────────────────────
+//    반환 = 사본 수 (0 = LM 없는 면).  읽을 땐 aOut[0], 칠할 땐 전부
+
+struct SLMHit { uint32 m_nPage; float m_fU, m_fV; };
+
+uint32 LookupHitLM(const IntersectInfo &amp;info, SLMHit aOut[4])
+{
+    const uint32 nWorld = info.m_hPoly.m_nWorldIndex;
+    const uint32 nPoly  = info.m_hPoly.m_nPolyIndex;
+    if (nPoly == 0xFFFFFFFF)
+        return 0;                                       // INVALID_HPOLY : 오브젝트, 하이트맵 지형
+
+    const SPolyLM &amp;e = g_aPolyLM[nWorld][nPoly];        // 배열 조회
+    if (e.m_nCount == 0)
+        return 0;                                       // LM 없는 면 (정점 조명)
+
+    LTVector p = info.m_Point;
+    if (nWorld != g_nMainWorld)                         // 문 · 엘리베이터 등 월드모델
+        p = WorldModelBackTransform(info.m_hObject, p); // 엔진이 레이에 쓰는 m_BackTransform 과 같은 것
+
+    const uint32 n = LTMIN(e.m_nCount, 4u);
+    for (uint32 i = 0; i &lt; n; ++i)
+    {
+        const SLMCopy &amp;c = g_aLMCopies[e.m_nFirst + i];
+        aOut[i].m_nPage = c.m_nPage;
+        aOut[i].m_fU    = c.m_vU.Dot(p) + c.m_fU;       // 내적 1번
+        aOut[i].m_fV    = c.m_vV.Dot(p) + c.m_fV;       // 내적 1번
+    }
+    return n;
+}
+
+// ── 호출 자리 : CClientWeapon::HandleVectorImpact (ClientWeapon.cpp:5110) ──
+//    레이는 이미 DoVector(:5060)가 INTERSECT_HPOLY 로 쐈음
+
+    SurfaceType eType = GetSurfaceType( iInfo-&gt;m_hPoly );    // :5164 원래 있는 줄
+
+    SLMHit aHit[4];
+    uint32 nHit = LookupHitLM( *iInfo, aHit );               // ← 추가
+    // 읽기 : aHit[0] 의 페이지 · UV
+    // 칠하기 : aHit[0 .. nHit-1] 전부 (사본끼리 같은 그림 유지)</pre></div>
+  <ul>
+    <li>비용: 레이(원래 쏨) + 배열 조회 + 사본마다 내적 2번</li>
+    <li>월드모델(문 · 엘리베이터)
+      <ul>
+        <li>렌더 데이터가 로컬 좌표 → 히트 점을 역변환</li>
+        <li>엔진 레이도 <code>m_BackTransform</code>으로 로컬에서 검사 (<code>fullintersectline.cpp:272</code>)</li>
+      </ul>
+    </li>
+    <li>하이트맵 지형: <code>INVALID_HPOLY</code> (<code>fullintersectline.cpp:497</code>) → 하이트맵 격자 좌표로 따로</li>
+    <li>서버: 같은 .dat, 같은 PhysicsBSP → HPOLY 번호 같음. 표만 같은 방식으로 만들면 됨</li>
+    <li>아틀라스: 아틀라스 변환도 1차식 → 계수에 미리 접어 넣으면 내적 2번이 곧 아틀라스 UV</li>
+  </ul>
+</section>
+
+<section id="s6">
+  <h2><span class="n">6</span>예제: 벽 A에 맞은 총알</h2>
+  <p class="lead">라이트맵 1패스 병합 페이지의 벽 A|B에서, A의 (s 96, t 40)에 총알이 맞은 경우를 끝까지 계산한 것이다.</p>
+  <pre>벽         = x 0 평면.  s = 월드 z,  t = 월드 y
+A          = s 0 ~ 128,   B = s 128 ~ 256,   t 0 ~ 64
+LM 격자    = 16,  페이지 = 32 × 16
+A 패킹     = (0, 0),  B 패킹 = (11, 0)      <span class="cm">// 예시 배치</span>
+히트 점 p  = (0, 40, 96)                     <span class="cm">// A 위</span></pre>
+
+  <div class="step"><b class="k">1</b><div>
+    <p class="lead">표 만들 때 A의 LM 삼각형 하나를 꺼낸다.</p>
+    <pre>p0 = (0, 0, 0)       uv0 = (0.015625, 0.03125)
+p1 = (0, 0, 128)     uv1 = (0.265625, 0.03125)
+p2 = (0, 64, 128)    uv2 = (0.265625, 0.28125)
+n  = (1, 0, 0)
+e1 = p1 − p0 = (0, 0, 128)
+e2 = p2 − p0 = (0, 64, 128)</pre>
+  </div></div>
+
+  <div class="step"><b class="k">2</b><div>
+    <p class="lead">U 계수는 식 세 개를 그대로 풀면 나온다.</p>
+    <pre>a·e1 = 0.25   →  128 a_z = 0.25        →  a_z = 1/512
+a·e2 = 0.25   →  64 a_y + 0.25 = 0.25  →  a_y = 0
+a·n  = 0      →  a_x = 0
+a_u  = (0, 0, 1/512)
+b_u  = 0.015625 − a_u·p0 = 0.015625</pre>
+  </div></div>
+
+  <div class="step"><b class="k">3</b><div>
+    <p class="lead">V 계수도 같은 방식이다.</p>
+    <pre>a·e1 = 0      →  a_z = 0
+a·e2 = 0.25   →  64 a_y = 0.25  →  a_y = 1/256
+a_v  = (0, 1/256, 0)
+b_v  = 0.03125</pre>
+  </div></div>
+
+  <div class="step"><b class="k">4</b><div>
+    <p class="lead">총알이 맞으면 HPOLY = A로 표를 찾고, 내적 두 번으로 끝난다.</p>
+    <pre>u = 96 / 512 + 0.015625 = 0.203125
+v = 40 / 256 + 0.03125  = 0.1875</pre>
+  </div></div>
+
+  <div class="step"><b class="k">5</b><div>
+    <p class="lead">검산: 페이지 텍셀로 바꾸면 처음 위치가 그대로 돌아온다.</p>
+    <pre>텍셀 x = 0.203125 × 32 − 0.5 = 6.0   →  A 열 6, s = 6 × 16 = 96     ✓
+텍셀 y = 0.1875 × 16 − 0.5   = 2.5   →  행 2와 3 사이, t = 2.5 × 16 = 40 ✓</pre>
+  </div></div>
+
+  <div class="step"><b class="k">6</b><div>
+    <p class="lead">페이지가 아틀라스 (512, 256) 셀에 있으면, 아틀라스 변환을 계수에 미리 접어 넣는다.</p>
+    <pre>a'_u    = a_u × 32 / 2048 = (0, 0, 1/32768)
+b'_u    = (512 + 1 + 0.015625 × 32) / 2048 = 513.5 / 2048
+u_atlas = 96 / 32768 + 513.5 / 2048 = 0.2536621     <span class="cm">// = 519.5 / 2048</span>
+
+a'_v    = a_v × 16 / 2048 = (0, 1/32768, 0)
+b'_v    = (256 + 1 + 0.03125 × 16) / 2048 = 257.5 / 2048
+v_atlas = 40 / 32768 + 257.5 / 2048 = 0.1269531    <span class="cm">// = 260 / 2048</span></pre>
+  </div></div>
+
+  <h3>데모: 벽을 쏘면 페이지의 어디를 읽나</h3>
+  <p class="lead">벽을 누르거나 슬라이더를 움직이면, 그 점이 어느 폴리로 판정되고 페이지의 어느 텍셀을 읽는지 보인다.</p>
+  <div class="demo">
+    <div class="plot">
+      <canvas id="hitcv" aria-label="벽 A와 B, 그리고 LM 페이지에서 읽는 위치"></canvas>
+      <div class="legend">벽 위 점 = LM 샘플 위치 (16 간격) = 페이지 텍셀 중심<br>페이지는 텍스처 좌표라 v가 아래로 증가 (벽 아래쪽 = 페이지 위쪽)<br>네모 = bilinear로 읽는 텍셀 2×2</div>
+    </div>
+    <div class="ctl">
+      <label for="h_s">s (가로) : <span id="h_sv" class="m">96</span></label>
+      <input id="h_s" type="range" min="0" max="256" step="1" value="96">
+      <label for="h_t">t (세로) : <span id="h_tv" class="m">40</span></label>
+      <input id="h_t" type="range" min="0" max="64" step="1" value="40">
+      <div class="read" id="hitrd"></div>
+    </div>
+  </div>
+</section>
+
+<section id="s7">
+  <h2><span class="n">7</span>실측: TO2 메인 월드 8개</h2>
+  <p class="lead">8개 맵 모두 결론이 같다. 1차식은 정확하고, 사본은 일부 폴리에만 생기고, LM이 덮는 면적은 맵마다 크게 다르다.</p>
+  <div class="tbl"><table>
+    <tr><th>맵</th><th class="num">BSP<br>폴리</th><th class="num">LM<br>폴리</th><th class="num">사본<br>2벌 이상</th><th class="num">LM<br>삼각형</th><th class="num">못<br>찾음</th><th class="num">같은 방향<br>겹침</th><th class="num">1차식 오차<br>최대 (텍셀)</th><th class="num">LM<br>면적</th></tr>
+    <tr><td>Tut_Lights</td><td class="num">4,157</td><td class="num">1,096</td><td class="num">19 (1.7%)</td><td class="num">2,597</td><td class="num">0</td><td class="num">0</td><td class="num">0.000</td><td class="num">31.1%</td></tr>
+    <tr><td>Tut_AI</td><td class="num">20,635</td><td class="num">379</td><td class="num">2 (0.5%)</td><td class="num">909</td><td class="num">0</td><td class="num">3</td><td class="num">0.000</td><td class="num">14.9%</td></tr>
+    <tr><td>c01</td><td class="num">40,328</td><td class="num">3,523</td><td class="num">224 (6.4%)</td><td class="num">11,099</td><td class="num">4</td><td class="num">112</td><td class="num">0.005 *</td><td class="num">5.4%</td></tr>
+    <tr><td>C03s03</td><td class="num">44,871</td><td class="num">402</td><td class="num">52 (12.9%)</td><td class="num">1,360</td><td class="num">6</td><td class="num">12</td><td class="num">0.042</td><td class="num">1.2%</td></tr>
+    <tr><td>C07s01</td><td class="num">35,094</td><td class="num">4,455</td><td class="num">223 (5.0%)</td><td class="num">12,556</td><td class="num">15</td><td class="num">26</td><td class="num">0.025</td><td class="num">29.8%</td></tr>
+    <tr><td>C07s02</td><td class="num">58,041</td><td class="num">12,078</td><td class="num">527 (4.4%)</td><td class="num">27,371</td><td class="num">168</td><td class="num">37</td><td class="num">0.003</td><td class="num">68.8%</td></tr>
+    <tr><td>CP_c01s01</td><td class="num">45,194</td><td class="num">3,403</td><td class="num">320 (9.4%)</td><td class="num">11,481</td><td class="num">0</td><td class="num">277</td><td class="num">0.003</td><td class="num">21.7%</td></tr>
+    <tr><td>CP_c01s02</td><td class="num">45,051</td><td class="num">4,905</td><td class="num">336 (6.9%)</td><td class="num">15,600</td><td class="num">7</td><td class="num">306</td><td class="num">0.005</td><td class="num">12.0%</td></tr>
+  </table></div>
+  <ul>
+    <li>메인 월드만 (월드모델 제외)</li>
+    <li>1차식 오차 = 사본의 가장 큰 삼각형 계수로 다른 꼭짓점 UV를 다시 계산한 차이. 겹침 섞인 사본 제외</li>
+    <li>* c01은 사본 3,743개 중 1개만 10.6 (나머지 ≤ 0.0054)</li>
+    <li>LM 면적 = 메인 월드 보이는 면 중 Lightmap_Texture 면적 비율</li>
+    <li>숫자 = <a href="#s10">10절</a> 스크립트 결과</li>
+  </ul>
+</section>
+
+<section id="s8">
+  <h2><span class="n">8</span>페인트에 쓸 때</h2>
+  <p class="lead">TO2는 정점 조명 면이 많아서 LM UV가 있는 면이 일부뿐이고, 나머지는 같은 표 구조에 계수만 직접 만들어 넣으면 된다.</p>
+  <ul>
+    <li>LM 면적 비율 1.2~68.8% (7절)</li>
+    <li>LM 없는 면 = 정점 조명(Gouraud) → LM UV 없음 → 이 표로는 칠할 자리 없음</li>
+  </ul>
+  <h3>Virtual Surface: 같은 표, 계수만 직접</h3>
+  <p class="lead">폴리마다 평면 투영과 패킹을 직접 정하면, 모든 면이 같은 구조(HPOLY → 계수)로 조회된다.</p>
+  <ul>
+    <li>폴리마다 축 평면 투영 (엔진 LM처럼 법선 기준 6축 중 하나) + 원하는 텍셀 크기</li>
+    <li>결정적 패킹 (예: 폴리 번호 순) → 서버 · 클라가 같은 결과</li>
+    <li>서버: BSP만 있으면 됨 (렌더 데이터 불필요)</li>
+    <li>사본 없음 (폴리당 사각형 1개)</li>
+    <li>해상도를 LM 격자와 따로 정함</li>
+    <li>클라 렌더: RB 정점에 페인트 UV 필요 → 3절 매칭으로 삼각형 → HPOLY 찾고 계수 적용</li>
+  </ul>
+  <h3>붓 반경이 폴리를 넘을 때</h3>
+  <p class="lead">한 점이 아니라 원 하나를 칠하면, 히트 폴리 말고도 반경 안의 이웃 폴리를 전부 찾아야 한다.</p>
+  <ul>
+    <li>BSP를 구(sphere)로 내려가며 수집: 분할면과 거리 &lt; 반경이면 양쪽 다</li>
+    <li><code>WorldPoly</code>에 중심 · 반지름 있음 → 구-구로 빨리 거름 (<code>de_world.h:248-252</code>)</li>
+    <li>찾은 폴리마다 같은 표 조회 → 각자 사본에 칠함</li>
+  </ul>
+</section>
+
+<section id="s9">
+  <h2><span class="n">9</span>알아두면 좋은 디테일</h2>
+  <h3>파일 poly index를 못 쓰는 이유</h3>
+  <p class="lead">렌더 데이터에 삼각형별 poly index가 있긴 하지만, 저장할 때 두 배열의 순서가 어긋나서 이 표를 그냥 파일에서 읽어 만들 수는 없다.</p>
+  <ul>
+    <li>인덱스 = <code>m_aIndexTris[n]</code> (섹션 순), poly = <code>m_aTris[n]</code> (추가 순) (<code>PCRenderTreeNode.cpp:1295-1297</code>)</li>
+    <li>런타임도 읽고 버림 (<code>d3d_renderblock.cpp:598</code>)</li>
+    <li>→ 3절처럼 기하로 매칭</li>
+  </ul>
+  <h3>표 크기</h3>
+  <p class="lead">표는 폴리 배열과 사본 배열 두 개라 메모리 부담이 거의 없다.</p>
+  <ul>
+    <li>폴리 배열: BSP 폴리 4,157~58,041개 × 8바이트</li>
+    <li>사본 배열: 382~12,731개 × 36바이트</li>
+  </ul>
+  <h3>1패스 병합과 같이 쓸 때</h3>
+  <p class="lead">병합 후에도 페이지는 같은 (RB, LM 섹션 순번)이라, 바뀌는 건 아틀라스 셀 위치뿐이다.</p>
+  <ul>
+    <li>표의 페이지 번호 = 렌더러 <code>m_aLMPages</code> 순서와 같게</li>
+    <li>아틀라스 셀이 정해진 뒤(<code>BindAll</code>) 계수에 접어 넣으면 됨</li>
+  </ul>
+</section>
+
+<section id="s10">
+  <h2><span class="n">10</span>분석 스크립트</h2>
+  <p class="lead">맵 .dat의 BSP와 렌더 데이터를 읽어서 7절 숫자를 뽑는 도구다. 다른 맵에서 LM 면적·사본 비율을 확인할 때 쓴다.</p>
+  <ul>
+    <li>읽기만 함. 맵 수정 없음</li>
+    <li>사용: <code>python -X utf8 hit_lm_probe.py 맵.dat ...</code></li>
+    <li>전제: .dat 포맷 = 원본 Jupiter 월드 버전 85</li>
+  </ul>
+  <details>
+    <summary>hit_lm_probe.py 펼치기</summary>
+    <div class="code"><div class="bar"><span>Python · hit_lm_probe.py</span><button class="copy" type="button">복사</button></div><pre>#!/usr/bin/env python3
+"""LithTech Jupiter 월드(.dat) : 히트 폴리(HPOLY) → 라이트맵 UV 표 사전 점검. 읽기 전용.
+
+메인 월드 PhysicsBSP 폴리와 렌더 데이터의 Lightmap 섹션 삼각형을 기하로 짝지어서
+  - 삼각형마다 들어가는 BSP 폴리 (= 런타임 레이가 돌려줄 HPOLY)
+  - 폴리마다 LM 사본 수 (RB가 다르면 사본이 따로 있음)
+  - 사본 안에서 LM UV가 정말 위치의 1차식 하나인지 (오차, 텍셀 단위)
+  - LM이 덮는 면적 비율 (LM 없는 면 = 이 방법으로는 UV 없음)
+를 잰다. .dat 포맷 = 월드 버전 85 (원본 Jupiter) 기준.
+
+사용:  python -X utf8 hit_lm_probe.py 맵1.dat [맵2.dat ...]
+"""
+import math
+import os
+import struct
+import sys
+from collections import defaultdict
+
+WIF_PHYSICSBSP = 1 &lt;&lt; 4
+SH_LM, SH_LMTEX, SH_GOURAUD, SH_DUAL, SH_LMDUAL = 2, 4, 1, 8, 9
+PLANE_TOL = 0.15      # 삼각형 꼭짓점 ~ BSP 평면 거리 허용 (T-junction 스냅 0.1 + 여유)
+EDGE_TOL = 0.05       # 점-다각형 판정 여유
+CELL = 128.0          # 폴리 후보 격자
+
+
+class Reader:
+    def __init__(self, data, offset):
+        self.b, self.o = data, offset
+
+    def u8(self):
+        v = self.b[self.o]; self.o += 1; return v
+
+    def u16(self):
+        v = struct.unpack_from('&lt;H', self.b, self.o)[0]; self.o += 2; return v
+
+    def u32(self):
+        v = struct.unpack_from('&lt;I', self.b, self.o)[0]; self.o += 4; return v
+
+    def vec(self):
+        v = struct.unpack_from('&lt;3f', self.b, self.o); self.o += 12; return v
+
+    def string(self):
+        n = self.u16(); v = self.b[self.o:self.o + n].decode('latin1'); self.o += n; return v
+
+    def skip(self, n):
+        self.o += n
+
+
+# ── BSP (WorldBsp::Load 순서) ───────────────────────────────
+def read_bsp(r):
+    flags = r.u32()
+    name = r.string()
+    nPoints, nPlanes, nSurfaces, _portals, nPolies, nLeafs, _nVerts, _vis, _leafLists, nNodes = [r.u32() for _ in range(10)]
+    r.vec(); r.vec(); r.vec()                          # min, max, translation
+    names_len = r.u32(); r.u32()
+    r.skip(names_len)                                  # 텍스처 이름들
+    nvert = r.b[r.o:r.o + nPolies]; r.skip(nPolies)    # 폴리별 정점 수
+    for _ in range(nLeafs):                            # 리프 리스트
+        n = r.u16()
+        if n == 0xFFFF:
+            r.u16()
+        else:
+            for _ in range(n):
+                r.u16(); r.skip(r.u16())
+    planes = [struct.unpack_from('&lt;4f', r.b, r.o + 16 * i) for i in range(nPlanes)]
+    r.skip(16 * nPlanes)
+    r.skip(8 * nSurfaces)
+    polys = []
+    for i in range(nPolies):
+        _surf, plane = struct.unpack_from('&lt;II', r.b, r.o); r.skip(8)
+        idx = struct.unpack_from('&lt;%dI' % nvert[i], r.b, r.o); r.skip(4 * nvert[i])
+        polys.append((plane, idx))
+    r.skip(14 * nNodes)                                # 노드
+    pts = [struct.unpack_from('&lt;3f', r.b, r.o + 12 * i) for i in range(nPoints)]
+    r.skip(12 * nPoints)
+    r.u32(); r.u32()                                   # 루트 노드, 섹션 수
+    return dict(flags=flags, name=name, planes=planes, polys=polys, pts=pts)
+
+
+def read_bsp_worlds(data):
+    r = Reader(data, 60)                               # 헤더 uint32 x 15
+    r.skip(r.u32())                                    # 월드 정보 문자열
+    r.skip(36)                                         # extents + offset
+    r.vec(); r.vec(); n_nodes = r.u32(); r.u32()
+    r.skip((n_nodes + 7) // 8)                         # WorldTree 레이아웃: 노드당 1비트
+    return [(r.u32(), read_bsp(r))[1] for _ in range(r.u32())]
+
+
+# ── 렌더 데이터 (CD3D_RenderBlock::Load 순서) ───────────────
+def read_rb(r):
+    r.vec(); r.vec()
+    secs = []
+    for _ in range(r.u32()):
+        r.string(); r.string()
+        sh, tc = r.u8(), r.u32()
+        r.string()
+        lw, lh, ls = r.u32(), r.u32(), r.u32(); r.skip(ls)
+        secs.append(dict(sh=sh, tc=tc, lw=lw, lh=lh))
+    nv = r.u32()
+    verts = [struct.unpack_from('&lt;7fI3f', r.b, r.o + i * 44) for i in range(nv)]; r.skip(nv * 44)
+    nt = r.u32()
+    tris = [struct.unpack_from('&lt;4I', r.b, r.o + i * 16) for i in range(nt)]; r.skip(nt * 16)
+    for _ in range(r.u32()):
+        r.skip(12 * r.u8() + 16)
+    for _ in range(r.u32()):
+        r.skip(12 * r.u8() + 20)
+    for _ in range(r.u32()):
+        r.string(); r.vec(); r.skip(r.u32())
+        for _ in range(r.u32()):
+            for _ in range(r.u32()):
+                r.skip(16); r.skip(r.u32())
+    r.u8(); r.u32(); r.u32()
+    return dict(secs=secs, verts=verts, tris=tris)
+
+
+def read_main_render_world(data, render_pos):
+    r = Reader(data, render_pos)
+    return [read_rb(r) for _ in range(r.u32())]        # 메인 월드 RB 들 (월드모델은 뒤에 따로)
+
+
+# ── 벡터 ────────────────────────────────────────────────────
+def sub(a, b): return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+def dot(a, b): return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+def cross(a, b): return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+def tri_area(p): c = cross(sub(p[1], p[0]), sub(p[2], p[0])); return 0.5 * math.sqrt(dot(c, c))
+
+
+def inside(poly_pts, n, c):
+    sgn = 0
+    for i in range(len(poly_pts)):
+        a, b = poly_pts[i], poly_pts[(i + 1) % len(poly_pts)]
+        e = sub(b, a); le = math.sqrt(dot(e, e))
+        if le &lt; 1e-6:
+            continue
+        d = dot(cross(e, sub(c, a)), n) / le
+        if d &gt; EDGE_TOL:
+            if sgn &lt; 0: return False
+            sgn = 1
+        elif d &lt; -EDGE_TOL:
+            if sgn &gt; 0: return False
+            sgn = -1
+    return True
+
+
+def solve_affine(p, uv, n):
+    """a·e1 = Δu1, a·e2 = Δu2, a·n = 0  →  u = a·pos + b   (U, V 각각)"""
+    e1, e2 = sub(p[1], p[0]), sub(p[2], p[0])
+    det = dot(e1, cross(e2, n))
+    if abs(det) &lt; 1e-9:
+        return None
+    c0, c1 = cross(e2, n), cross(n, e1)
+    out = []
+    for k in (0, 1):
+        d1, d2 = uv[1][k] - uv[0][k], uv[2][k] - uv[0][k]
+        a = tuple((d1 * c0[i] + d2 * c1[i]) / det for i in range(3))
+        out.append((a, uv[0][k] - dot(a, p[0])))
+    return out
+
+
+def probe(path):
+    data = open(path, 'rb').read()
+    hdr = struct.unpack_from('&lt;7I', data, 0)
+    if hdr[0] != 85:
+        raise ValueError('월드 버전 %d (85 아님)' % hdr[0])
+    bsp = [b for b in read_bsp_worlds(data) if b['flags'] &amp; WIF_PHYSICSBSP][0]
+    rbs = read_main_render_world(data, hdr[6])
+
+    # BSP 폴리 후보 격자
+    grid = defaultdict(list)
+    info = []
+    for i, (pl, idx) in enumerate(bsp['polys']):
+        pts = [bsp['pts'][k] for k in idx]
+        nx, ny, nz, d = bsp['planes'][pl]
+        info.append((pts, (nx, ny, nz), d))
+        lo = [int(math.floor(min(q[k] for q in pts) / CELL)) for k in range(3)]
+        hi = [int(math.floor(max(q[k] for q in pts) / CELL)) for k in range(3)]
+        for x in range(lo[0], hi[0] + 1):
+            for y in range(lo[1], hi[1] + 1):
+                for z in range(lo[2], hi[2] + 1):
+                    grid[(x, y, z)].append(i)
+
+    S = defaultdict(float)
+    copies = defaultdict(lambda: defaultdict(list))    # 폴리 → RB → [(면적, 계수, p, uv, 겹침?)]
+    page_size = {}
+    for rbi, rb in enumerate(rbs):
+        verts, tris, start = rb['verts'], rb['tris'], 0
+        for sec in rb['secs']:
+            a, e = start, start + sec['tc']; start = e
+            if sec['sh'] in (SH_LMTEX, SH_LMDUAL, SH_GOURAUD, SH_DUAL):
+                key = 'area_lm' if sec['sh'] in (SH_LMTEX, SH_LMDUAL) else 'area_other'
+                S[key] += sum(tri_area([verts[k][:3] for k in tris[t][:3]]) for t in range(a, e))
+            if sec['sh'] != SH_LM:
+                continue
+            for t in range(a, e):
+                S['lm_tris'] += 1
+                p = [verts[k][:3] for k in tris[t][:3]]
+                uv = [(verts[k][3], verts[k][4]) for k in tris[t][:3]]
+                tn = cross(sub(p[1], p[0]), sub(p[2], p[0]))
+                c = tuple(sum(q[k] for q in p) / 3.0 for k in range(3))
+                cell = tuple(int(math.floor(c[k] / CELL)) for k in range(3))
+                hits = [pi for pi in grid.get(cell, ())
+                        if max(abs(dot(info[pi][1], q) - info[pi][2]) for q in p) &lt;= PLANE_TOL
+                        and dot(info[pi][1], tn) &gt; 0                       # 앞면 방향만 (등 맞댄 면 제외)
+                        and inside(info[pi][0], info[pi][1], c)]
+                if not hits:
+                    S['unmatched'] += 1
+                    continue
+                if len(hits) &gt; 1:
+                    S['overlap'] += 1                                       # 같은 방향으로 겹친 폴리
+                pi = hits[0]
+                coef = solve_affine(p, uv, info[pi][1])
+                if coef:
+                    copies[pi][rbi].append((tri_area(p), coef, p, uv, len(hits) &gt; 1))
+                    page_size[(pi, rbi)] = (sec['lw'], sec['lh'])
+
+    dev_list = []
+    hist = defaultdict(int)
+    for pi, by_rb in copies.items():
+        hist[min(len(by_rb), 4)] += 1
+        for rbi, lst in by_rb.items():
+            if any(e[4] for e in lst):
+                continue                                                    # 겹침 섞인 사본은 따로
+            W, H = page_size[(pi, rbi)]
+            (au, bu), (av, bv) = max(lst, key=lambda e: e[0])[1]            # 가장 큰 삼각형 = 기준
+            dev = max(max(abs(dot(au, q) + bu - uvq[0]) * W, abs(dot(av, q) + bv - uvq[1]) * H)
+                      for e in lst for q, uvq in zip(e[2], e[3]))
+            dev_list.append(dev)
+    dev_list.sort()
+    S['bsp_polys'] = len(bsp['polys'])
+    S['lm_polys'] = len(copies)
+    S['copies'] = sum(len(v) for v in copies.values())
+    return S, hist, dev_list
+
+
+def main(paths):
+    if not paths:
+        print(__doc__); return 1
+    for path in paths:
+        S, hist, dev = probe(path)
+        multi = sum(v for k, v in hist.items() if k &gt;= 2)
+        print('=' * 64)
+        print(os.path.basename(path))
+        print('  BSP 폴리 %d, LM 폴리 %d, LM 사본 %d' % (S['bsp_polys'], S['lm_polys'], S['copies']))
+        print('  사본 수별 폴리  %s   (2벌 이상 %d = %.1f%%)' % (dict(sorted(hist.items())), multi, 100.0 * multi / max(1, S['lm_polys'])))
+        print('  LM 삼각형 %d : 폴리 못 찾음 %d, 같은 방향 겹침 %d' % (S['lm_tris'], S['unmatched'], S['overlap']))
+        if dev:
+            print('  사본 안 1차식 오차(텍셀) : 중앙값 %.4f, 상위 3개 %s' % (dev[len(dev) // 2], [round(x, 4) for x in dev[-3:]]))
+        tot = S['area_lm'] + S['area_other']
+        print('  LM 면적 비율 %.1f%% (메인 월드 보이는 면 기준)' % (100.0 * S['area_lm'] / tot if tot else 0))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))</pre></div>
+  </details>
+</section>
+
+</div>
+
+<script>
+(function(){
+  // 코드 복사 버튼
+  var btns = document.querySelectorAll('.copy');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].addEventListener('click', function(ev){
+      var btn = ev.currentTarget, pre = btn.closest('.code').querySelector('pre');
+      var text = pre.textContent;
+      function show(t){ btn.textContent = t; setTimeout(function(){ btn.textContent = '복사'; }, 1400); }
+      function fallback(){
+        var r = document.createRange(); r.selectNodeContents(pre);
+        var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+        show('선택됨');
+      }
+      try {
+        navigator.clipboard.writeText(text).then(function(){ show('복사됨'); }, fallback);
+      } catch (e) { fallback(); }
+    });
+  }
+})();
+
+(function(){
+  // 벽 A|B → LM 페이지 데모
+  var cv = document.getElementById('hitcv');
+  if (!cv) return;
+  var ctx = cv.getContext('2d');
+  var sIn = document.getElementById('h_s'), tIn = document.getElementById('h_t');
+  var sV = document.getElementById('h_sv'), tV = document.getElementById('h_tv'), rd = document.getElementById('hitrd');
+  var M = 14, TOP = 24, GAP = 40;
+
+  function tok(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  function poly(s){ return s < 128 ? { name: 'A', bu: 0.015625, bs: '0.015625' } : { name: 'B', bu: 0.109375, bs: '0.109375' }; }
+  function geo(W){
+    var ww = W - 2 * M, k = ww / 256, wh = 64 * k, ts = ww / 32;
+    var py = TOP + wh + GAP;
+    return { ww: ww, k: k, wh: wh, ts: ts, py: py, H: py + 16 * ts + 10 };
+  }
+
+  function draw(){
+    var s = +sIn.value, t = +tIn.value;
+    sV.textContent = s; tV.textContent = t;
+    var W = cv.clientWidth;
+    if (!W) return;
+    var g = geo(W);
+    cv.style.height = g.H + 'px';
+    var dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(g.H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, g.H);
+
+    var cFg = tok('--fg'), cMu = tok('--muted'), cLn = tok('--line'), cAc = tok('--accent');
+    var P = poly(s);
+    function WX(ss){ return M + ss * g.k; }
+    function WY(tt){ return TOP + (64 - tt) * g.k; }
+
+    ctx.font = '600 12px "IBM Plex Sans KR", "Malgun Gothic", sans-serif';
+    ctx.fillStyle = cFg; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    ctx.fillText('벽 (s 0~256, t 0~64)', M, TOP - 8);
+
+    // 벽 A, B
+    [['A', 0], ['B', 128]].forEach(function(e){
+      var on = (e[0] === P.name);
+      ctx.fillStyle = on ? cAc : cMu; ctx.globalAlpha = on ? 0.16 : 0.06;
+      ctx.fillRect(WX(e[1]), WY(64), 128 * g.k, g.wh);
+      ctx.globalAlpha = 1; ctx.strokeStyle = cFg; ctx.lineWidth = 1;
+      ctx.strokeRect(WX(e[1]) + 0.5, WY(64) + 0.5, 128 * g.k - 1, g.wh - 1);
+      ctx.fillStyle = cFg; ctx.globalAlpha = 0.55; ctx.font = '600 13px "IBM Plex Sans KR", sans-serif';
+      ctx.fillText(e[0], WX(e[1]) + 6, WY(64) + 16); ctx.globalAlpha = 1;
+    });
+    // LM 샘플 격자점
+    ctx.fillStyle = cMu;
+    for (var gs = 0; gs <= 256; gs += 16) for (var gt = 0; gt <= 64; gt += 16) {
+      ctx.beginPath(); ctx.arc(WX(gs), WY(gt), 1.6, 0, 6.2832); ctx.fill();
+    }
+    // 히트 점
+    ctx.strokeStyle = cAc; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(WX(s), WY(t), 6, 0, 6.2832); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(WX(s) - 10, WY(t)); ctx.lineTo(WX(s) + 10, WY(t));
+    ctx.moveTo(WX(s), WY(t) - 10); ctx.lineTo(WX(s), WY(t) + 10); ctx.stroke();
+
+    // 페이지
+    ctx.fillStyle = cFg; ctx.font = '600 12px "IBM Plex Sans KR", "Malgun Gothic", sans-serif';
+    ctx.fillText('LM 페이지 32 × 16', M, g.py - 8);
+    function PX(x){ return M + x * g.ts; }
+    function PY(y){ return g.py + y * g.ts; }
+    ctx.strokeStyle = cLn; ctx.lineWidth = 1;
+    for (var x = 0; x <= 32; x++) { ctx.beginPath(); ctx.moveTo(PX(x) + 0.5, PY(0)); ctx.lineTo(PX(x) + 0.5, PY(16)); ctx.stroke(); }
+    for (var y = 0; y <= 16; y++) { ctx.beginPath(); ctx.moveTo(PX(0), PY(y) + 0.5); ctx.lineTo(PX(32), PY(y) + 0.5); ctx.stroke(); }
+    [['A', 0], ['B', 11]].forEach(function(e){
+      var on = (e[0] === P.name);
+      ctx.fillStyle = cAc; ctx.globalAlpha = on ? 0.22 : 0.08;
+      ctx.fillRect(PX(e[1]), PY(0), 9 * g.ts, 5 * g.ts);
+      ctx.globalAlpha = 1; ctx.strokeStyle = cAc; ctx.lineWidth = on ? 2 : 1;
+      ctx.strokeRect(PX(e[1]), PY(0), 9 * g.ts, 5 * g.ts);
+      ctx.fillStyle = cFg; ctx.globalAlpha = 0.6; ctx.font = '600 12px "IBM Plex Sans KR", sans-serif';
+      ctx.fillText(e[0], PX(e[1]) + 4, PY(5) - 6); ctx.globalAlpha = 1;
+    });
+
+    var u = s / 512 + P.bu, v = t / 256 + 0.03125;
+    var tx = u * 32 - 0.5, ty = v * 16 - 0.5;
+    var fx = Math.floor(tx), fy = Math.floor(ty);
+    ctx.strokeStyle = cFg; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+    ctx.strokeRect(PX(fx), PY(fy), 2 * g.ts, 2 * g.ts); ctx.setLineDash([]);
+    ctx.fillStyle = cAc; ctx.beginPath(); ctx.arc(PX(u * 32), PY(v * 16), 4.5, 0, 6.2832); ctx.fill();
+
+    rd.textContent =
+      '폴리   = ' + P.name + (P.name === 'A' ? '  (s < 128)' : '  (s ≥ 128)') + '\n' +
+      'u      = s/512 + ' + P.bs + ' = ' + u.toFixed(6) + '\n' +
+      'v      = t/256 + 0.03125 = ' + v.toFixed(6) + '\n' +
+      '텍셀 x = u×32 − 0.5 = ' + tx.toFixed(2) + '\n' +
+      '텍셀 y = v×16 − 0.5 = ' + ty.toFixed(2);
+  }
+
+  function pick(ev){
+    var r = cv.getBoundingClientRect(), g = geo(cv.clientWidth);
+    var x = ev.clientX - r.left, y = ev.clientY - r.top;
+    if (y < TOP - 4 || y > TOP + g.wh + 4) return;
+    sIn.value = Math.max(0, Math.min(256, Math.round((x - M) / g.k)));
+    tIn.value = Math.max(0, Math.min(64, Math.round(64 - (y - TOP) / g.k)));
+    draw();
+  }
+  cv.addEventListener('pointerdown', function(ev){ pick(ev); });
+  cv.addEventListener('pointermove', function(ev){ if (ev.buttons & 1) pick(ev); });
+  [sIn, tIn].forEach(function(e){ e.addEventListener('input', draw); });
+  window.addEventListener('resize', draw);
+  try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw); } catch (e) {}
+  try { new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) {}
+  draw();
+})();
+</script>
+
+</body>
+</html>
