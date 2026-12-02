@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CPU Software Occlusion Culling — Deep Technical Analysis</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f8f9fb;
+    --surface2: #f0f2f5;
+    --border: #d8dce3;
+    --text: #1a1a2e;
+    --text-dim: #6b7280;
+    --accent: #2563eb;
+    --accent2: #16a34a;
+    --accent3: #7c3aed;
+    --accent4: #dc2626;
+    --accent5: #d97706;
+    --code-bg: #f3f4f6;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.7;
+    padding: 0;
+  }
+
+  /* ── Hero ── */
+  .hero {
+    background: linear-gradient(135deg, #eef2ff 0%, #f8f9fb 50%, #f0f0ff 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 80px 40px 60px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    top: -50%; left: -50%;
+    width: 200%; height: 200%;
+    background: radial-gradient(circle at 30% 50%, rgba(37,99,235,0.06) 0%, transparent 50%),
+                radial-gradient(circle at 70% 50%, rgba(124,58,237,0.04) 0%, transparent 50%);
+    pointer-events: none;
+  }
+  .hero h1 {
+    font-size: 2.6em;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 12px;
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    position: relative;
+  }
+  .hero .subtitle {
+    font-size: 1.15em;
+    color: var(--text-dim);
+    position: relative;
+  }
+
+  /* ── Layout ── */
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 40px 32px 80px;
+  }
+
+  /* ── Sections ── */
+  .section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 36px 40px;
+    margin-bottom: 28px;
+    position: relative;
+  }
+  .section::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 24px; right: 24px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(37,99,235,0.25), transparent);
+  }
+
+  h2 {
+    font-size: 1.7em;
+    font-weight: 700;
+    margin-bottom: 24px;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  h2 .icon {
+    font-size: 0.85em;
+    width: 40px; height: 40px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(37,99,235,0.08);
+    border-radius: 10px;
+    flex-shrink: 0;
+  }
+  h2.purple { color: var(--accent3); }
+  h2.purple .icon { background: rgba(124,58,237,0.1); }
+  h2.green { color: var(--accent2); }
+  h2.green .icon { background: rgba(22,163,74,0.1); }
+
+  h3 {
+    font-size: 1.15em;
+    font-weight: 600;
+    margin: 28px 0 12px;
+    color: var(--text);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  h3:first-child { margin-top: 0; }
+
+  h4 {
+    font-size: 1em;
+    font-weight: 600;
+    margin: 20px 0 8px;
+    color: var(--accent5);
+  }
+
+  p { margin-bottom: 14px; }
+
+  ul, ol {
+    margin: 10px 0 16px 24px;
+  }
+  li {
+    margin-bottom: 6px;
+  }
+  li::marker {
+    color: var(--accent);
+  }
+
+  strong { color: #111827; font-weight: 600; }
+
+  a {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+    transition: border-color 0.2s;
+  }
+  a:hover { border-bottom-color: var(--accent); }
+
+  /* ── Code ── */
+  code {
+    font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', Consolas, monospace;
+    font-size: 0.88em;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 2px 7px;
+    color: #b45309;
+  }
+
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin: 16px 0;
+    overflow-x: auto;
+    line-height: 1.55;
+  }
+  pre code {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 0.85em;
+    color: var(--text);
+  }
+
+  .keyword { color: #dc2626; }
+  .type { color: #7c3aed; }
+  .comment { color: #6b7280; font-style: italic; }
+  .string { color: #16a34a; }
+  .number { color: #d97706; }
+  .func { color: #7c3aed; }
+
+  /* ── Tables ── */
+  .table-wrap {
+    overflow-x: auto;
+    margin: 16px 0;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92em;
+  }
+  thead {
+    background: rgba(37,99,235,0.06);
+  }
+  th {
+    text-align: left;
+    padding: 12px 16px;
+    font-weight: 600;
+    color: var(--accent);
+    border-bottom: 2px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(37,99,235,0.03); }
+
+  .highlight-row td {
+    background: rgba(22,163,74,0.06);
+  }
+
+  /* ── Callout Boxes ── */
+  .callout {
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin: 18px 0;
+    border-left: 4px solid;
+    font-size: 0.95em;
+  }
+  .callout-blue {
+    background: rgba(37,99,235,0.05);
+    border-left-color: var(--accent);
+  }
+  .callout-green {
+    background: rgba(22,163,74,0.05);
+    border-left-color: var(--accent2);
+  }
+  .callout-purple {
+    background: rgba(124,58,237,0.05);
+    border-left-color: var(--accent3);
+  }
+  .callout-orange {
+    background: rgba(217,119,6,0.05);
+    border-left-color: var(--accent5);
+  }
+  .callout-red {
+    background: rgba(220,38,38,0.05);
+    border-left-color: var(--accent4);
+  }
+  .callout strong:first-child {
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  /* ── Pipeline Diagrams ── */
+  .pipeline {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 20px 0;
+  }
+  .pipeline-step {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 20px;
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .pipeline-step:not(:last-child)::after {
+    content: '▼';
+    position: absolute;
+    bottom: -15px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--text-dim);
+    font-size: 0.7em;
+    z-index: 1;
+  }
+  .pipeline-step { margin-bottom: 10px; }
+  .step-num {
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: 700;
+    font-size: 0.8em;
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .pipeline-step.purple-step .step-num { background: var(--accent3); }
+  .pipeline-step.green-step .step-num { background: var(--accent2); }
+
+  /* ── Diagram: Tile visual ── */
+  .tile-diagram {
+    display: grid;
+    gap: 2px;
+    margin: 16px auto;
+    width: fit-content;
+  }
+  .tile-cell {
+    width: 16px; height: 16px;
+    border-radius: 2px;
+    font-size: 7px;
+    display: flex; align-items: center; justify-content: center;
+    color: rgba(0,0,0,0.6);
+    font-weight: 600;
+  }
+  .layer0 { background: rgba(37,99,235,0.25); }
+  .layer1 { background: rgba(124,58,237,0.3); }
+  .layer-legend {
+    display: flex; gap: 20px; justify-content: center; margin: 10px 0;
+    font-size: 0.88em; color: var(--text-dim);
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 12px; height: 12px;
+    border-radius: 3px;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+
+  /* ── Metric Cards ── */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    margin: 20px 0;
+  }
+  .metric {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    text-align: center;
+  }
+  .metric-value {
+    font-size: 1.8em;
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .metric-label {
+    font-size: 0.82em;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+
+  /* ── TOC ── */
+  .toc {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px 36px;
+    margin-bottom: 28px;
+  }
+  .toc h2 { font-size: 1.1em; margin-bottom: 16px; }
+  .toc-columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 40px;
+  }
+  .toc a {
+    display: block;
+    padding: 5px 0;
+    color: var(--text-dim);
+    font-size: 0.92em;
+    transition: color 0.2s;
+  }
+  .toc a:hover { color: var(--accent); }
+  .toc a .toc-num {
+    color: var(--accent);
+    font-weight: 600;
+    margin-right: 8px;
+    font-size: 0.85em;
+  }
+  .toc a.purple-link .toc-num { color: var(--accent3); }
+
+  /* ── Responsive ── */
+  @media (max-width: 768px) {
+    .hero { padding: 50px 20px 40px; }
+    .hero h1 { font-size: 1.8em; }
+    .container { padding: 20px 16px 60px; }
+    .section { padding: 24px 20px; }
+    .toc-columns { grid-template-columns: 1fr; }
+    .metrics { grid-template-columns: 1fr 1fr; }
+  }
+
+  /* ── VS divider ── */
+  .vs-divider {
+    text-align: center;
+    padding: 30px 0;
+    font-size: 2em;
+    font-weight: 900;
+    color: var(--accent4);
+    letter-spacing: 0.1em;
+    text-shadow: 0 0 40px rgba(220,38,38,0.2);
+  }
+</style>
+</head>
+<body>
+
+<!-- ════════════════ HERO ════════════════ -->
+<div class="hero">
+  <h1>CPU Software Occlusion Culling</h1>
+  <div class="subtitle">UE4 Software Occlusion vs. Intel Masked Occlusion Culling — 내부 구현 심층 분석</div>
+</div>
+
+<div class="container">
+
+<!-- ════════════════ TOC ════════════════ -->
+<nav class="toc">
+  <h2><span class="icon">📑</span> 목차</h2>
+  <div class="toc-columns">
+    <div>
+      <a href="#ue4-overview"><span class="toc-num">1.1</span>UE4 — 개요 &amp; 목적</a>
+      <a href="#ue4-pipeline"><span class="toc-num">1.2</span>UE4 — 파이프라인</a>
+      <a href="#ue4-buffer"><span class="toc-num">1.3</span>UE4 — 버퍼 해상도 &amp; 포맷</a>
+      <a href="#ue4-selection"><span class="toc-num">1.4</span>UE4 — Occluder / Occludee 선별</a>
+      <a href="#ue4-raster"><span class="toc-num">1.5</span>UE4 — 래스터라이제이션</a>
+      <a href="#ue4-simd"><span class="toc-num">1.6</span>UE4 — SIMD 사용</a>
+      <a href="#ue4-query"><span class="toc-num">1.7</span>UE4 — 오클루전 쿼리</a>
+      <a href="#ue4-summary"><span class="toc-num">1.8</span>UE4 — 특성 요약</a>
+    </div>
+    <div>
+      <a href="#intel-overview" class="purple-link"><span class="toc-num">2.1</span>Intel — 개요 &amp; 핵심 아이디어</a>
+      <a href="#intel-data" class="purple-link"><span class="toc-num">2.2</span>Intel — 핵심 자료구조</a>
+      <a href="#intel-twolayer" class="purple-link"><span class="toc-num">2.3</span>Intel — 2-Layer Masked Depth</a>
+      <a href="#intel-update" class="purple-link"><span class="toc-num">2.4</span>Intel — 타일 업데이트 알고리즘</a>
+      <a href="#intel-raster" class="purple-link"><span class="toc-num">2.5</span>Intel — 래스터라이제이션</a>
+      <a href="#intel-simd" class="purple-link"><span class="toc-num">2.6</span>Intel — SIMD 최적화</a>
+      <a href="#intel-query" class="purple-link"><span class="toc-num">2.7</span>Intel — 오클루전 쿼리</a>
+      <a href="#compare"><span class="toc-num">3</span>비교 요약</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ╔══════════════════════════════════════════════════════════════╗
+     ║                   UE4 SOFTWARE OCCLUSION                    ║
+     ╚══════════════════════════════════════════════════════════════╝ -->
+
+<!-- ── 1.1 Overview ── -->
+<section class="section" id="ue4-overview">
+  <h2><span class="icon">🎮</span> 1.1 &nbsp;UE4 — 개요 &amp; 목적</h2>
+
+  <p>UE4의 Software Occlusion Culling은 <strong>HW occlusion query가 없는 플랫폼</strong>(주로 OpenGL ES 2.0 모바일)을 위한 CPU 사이드 폴백 시스템이다.
+  UE4.15에서 도입되어 4.27까지 유지되었고, <strong>UE5에서 삭제</strong>되었다 (Nanite의 HZB로 대체).</p>
+
+  <p>아티스트가 지정한 Occluder 메시를 <strong>저해상도 CPU depth buffer</strong>에 래스터라이즈한 뒤,
+  나머지 오브젝트의 바운딩 박스를 그 버퍼에 대해 테스트하는 단순한 2-phase 구조.</p>
+
+  <h3>소스 파일</h3>
+  <div class="callout callout-blue">
+    <code>Engine/Source/Runtime/Renderer/Private/</code>
+    <ul style="margin-top:8px;">
+      <li><code>SceneSoftwareOcclusion.cpp</code> — 메인 구현: CPU 래스터라이저, 오클루전 쿼리</li>
+      <li><code>SceneSoftwareOcclusion.h</code> — 선언부</li>
+      <li><code>SceneOcclusion.cpp</code> — HW / SW 오클루전 선택 분기점</li>
+    </ul>
+  </div>
+
+  <h3>CVar</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>변수</th><th>설명</th></tr></thead>
+      <tbody>
+        <tr><td><code>r.SO.Enable</code></td><td>마스터 on/off</td></tr>
+        <tr><td><code>r.SO.MaxBufferSize</code></td><td>depth buffer 최대 해상도 (기본 256)</td></tr>
+        <tr><td><code>r.SO.VisualizeBuffer</code></td><td>디버그 시각화</td></tr>
+        <tr><td><code>r.SO.MaxOccluderNum</code></td><td>프레임당 최대 occluder 수</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ── 1.2 Pipeline ── -->
+<section class="section" id="ue4-pipeline">
+  <h2><span class="icon">⚙️</span> 1.2 &nbsp;UE4 — 파이프라인</h2>
+
+  <p>InitViews 단계에서 CPU가 실행하는 엄격한 2-phase 구조:</p>
+
+  <div class="pipeline">
+    <div class="pipeline-step">
+      <span class="step-num">1</span>
+      <div>
+        <strong>Occluder Collection</strong><br>
+        Frustum culling 통과한 프리미티브 스캔 → <code>LOD For Occluder Mesh</code>로 지정된 메시 수집 →
+        화면 점유율 순 정렬 → <code>r.SO.MaxOccluderNum</code>으로 캡
+      </div>
+    </div>
+    <div class="pipeline-step">
+      <span class="step-num">2</span>
+      <div>
+        <strong>Occluder Rasterization</strong><br>
+        각 occluder 메시의 LOD 삼각형 데이터 → Model→World→Clip→Screen 변환 →
+        backface cull + near plane clip → <strong>스캔라인 래스터라이즈</strong>로 CPU depth buffer에 기록
+      </div>
+    </div>
+    <div class="pipeline-step">
+      <span class="step-num">3</span>
+      <div>
+        <strong>Occludee Testing</strong><br>
+        각 프리미티브의 AABB → 화면 투영 → 바운딩 렉트 → depth buffer 대비 테스트 →
+        전부 가려지면 <strong>OCCLUDED</strong>, 하나라도 보이면 <strong>VISIBLE</strong>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout callout-green">
+    <strong>💡 Latency = 0</strong>
+    HW occlusion query와 달리 같은 프레임에서 즉시 결과를 얻는다. GPU readback 대기 없음.
+  </div>
+</section>
+
+<!-- ── 1.3 Buffer ── -->
+<section class="section" id="ue4-buffer">
+  <h2><span class="icon">📐</span> 1.3 &nbsp;UE4 — 버퍼 해상도 &amp; 포맷</h2>
+
+  <div class="metrics">
+    <div class="metric">
+      <div class="metric-value">256²</div>
+      <div class="metric-label">기본 해상도 (px)</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">float</div>
+      <div class="metric-label">픽셀당 포맷 (1/W)</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">256 KB</div>
+      <div class="metric-label">메모리 사용량</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">0.0</div>
+      <div class="metric-label">Clear 값 (1/∞)</div>
+    </div>
+  </div>
+
+  <ul>
+    <li>화면 해상도를 aspect ratio 유지하면서 축소, <code>r.SO.MaxBufferSize</code>로 캡</li>
+    <li><code>float[]</code> 플랫 배열 — 각 픽셀에 <strong>1/W</strong>(reciprocal clip-space W) 저장</li>
+    <li>의도적으로 극단적 저해상도 → precision 포기, speed 획득</li>
+  </ul>
+</section>
+
+<!-- ── 1.4 Selection ── -->
+<section class="section" id="ue4-selection">
+  <h2><span class="icon">🎯</span> 1.4 &nbsp;UE4 — Occluder / Occludee 선별</h2>
+
+  <h3>Occluder</h3>
+  <ul>
+    <li><strong>LOD 기반 지정</strong> — 메시 Details 패널에서 <code>LOD For Occluder Mesh</code> 설정. LOD2~3 같은 단순 메시 권장</li>
+    <li><strong>Opaque Static Mesh만</strong> 가능. Translucent, Masked, Skeletal 제외</li>
+    <li>투영 화면 면적 순으로 정렬 → 큰 것부터 처리 → <code>MaxOccluderNum</code>에서 컷</li>
+  </ul>
+
+  <h3>Occludee</h3>
+  <ul>
+    <li>Frustum culling 통과한 <strong>모든 프리미티브</strong>가 후보</li>
+    <li><strong>AABB</strong>를 화면에 투영 → 2D 바운딩 렉트 + 최소 depth(가장 가까운 꼭짓점)로 표현</li>
+  </ul>
+</section>
+
+<!-- ── 1.5 Rasterization ── -->
+<section class="section" id="ue4-raster">
+  <h2><span class="icon">▦</span> 1.5 &nbsp;UE4 — 래스터라이제이션 알고리즘</h2>
+
+  <p>전통적인 <strong>scanline triangle rasterization</strong>:</p>
+
+  <h4>① Vertex Transform</h4>
+  <p>Local → World → Clip (VP 행렬) → NDC (perspective divide) → Screen (viewport transform, 저해상도 버퍼 좌표)</p>
+
+  <h4>② Triangle Setup</h4>
+  <ul>
+    <li>Screen-space edge cross product로 <strong>backface cull</strong></li>
+    <li>Near plane 걸치는 삼각형 <strong>클리핑</strong> (추가 삼각형 생성 가능)</li>
+    <li>삼각형의 screen-space AABB 계산, 버퍼 범위로 클램프</li>
+  </ul>
+
+  <h4>③ Scanline Fill</h4>
+  <pre><code><span class="comment">// 꼭짓점을 Y 좌표로 정렬 (v0=top, v2=bottom)</span>
+<span class="comment">// 중간 꼭짓점에서 flat-bottom / flat-top 삼각형으로 분할</span>
+
+<span class="keyword">for</span> each scanline row:
+    left, right = edge intercepts  <span class="comment">// incremental stepping</span>
+    <span class="keyword">for</span> each pixel <span class="keyword">in</span> [left, right]:
+        depth = interpolate_1_over_W(scanline)
+        <span class="keyword">if</span> depth &gt; buffer[pixel]:   <span class="comment">// 1/W가 클수록 가까움</span>
+            buffer[pixel] = depth   <span class="comment">// closer wins</span></code></pre>
+
+  <div class="callout callout-orange">
+    <strong>⚠️ Hierarchical Z 없음</strong>
+    Intel MOC과 달리 타일/계층 구조가 전혀 없다. 버퍼 자체가 충분히 작아서 (256²) brute-force per-pixel이 용납되는 설계.
+  </div>
+</section>
+
+<!-- ── 1.6 SIMD ── -->
+<section class="section" id="ue4-simd">
+  <h2><span class="icon">🔢</span> 1.6 &nbsp;UE4 — SIMD 사용</h2>
+
+  <div class="callout callout-red">
+    <strong>거의 스칼라</strong>
+    ARM 모바일 포터빌리티가 목표라서 SSE/AVX intrinsics를 래스터라이제이션 루프에 사용하지 않는다.
+    <code>FMatrix</code>/<code>FVector</code>의 플랫폼 SIMD math는 간접적으로 쓰이지만, 핵심 inner loop은 순수 C++ float 연산.
+  </div>
+</section>
+
+<!-- ── 1.7 Query ── -->
+<section class="section" id="ue4-query">
+  <h2><span class="icon">🔍</span> 1.7 &nbsp;UE4 — 오클루전 쿼리</h2>
+
+  <div class="pipeline">
+    <div class="pipeline-step">
+      <span class="step-num">1</span>
+      <div>
+        <strong>AABB 투영</strong><br>
+        바운딩 박스 8개 꼭짓점 → 화면 투영 → 2D 바운딩 렉트(min/max X,Y) + 최소 depth (가장 가까운 corner의 1/W)
+      </div>
+    </div>
+    <div class="pipeline-step">
+      <span class="step-num">2</span>
+      <div>
+        <strong>렉트 vs 버퍼 테스트</strong><br>
+        렉트 안의 각 픽셀: buffer depth가 occludee보다 가까우면 → 그 픽셀은 가려짐<br>
+        <strong>하나라도</strong> 가려지지 않으면 → 즉시 VISIBLE (conservative early-out)
+      </div>
+    </div>
+    <div class="pipeline-step">
+      <span class="step-num">3</span>
+      <div>
+        <strong>결과</strong><br>
+        렉트의 모든 픽셀이 가려지면 → <strong>OCCLUDED</strong> → 렌더링 스킵<br>
+        저해상도 + AABB 근사로 인해 <em>visible인데 occluded로 판정</em>되는 false positive는 없음 (conservative)
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 1.8 Summary ── -->
+<section class="section" id="ue4-summary">
+  <h2><span class="icon">📊</span> 1.8 &nbsp;UE4 — 특성 요약</h2>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>항목</th><th>값</th></tr></thead>
+      <tbody>
+        <tr><td>타겟 플랫폼</td><td>모바일 (ES 2.0), HW occlusion query 없는 플랫폼</td></tr>
+        <tr><td>버퍼 해상도</td><td>256×256 (기본, 설정 가능)</td></tr>
+        <tr><td>버퍼 포맷</td><td>float per pixel (1/W depth)</td></tr>
+        <tr><td>메모리</td><td>~256 KB</td></tr>
+        <tr><td>래스터라이제이션</td><td>Scanline, per-pixel, scalar</td></tr>
+        <tr><td>SIMD</td><td>최소 (플랫폼 math 라이브러리만)</td></tr>
+        <tr><td>Hierarchical Z</td><td>없음</td></tr>
+        <tr><td>Occluder 선별</td><td>LOD 기반, 아티스트 지정</td></tr>
+        <tr><td>Occludee 테스트</td><td>투영 바운딩 렉트 vs depth buffer</td></tr>
+        <tr><td>레이턴시</td><td>0 프레임 (즉시 결과)</td></tr>
+        <tr><td>멀티스레딩</td><td>async task 가능, 래스터라이저 자체는 단일 스레드</td></tr>
+        <tr><td>UE5</td><td>삭제됨 (Nanite HZB로 대체)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ═══════════════ VS DIVIDER ═══════════════ -->
+<div class="vs-divider">— VS —</div>
+
+<!-- ╔══════════════════════════════════════════════════════════════╗
+     ║               INTEL MASKED OCCLUSION CULLING                ║
+     ╚══════════════════════════════════════════════════════════════╝ -->
+
+<!-- ── 2.1 Overview ── -->
+<section class="section" id="intel-overview">
+  <h2 class="purple"><span class="icon">🧠</span> 2.1 &nbsp;Intel — 개요 &amp; 핵심 아이디어</h2>
+
+  <p>Intel의 <strong>Masked Software Occlusion Culling (MOC)</strong>은 HPG 2016에서 발표된 고성능 CPU 오클루전 컬링 라이브러리다.
+  저자: Jon Hasselgren, Magnus Andersson, Tomas Akenine-Möller (Intel).</p>
+
+  <p>오픈소스: <a href="https://github.com/GameTechDev/MaskedOcclusionCulling" target="_blank">GitHub — GameTechDev/MaskedOcclusionCulling</a> (Apache 2.0)</p>
+
+  <div class="callout callout-purple">
+    <strong>🔑 핵심 혁신: Masked Hierarchical Depth Buffer</strong>
+    풀 per-pixel depth buffer 대신, 서브타일(8×4=32px)마다 <strong>depth 값 2개 + 32비트 커버리지 마스크</strong>만 저장.
+    Per-pixel depth를 coverage로부터 분리(decouple)한 것이 핵심.
+  </div>
+
+  <p>이 압축 표현이 가능하게 하는 것:</p>
+  <ul>
+    <li><strong>SIMD 비교 한 번</strong>으로 타일 전체 reject → 극도로 효율적인 계층적 컬링</li>
+    <li><strong>Feed-forward 업데이트</strong> — depth test → write 피드백 루프 불필요</li>
+    <li>풀 depth buffer 대비 <strong>~10× 적은 메모리</strong></li>
+    <li>풀 Z-buffer 대비 <strong>98% 컬링 정확도</strong>, 기존 HiZ 대비 <strong>~3× 빠름</strong></li>
+  </ul>
+</section>
+
+<!-- ── 2.2 Data Structures ── -->
+<section class="section" id="intel-data">
+  <h2 class="purple"><span class="icon">🧱</span> 2.2 &nbsp;Intel — 핵심 자료구조</h2>
+
+  <h3>ZTile (Masked Hierarchical Z-Buffer Entry)</h3>
+
+  <pre><code><span class="keyword">struct</span> <span class="type">ZTile</span> {
+    <span class="type">__mw</span>  mZMin[<span class="number">2</span>];   <span class="comment">// 2개 depth layer: [0]=near/reference, [1]=far/active</span>
+    <span class="type">__mwi</span> mMask;       <span class="comment">// per-pixel 비트마스크: 0=layer0, 1=layer1</span>
+};</code></pre>
+
+  <p><code>__mw</code>는 플랫폼 SIMD float 타입. 각 SIMD lane = 하나의 <strong>서브타일</strong>.</p>
+
+  <h3>타일 / 서브타일 크기</h3>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>ISA</th><th>SIMD 폭</th><th>타일 크기</th><th>서브타일</th><th>서브타일 / 타일</th></tr></thead>
+      <tbody>
+        <tr><td>SSE (128-bit)</td><td>4 lanes</td><td><strong>32×4</strong> px</td><td>8×4 px</td><td>4×1</td></tr>
+        <tr class="highlight-row"><td>AVX2 (256-bit)</td><td>8 lanes</td><td><strong>32×8</strong> px</td><td>8×4 px</td><td>4×2</td></tr>
+        <tr><td>AVX-512 (512-bit)</td><td>16 lanes</td><td><strong>32×16</strong> px</td><td>8×4 px</td><td>4×4</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>서브타일 당 저장 데이터</h3>
+
+  <div class="callout callout-purple">
+    <strong>8×4 = 32 pixels 를 단 12 bytes 로 표현:</strong>
+    <ul style="margin-top:8px;">
+      <li><code>zMin[0]</code> — 1 float: "near" depth layer (conservative 최소 거리)</li>
+      <li><code>zMin[1]</code> — 1 float: "active" layer (새 삼각형 depth 추적)</li>
+      <li><code>mMask</code> — 32 bits: 각 비트 = 해당 픽셀이 layer 0(bit=0) or layer 1(bit=1)</li>
+    </ul>
+  </div>
+
+  <h3>메모리 사용량 (AVX2, 1080p)</h3>
+
+  <div class="metrics">
+    <div class="metric">
+      <div class="metric-value">8,100</div>
+      <div class="metric-label">타일 수 (60×135)</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">96 B</div>
+      <div class="metric-label">타일당 메모리</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">~778 KB</div>
+      <div class="metric-label">전체 버퍼</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">~8 MB</div>
+      <div class="metric-label">풀 depth buffer (비교)</div>
+    </div>
+  </div>
+</section>
+
+<!-- ── 2.3 Two-Layer ── -->
+<section class="section" id="intel-twolayer">
+  <h2 class="purple"><span class="icon">📦</span> 2.3 &nbsp;Intel — 2-Layer Masked Depth 표현</h2>
+
+  <p>이게 이 시스템의 <strong>진짜 핵심</strong>이다. 하나의 서브타일(8×4 = 32px)을 보자:</p>
+
+  <!-- Tile visual -->
+  <div style="text-align:center; margin: 24px 0;">
+    <div class="tile-diagram" style="grid-template-columns: repeat(8, 16px); display:inline-grid;">
+      <div class="tile-cell layer0">0</div><div class="tile-cell layer0">0</div><div class="tile-cell layer1">1</div><div class="tile-cell layer1">1</div><div class="tile-cell layer1">1</div><div class="tile-cell layer0">0</div><div class="tile-cell layer0">0</div><div class="tile-cell layer0">0</div>
+      <div class="tile-cell layer0">0</div><div class="tile-cell layer1">1</div><div class="tile-cell layer1">1</div><div class="tile-cell layer1">1</div><div class="tile-cell layer1">1</div><div class="tile-cell layer1">1</div><div class="tile-cell layer0">0</div><div class="tile-cell layer0">0</div>
+      <div class="tile-cell layer0">0</div><div class="tile-cell layer0">0</div><div class="tile-cell layer1">1</div><div class="tile-cell layer1">1</div><div class="tile-cell layer1">1</div><div class="tile-cell layer1">1</div><div class="tile-cell layer0">0</div><div class="tile-cell layer0">0</div>
+      <div class="tile-cell layer0">0</div><div class="tile-cell layer0">0</div><div class="tile-cell layer0">0</div><div class="tile-cell layer1">1</div><div class="tile-cell layer1">1</div><div class="tile-cell layer0">0</div><div class="tile-cell layer0">0</div><div class="tile-cell layer0">0</div>
+    </div>
+    <div class="layer-legend">
+      <span><span class="legend-dot layer0"></span>Layer 0 — zMin[0] (near)</span>
+      <span><span class="legend-dot layer1"></span>Layer 1 — zMin[1] (active)</span>
+    </div>
+  </div>
+
+  <h3>진화 과정</h3>
+
+  <pre><code><span class="comment">// ① 초기 상태</span>
+zMin[<span class="number">0</span>] = FAR,  zMin[<span class="number">1</span>] = FAR,  mask = <span class="number">0x00000000</span>  <span class="comment">// 전부 layer 0</span>
+
+<span class="comment">// ② 삼각형 A 도착 (depth=d₁, 일부 픽셀 커버)</span>
+mask |= coverageA               <span class="comment">// 커버된 픽셀 → layer 1</span>
+zMin[<span class="number">1</span>] = d₁
+
+<span class="comment">// ③ 삼각형 B 도착 (depth=d₂, 다른 픽셀 추가 커버)</span>
+mask |= coverageB
+zMin[<span class="number">1</span>] = min(zMin[<span class="number">1</span>], d₂)
+
+<span class="comment">// ④ mask가 전부 1이 되면 (타일 완전 커버!) → COLLAPSE</span>
+zMin[<span class="number">0</span>] = zMin[<span class="number">1</span>]              <span class="comment">// promote: near layer 갱신</span>
+zMin[<span class="number">1</span>] = FLT_MAX               <span class="comment">// reset</span>
+mask    = <span class="number">0x00000000</span>            <span class="comment">// reset → 다음 layer 준비</span></code></pre>
+
+  <div class="callout callout-green">
+    <strong>💡 핵심 인사이트</strong>
+    이 과정이 반복되면서 <code>zMin[0]</code>이 점점 조여든다.
+    <strong>별도의 mip chain이나 HiZ 구조 없이</strong>, 2-layer mask 자체가 implicit hierarchical culling을 제공한다.
+    <ul style="margin-top:8px;">
+      <li><strong>Level 0 (서브타일)</strong>: <code>zMin[0]</code> 하나로 32픽셀을 한꺼번에 reject</li>
+      <li><strong>Level 1 (타일)</strong>: <code>movemask_ps</code> 하나로 모든 서브타일 동시 체크 → 128~256픽셀 한방 reject</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ── 2.4 Tile Update ── -->
+<section class="section" id="intel-update">
+  <h2 class="purple"><span class="icon">🔄</span> 2.4 &nbsp;Intel — 타일 업데이트 알고리즘</h2>
+
+  <p>두 가지 모드가 있다:</p>
+
+  <h3>Quick Mask (기본값, HPG 2016 논문)</h3>
+  <pre><code><span class="type">FORCE_INLINE</span> <span class="keyword">void</span> <span class="func">UpdateTileQuick</span>(<span class="type">int</span> tileIdx,
+    <span class="keyword">const</span> <span class="type">__mwi</span> &amp;coverage, <span class="keyword">const</span> <span class="type">__mw</span> &amp;zTriv)</code></pre>
+
+  <div class="pipeline">
+    <div class="pipeline-step purple-step">
+      <span class="step-num">1</span>
+      <div><strong>Early depth cull</strong> — <code>zTriv</code>가 <code>zMin[0]</code> 뒤에 있으면 → 서브타일 스킵 (기존 근거리 지오메트리 뒤)</div>
+    </div>
+    <div class="pipeline-step purple-step">
+      <span class="step-num">2</span>
+      <div><strong>Distance heuristic</strong> — <code>2·zMin[1] − (zTriv + zMin[0]) &lt; 0</code> 이면 incoming이 훨씬 가까움 → layer 1 폐기하고 새로 시작</div>
+    </div>
+    <div class="pipeline-step purple-step">
+      <span class="step-num">3</span>
+      <div><strong>Mask update</strong> — <code>mask |= coverage</code>. 전부 1이면 → promote &amp; reset</div>
+    </div>
+    <div class="pipeline-step purple-step">
+      <span class="step-num">4</span>
+      <div><strong>zMin[1] update</strong> — <code>zMin[1] = min(zMin[1], zTriv)</code></div>
+    </div>
+  </div>
+
+  <h3>Accurate Mask (2015 HW 논문 기반)</h3>
+  <ul>
+    <li>incoming 삼각형을 <strong>양쪽 layer 모두</strong>에 대해 독립 테스트</li>
+    <li>세 depth 값(zMin[0], zMin[1], zTriv) 사이의 거리를 계산하여 최적 layer 결정</li>
+    <li>필요하면 layer swap</li>
+    <li>더 정밀하지만 비교 연산이 많아서 느림</li>
+  </ul>
+</section>
+
+<!-- ── 2.5 Rasterization ── -->
+<section class="section" id="intel-raster">
+  <h2 class="purple"><span class="icon">🔺</span> 2.5 &nbsp;Intel — 래스터라이제이션</h2>
+
+  <h3>SIMD 배치 처리</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>ISA</th><th>동시 삼각형 수</th><th>설명</th></tr></thead>
+      <tbody>
+        <tr><td>SSE</td><td><strong>4</strong></td><td>각 128-bit lane = 1 triangle</td></tr>
+        <tr class="highlight-row"><td>AVX2</td><td><strong>8</strong></td><td><code>_mm256_i32gather_ps</code>로 vertex gather</td></tr>
+        <tr><td>AVX-512</td><td><strong>16</strong></td><td>native mask register 활용</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>파이프라인</h3>
+
+  <div class="pipeline">
+    <div class="pipeline-step purple-step">
+      <span class="step-num">1</span>
+      <div>
+        <strong>Vertex Transform &amp; Projection</strong><br>
+        4×4 행렬 변환 (optional) → <code>rcpW = 1/w</code> →
+        screenX/Y = NDC × halfSize + center → depth = 1/w
+      </div>
+    </div>
+    <div class="pipeline-step purple-step">
+      <span class="step-num">2</span>
+      <div>
+        <strong>Backface Cull &amp; Frustum Clip</strong><br>
+        Screen-space edge cross product → winding test (CW = backface, 설정 가능)<br>
+        5-plane frustum test → 완전 외부 → kill / 걸침 → Sutherland-Hodgman 클리핑
+      </div>
+    </div>
+    <div class="pipeline-step purple-step">
+      <span class="step-num">3</span>
+      <div>
+        <strong>Edge Event Scanline Traversal</strong><br>
+        꼭짓점 Y 정렬 → 타일 행 단위 순회 → 각 행에서 left/right edge event (X 위치) 계산
+      </div>
+    </div>
+    <div class="pipeline-step purple-step">
+      <span class="step-num">4</span>
+      <div>
+        <strong>Coverage 계산 (비트 시프트!)</strong><br>
+        32px 너비의 타일 행 커버리지를 비트 연산으로 한방에 계산 — 아래 참조
+      </div>
+    </div>
+    <div class="pipeline-step purple-step">
+      <span class="step-num">5</span>
+      <div>
+        <strong>Depth Interpolation &amp; Tile Update</strong><br>
+        depth plane equation: <code>z(x,y) = z0 + dx·x + dy·y</code><br>
+        SIMD로 모든 서브타일 depth 동시 계산 → <code>UpdateTileQuick</code> 호출
+      </div>
+    </div>
+  </div>
+
+  <h3>커버리지 비트 시프트 — 이게 진짜 핵심</h3>
+
+  <pre><code><span class="comment">// 32-pixel 너비 타일의 한 행 커버리지를, 픽셀 루프 없이 계산:</span>
+
+<span class="type">__mwi</span> mask = <span class="func">_mmw_sllv_ones</span>(left);
+<span class="comment">//   0xFFFFFFFF를 left만큼 왼쪽 시프트</span>
+<span class="comment">//   → bit [left..31] = 1  (왼쪽 엣지 이후 전부 ON)</span>
+
+mask = <span class="func">_mmw_andnot_epi32</span>(<span class="func">_mmw_sllv_ones</span>(right), mask);
+<span class="comment">//   right 이후 비트를 제거</span>
+<span class="comment">//   → bit [left..right-1] = 1  (삼각형 내부만 ON)</span>
+
+<span class="comment">// 결과: SIMD 명령어 2~3개로 32픽셀 coverage 완성!</span>
+<span class="comment">// 이후 _mmw_transpose_epi8로 8×4 서브타일 레이아웃으로 변환</span></code></pre>
+
+  <div class="callout callout-purple">
+    <strong>Big Triangle 최적화</strong>
+    바운딩 박스가 3타일 이상인 큰 삼각형은 <strong>tight traversal</strong> 발동:
+    행마다 edge event 기반으로 시작/끝 타일을 계산하여 빈 타일을 건너뛴다.
+    얇은 슬리버 삼각형이 많은 빈 타일을 순회하는 것을 방지.
+  </div>
+</section>
+
+<!-- ── 2.6 SIMD ── -->
+<section class="section" id="intel-simd">
+  <h2 class="purple"><span class="icon">⚡</span> 2.6 &nbsp;Intel — SIMD 최적화 상세</h2>
+
+  <p>SIMD는 "나중에 붙인 최적화"가 아니라 <strong>아키텍처의 근간</strong>이다.</p>
+
+  <h3>Multi-ISA 런타임 디스패치</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>ISA</th><th>주요 활용</th></tr></thead>
+      <tbody>
+        <tr><td><strong>SSE2</strong></td><td>Baseline. variable shift는 LUT로 에뮬, blendv는 mask+and/or로 대체</td></tr>
+        <tr><td><strong>SSE4.1</strong></td><td>native <code>_mm_min_epi32</code>, <code>_mm_blendv_ps</code>, <code>_mm_shuffle_epi8</code>, <code>_mm_testz_si128</code></td></tr>
+        <tr class="highlight-row"><td><strong>AVX2</strong></td><td>8-wide. <code>_mm256_i32gather_epi32</code>, <code>_mm256_sllv_epi32</code>, FMA</td></tr>
+        <tr><td><strong>AVX-512</strong></td><td>16-wide. native mask register</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><code>MaskedOcclusionCulling::Create()</code>가 런타임에 CPU 감지 → 최적 경로 선택.</p>
+
+  <h3>핵심 SIMD 테크닉</h3>
+
+  <h4>① 배치 삼각형 처리</h4>
+  <p>N개 삼각형이 전체 파이프라인(transform → project → cull → rasterize)을 <strong>동시에</strong> 통과. 각 SIMD lane = 독립된 삼각형.</p>
+
+  <h4>② Variable Shift 커버리지</h4>
+  <p><code>sllv_ones(offset)</code>으로 <code>0xFFFFFFFF</code>를 lane별로 다른 양만큼 시프트 →
+  32픽셀 행의 coverage를 <strong>per-pixel 루프 없이</strong> SIMD 명령어 몇 개로 생성.</p>
+
+  <h4>③ 동시 Depth Plane 평가</h4>
+  <p>한 타일 안의 모든 서브타일 depth를 <code>z0 + dx·col + dy·row</code> SIMD FMA로 동시 계산.</p>
+
+  <h4>④ Hierarchical Early-Out</h4>
+  <p>per-pixel coverage 계산 <em>전에</em>, 삼각형 max depth vs 타일 <code>zMin[0]</code>을 <code>movemask_ps</code> 하나로 비교.
+  전부 뒤에 있으면 → <strong>타일 전체 스킵</strong>.</p>
+
+  <h4>⑤ 타일 업데이트</h4>
+  <p>mask OR, blendv, comparison 전부 SIMD — hot path에 스칼라 연산 없음.</p>
+</section>
+
+<!-- ── 2.7 Query ── -->
+<section class="section" id="intel-query">
+  <h2 class="purple"><span class="icon">🔎</span> 2.7 &nbsp;Intel — 오클루전 쿼리</h2>
+
+  <h3>TestTriangles()</h3>
+  <p><code>RenderTriangles()</code>와 동일한 파이프라인이지만 <code>TEST_Z = true</code>:</p>
+  <ul>
+    <li>같은 vertex transform, culling, clipping, scanline traversal</li>
+    <li>각 타일에서 buffer update 대신 → 커버된 서브타일의 depth가 visible인지 테스트</li>
+    <li>하나라도 통과 → <strong>VISIBLE</strong> (early-out) / 전부 실패 → <strong>OCCLUDED</strong></li>
+  </ul>
+
+  <h3>TestRect() — 권장</h3>
+  <p>화면공간 <strong>바운딩 렉트 + depth</strong>로 직접 테스트. 훨씬 빠름:</p>
+  <ul>
+    <li>vertex transform, clipping, rasterization 불필요</li>
+    <li>렉트 → 타일 인덱스 직접 매핑 → 겹치는 타일만 depth 비교</li>
+    <li>NDC (-1~+1) 좌표 + clip-space W 값으로 지정</li>
+  </ul>
+
+  <div class="callout callout-green">
+    <strong>💡 Render + Query 인터리브</strong>
+    렌더와 쿼리를 순서 상관없이 섞어서 호출해도 된다. 성능 패널티 없음.
+    BVH 순회하면서 큰 occluder는 렌더, 작은 오브젝트는 즉시 쿼리하는 패턴에 최적.
+  </div>
+
+  <h3>멀티스레딩 &amp; 버퍼 병합</h3>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>기능</th><th>설명</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>BinTriangles()</code></td>
+          <td>지오메트리 처리 → bin별 삼각형 리스트에 분배</td>
+        </tr>
+        <tr>
+          <td><code>RenderTrilist()</code></td>
+          <td>bin 단위 래스터라이즈 (scissor rect로 제한, 스레드별 할당)</td>
+        </tr>
+        <tr>
+          <td><code>MergeBuffer()</code></td>
+          <td>독립 렌더한 2개 버퍼를 타일 단위 병합 (v1.4, GDC 2018)</td>
+        </tr>
+        <tr>
+          <td><code>CullingThreadpool</code></td>
+          <td>예제 구현: async render, 내부 binning, task stealing, <code>Flush()</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ╔══════════════════════════════════════════════════════════════╗
+     ║                      COMPARISON                              ║
+     ╚══════════════════════════════════════════════════════════════╝ -->
+
+<section class="section" id="compare">
+  <h2 class="green"><span class="icon">⚖️</span> 3 &nbsp;비교 요약</h2>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>항목</th><th>UE4 Software OC</th><th>Intel Masked OC</th></tr></thead>
+      <tbody>
+        <tr><td><strong>목적</strong></td><td>모바일 폴백</td><td>고성능 CPU 오클루전</td></tr>
+        <tr><td><strong>알고리즘</strong></td><td>저해상도 풀 per-pixel Z-buffer</td><td>Masked hierarchical Z-buffer (임의 해상도)</td></tr>
+        <tr><td><strong>타일 구조</strong></td><td>없음 (플랫 버퍼)</td><td>32×N 타일, 8×4 서브타일</td></tr>
+        <tr><td><strong>Depth 표현</strong></td><td>1 float / pixel</td><td>2 float + 32-bit mask / 서브타일</td></tr>
+        <tr><td><strong>SIMD</strong></td><td>최소 / 스칼라</td><td>아키텍처 근간 (SSE~AVX-512)</td></tr>
+        <tr><td><strong>삼각형/배치</strong></td><td>1</td><td>4 / 8 / 16</td></tr>
+        <tr><td><strong>커버리지 계산</strong></td><td>픽셀 단위 루프</td><td>비트 시프트 (32px 한방)</td></tr>
+        <tr><td><strong>Early Culling</strong></td><td>없음</td><td>Coarse tile reject + sub-tile reject</td></tr>
+        <tr><td><strong>메모리 (1080p)</strong></td><td>~256 KB (저해상도라서)</td><td>~778 KB</td></tr>
+        <tr><td><strong>정확도</strong></td><td>저해상도 한계</td><td>풀 Z-buffer 대비 98%</td></tr>
+        <tr><td><strong>멀티스레딩</strong></td><td>기본 async task</td><td>Binned rasterization + thread pool</td></tr>
+        <tr><td><strong>Render+Query 인터리브</strong></td><td>분리 phase만</td><td>자유롭게 혼용 가능</td></tr>
+        <tr><td><strong>버퍼 병합</strong></td><td>없음</td><td>지원 (v1.4)</td></tr>
+        <tr><td><strong>현재 상태</strong></td><td>UE5에서 삭제</td><td>Archived (유지보수 중단)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ══════════════ REFERENCES ══════════════ -->
+<section class="section">
+  <h2 class="green"><span class="icon">📚</span> 참고 자료</h2>
+
+  <h3>논문</h3>
+  <ul>
+    <li><a href="http://fileadmin.cs.lth.se/graphics/research/papers/2016/culling/culling.pdf" target="_blank">"Masked Software Occlusion Culling"</a> — Hasselgren, Andersson, Akenine-Möller (HPG 2016)</li>
+    <li><a href="https://fileadmin.cs.lth.se/graphics/research/papers/2015/ZMM/zmm.pdf" target="_blank">"Masked Depth Culling for Graphics Hardware"</a> — Andersson, Hasselgren, Akenine-Möller (2015)</li>
+    <li><a href="https://www.intel.com/content/dam/develop/external/us/en/documents/merging-masked-occlusion-culling-hierarchical-buffers-faster-rendering.pdf" target="_blank">"Merging Masked Occlusion Culling &amp; Hierarchical Buffers"</a> — Intel (GDC 2018)</li>
+  </ul>
+
+  <h3>소스 코드</h3>
+  <ul>
+    <li><a href="https://github.com/GameTechDev/MaskedOcclusionCulling" target="_blank">GameTechDev/MaskedOcclusionCulling</a> — Intel MOC 오픈소스 (Apache 2.0)</li>
+    <li>UE4 — <code>Engine/Source/Runtime/Renderer/Private/SceneSoftwareOcclusion.cpp</code> (Epic GitHub 접근 필요)</li>
+    <li><a href="https://github.com/ArmainAP/Unreal-Engine-Software-Occlusion-Culling" target="_blank">ArmainAP/Unreal-Engine-Software-Occlusion-Culling</a> — UE5 복원 플러그인</li>
+  </ul>
+
+  <h3>기타</h3>
+  <ul>
+    <li><a href="https://www.intel.com/content/www/us/en/developer/articles/technical/masked-software-occlusion-culling.html" target="_blank">Intel Developer — Masked Software Occlusion Culling</a></li>
+    <li><a href="https://dev.epicgames.com/documentation/unreal-engine/visibility-and-occlusion-culling-in-unreal-engine" target="_blank">Epic Developer Community — Visibility and Occlusion Culling</a></li>
+    <li>US Patent US9324180B2 — "Culling using masked depths"</li>
+  </ul>
+</section>
+
+</div><!-- /container -->
+
+</body>
+</html>
