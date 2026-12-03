@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>텍셀 페인트 셰이더</title>
+<!--
+╔══════════════════════════════════════════════════════════════════╗
+║  스플래툰 스타일 저해상도 텍셀 페인트 셰이더                      ║
+╠══════════════════════════════════════════════════════════════════╣
+║                                                                  ║
+║  ■ 목표                                                          ║
+║    저해상도 격자(N×N)에 팀 색을 칠하되, 격자처럼 안 보이고         ║
+║    페인트를 뿌린 것처럼 불규칙한 경계를 가지게 하는 것.            ║
+║                                                                  ║
+║  ■ 데이터 구조                                                    ║
+║    텍셀당 1바이트, 비트 패킹:                                      ║
+║    ┌─────────┬──────────────────────────┐                        ║
+║    │ [7] [6] │ [5] [4] [3] [2] [1] [0] │                        ║
+║    │ 팀 idx  │   우선순위 (0~63)        │                        ║
+║    └─────────┴──────────────────────────┘                        ║
+║    - 팀 idx: 0=빈칸, 1=팀A, 2=팀B                                ║
+║    - 우선순위: 나중에 칠할수록 높은 값 (스트로크마다 +1)           ║
+║    - GL_LUMINANCE 포맷으로 GPU에 업로드                           ║
+║                                                                  ║
+║  ■ 렌더링 알고리즘 (프래그먼트 셰이더)                             ║
+║                                                                  ║
+║    각 화면 픽셀마다:                                               ║
+║                                                                  ║
+║    1. 현재 픽셀이 속한 텍셀 + 주변 8개 = 3×3 이웃을 순회         ║
+║                                                                  ║
+║    2. 각 칠해진 텍셀마다 SDF(부호 거리장) 계산:                    ║
+║       - inner = 0.5 - 체비셰프거리(픽셀, 텍셀중심)               ║
+║         → 텍셀 자기 사각영역 안이면 양수 (무조건 채움)            ║
+║       - outer = (0.5 + 넘침 + 울퉁불퉁) - 거리(픽셀, 텍셀중심)  ║
+║         → 넘침 영역의 둥글고 불규칙한 경계                       ║
+║       - sdf = max(inner, outer)                                  ║
+║         → 합집합: 텍셀 사각영역은 항상 채우고, 그 밖은 blob      ║
+║                                                                  ║
+║    3. 울퉁불퉁(wobble) 함수:                                      ║
+║       - 텍셀 중심→픽셀 각도(atan2)에 sin 하모닉스 적용            ║
+║       - 주파수 3,5,7,11 (서로소) + 텍셀 좌표 해시로 시드          ║
+║       - 결과: 텍셀마다 고유한 울퉁불퉁 경계                      ║
+║       - 옵션은 셰이더 맨 위 "옵션 (#define)" 주석 참고:           ║
+║         sin 개수, 계산 방식(텍셀별 sin/곱셈, 픽셀 노이즈),        ║
+║         먼 텍셀 생략, 림, AA, 이웃 2×2 — 각각 따로 켜고 끔       ║
+║                                                                  ║
+║    4. 거리 함수 블렌드:                                            ║
+║       - 유클리드(원) ↔ 체비셰프(사각) 를 sqr 파라미터로 보간     ║
+║       - sqr=0: 동그란 blob / sqr=1: 네모난 blob                  ║
+║                                                                  ║
+║    5. 색 결정 — "보이는 영역" SDF (sA, sB):                        ║
+║       - 각 텍셀 SDF를 "나보다 위에 칠해진 상대 팀 텍셀"만큼 깎음  ║
+║         c = min(내 sdf, -위에 있는 상대 sdf)                      ║
+║         (우선순위 같으면 min(내 sdf, (내 sdf - 상대 sdf)/2))      ║
+║       - 같은 팀끼리 max로 모음 → sA, sB                           ║
+║       - 결과 = "sdf>0 중 우선순위 높은 놈 승리, 동률이면 SDF 큰  ║
+║         놈 승리" 규칙과 동일. 대신 연속 필드라서                  ║
+║         "보이는 색 경계까지의 거리"를 바로 알 수 있음             ║
+║       → 나중에 칠한 텍셀이 항상 둥근 blob 모양을 유지            ║
+║       → 색 = sign(sA - sB), 경계는 soft 폭으로 AA                 ║
+║       - 3×3에 한 팀만 있으면 깎을 게 없으니 생략 (빠른 경로)      ║
+║                                                                  ║
+║    6. 마스크 (페인트 vs 종이):                                     ║
+║       - 모든 텍셀 중 최대 SDF로 smoothstep                       ║
+║       - 어떤 색이든 칠해져 있으면 종이가 비치지 않음              ║
+║       - 색 경계에서 종이 빈틈 방지                                ║
+║                                                                  ║
+║    7. 후처리:                                                      ║
+║       - 종이 질감: hash로 미세한 밝기 변동                        ║
+║       - 안료 얼룩: 페인트 색에 미세한 명도 변동                   ║
+║       - 가장자리 림: 보이는 색 영역의 경계 근처 살짝 진하게       ║
+║         max(sA, sB) 기준 → 종이 경계 + 다른 색 경계 둘 다         ║
+║         (maxSDF 기준이면 색 경계는 양쪽 다 칠해져 있어서 안 나옴) ║
+║                                                                  ║
+║  ■ 비용                                                           ║
+║    - 텍스처 페치: 최대 9회 (3×3 이웃, 1바이트 LUMINANCE)          ║
+║    - ALU: sin×4 + atan + hash 등 약 ~40ops/텍셀 × 9 = ~360/px   ║
+║      (CULL_FAR면 가까운 텍셀만 sin/atan → 꽉 찬 영역 약 30% 빠름) ║
+║    - "존나 싼 버전" (픽셀 노이즈 + 림·AA 끔 + 이웃 2×2):          ║
+║      텍스처 페치 4회, 울퉁불퉁은 픽셀당 1번 → 기본보다 40~68% 빠름 ║
+║      + 두 팀이 섞인 곳만: 9×9 비교 (삼각함수 없음)                ║
+║    - 프로시저럴 노이즈를 텍스처로 구울 수도 있지만,               ║
+║      현대 GPU에서는 ALU가 텍스처 페치보다 훨씬 싸므로             ║
+║      프로시저럴 방식이 오히려 유리함                               ║
+║                                                                  ║
+╚══════════════════════════════════════════════════════════════════╝
+-->
+<style>
+body{margin:0;background:#222;color:#ddd;font:13px sans-serif;display:flex;height:100vh}
+#side{width:290px;padding:12px;overflow:auto;background:#1a1a1a}
+#wrap{flex:1;display:flex;align-items:center;justify-content:center}
+canvas{width:min(92vh,calc(100vw - 340px));height:min(92vh,calc(100vw - 340px));cursor:crosshair;touch-action:none}
+.r{margin:6px 0}.r label{display:flex;justify-content:space-between}
+input[type=range]{width:100%}
+button{margin:3px 3px 3px 0;padding:4px 10px;border:2px solid #555;background:#333;color:#ddd;cursor:pointer;border-radius:4px}
+button.on{border-color:#fff;background:#555}
+h4{margin:14px 0 4px;color:#8cf}
+.team-row{display:flex;align-items:center;gap:6px;margin:4px 0}
+.team-row .swatch{width:24px;height:24px;border-radius:4px;border:2px solid #555;cursor:pointer;position:relative;overflow:hidden}
+.team-row .swatch input{position:absolute;opacity:0;width:100%;height:100%;cursor:pointer}
+</style></head><body>
+<div id="side">
+<b>텍셀 페인트 셰이더</b>
+<div style="color:#888">드래그로 칠하기 · 우클릭 지우기</div>
+<h4>팀 선택</h4>
+<div class="team-row">
+  <div class="swatch" id="swA" style="background:#d8342c"><input type="color" id="colA" value="#d8342c"></div>
+  <button id="btnA" class="on">팀A</button>
+</div>
+<div class="team-row">
+  <div class="swatch" id="swB" style="background:#2868c8"><input type="color" id="colB" value="#2868c8"></div>
+  <button id="btnB">팀B</button>
+</div>
+<div style="margin:6px 0">
+  <button id="btnE">지우개</button>
+  <button id="clear">전체 지우기</button>
+  <button id="rand">랜덤 채우기</button>
+</div>
+<div id="ctl"></div>
+<h4>셰이더 옵션 (#define)</h4>
+<div id="opts"></div>
+<div class="r"><button id="pDef">기본값</button><button id="pCheap">존나 싼 버전</button></div>
+<div id="optWarn" style="color:#fc6;font-size:12px"></div>
+<div class="r"><button id="bench">속도 측정</button> <span style="color:#888">옵션별 비교</span></div>
+<div id="benchOut" style="color:#aaa"></div>
+</div>
+<div id="wrap"><canvas id="c" width="900" height="900"></canvas></div>
+
+<script>
+/*
+ * ============================================================
+ *  JS 측: UI, 텍셀 데이터 관리, WebGL 셋업
+ * ============================================================
+ */
+
+/* ── 슬라이더 파라미터 정의 ──
+ *  키: [라벨, 최소, 최대, 스텝, 기본값]
+ *  V 객체에 현재 값이 실시간 반영됨 */
+const P={
+ res:  ['텍셀 해상도 (N×N)',4,64,1,12],
+ over: ['넘침량 (텍셀 밖으로)',0,0.5,0.01,0.3],
+ wob:  ['울퉁불퉁 (엣지 흔들림)',0,0.4,0.005,0.12],
+ sqr:  ['네모 정도 (0=둥글 1=네모)',0,1,0.01,0],
+ soft: ['경계 부드러움',0.005,0.25,0.005,0.04],
+ rim:  ['가장자리 진하기',0,1,0.01,0.3],
+ grid: ['텍셀 격자 표시',0,1,0.01,0.4],
+ brush:['브러시 반경(텍셀)',0.5,5,0.1,0.5]
+};
+const V={},ROW={};const ctl=document.getElementById('ctl');
+for(const k in P){const[l,mn,mx,st,v]=P[k];V[k]=v;
+ const d=document.createElement('div');d.className='r';
+ d.innerHTML=`<label>${l}<span id="v_${k}">${v}</span></label><input type="range" min="${mn}" max="${mx}" step="${st}" value="${v}">`;
+ d.querySelector('input').oninput=e=>{V[k]=+e.target.value;document.getElementById('v_'+k).textContent=V[k];if(k==='res')resize();draw()};
+ ctl.appendChild(d);ROW[k]=d;}
+
+/* ── 팀 선택 UI ──
+ *  activeTeam: 0=지우개, 1=팀A, 2=팀B */
+let activeTeam=1;
+const btnA=document.getElementById('btnA'),btnB=document.getElementById('btnB'),btnE=document.getElementById('btnE');
+function setTeam(t){activeTeam=t;btnA.className=t===1?'on':'';btnB.className=t===2?'on':'';btnE.className=t===0?'on':'';}
+btnA.onclick=()=>setTeam(1);btnB.onclick=()=>setTeam(2);btnE.onclick=()=>setTeam(0);
+
+const colAEl=document.getElementById('colA'),colBEl=document.getElementById('colB');
+const swA=document.getElementById('swA'),swB=document.getElementById('swB');
+colAEl.oninput=()=>{swA.style.background=colAEl.value;draw()};
+colBEl.oninput=()=>{swB.style.background=colBEl.value;draw()};
+
+/** color picker의 hex 값을 [r,g,b] (0~1) 로 변환 */
+function hexToGL(el){const v=el.value;return[1,3,5].map(i=>parseInt(v.substr(i,2),16)/255);}
+
+/* ============================================================
+ *  WebGL 초기화 & 셰이더
+ * ============================================================ */
+const cv=document.getElementById('c'),gl=cv.getContext('webgl');
+
+/* 버텍스 셰이더: 풀스크린 쿼드, UV를 0~1로 넘김 */
+const vsSrc=`attribute vec2 a;varying vec2 u;void main(){u=a*.5+.5;gl_Position=vec4(a,0,1);}`;
+
+/* ── 프래그먼트 셰이더 ── */
+const fsSrc=`/* ---- 옵션 (#define) ----
+ *  JS가 셰이더 앞에 #define 을 붙여서 고름. 안 붙이면 아래 기본값.
+ *  각각 따로 켜고 끌 수 있음:
+ *    WOBBLE_HARM 0~4 : 울퉁불퉁 sin 개수 (4=원래. 줄일수록 싸고 덜 찌그러짐. 0=매끈한 원)
+ *    WOBBLE_TYPE 0~2 : 울퉁불퉁 계산 방식
+ *                      0 = 텍셀별 sin (원래)
+ *                      1 = 텍셀별 곱셈 (sin 대신 배각 점화식. 모양 살짝 다름. NVIDIA에선 오히려 느림)
+ *                      2 = 픽셀 노이즈 (픽셀당 한 번만 계산해서 모든 텍셀이 같이 씀. 거의 공짜, 모양 보통)
+ *    CULL_FAR    0/1 : 결과에 영향 없는 먼 텍셀은 울퉁불퉁 계산 생략 (화면 결과 동일. 텍셀별 방식만 해당)
+ *    RIM         0/1 : 가장자리 진하기
+ *    SOFT_EDGE   0/1 : 경계 부드러움(AA). 0이면 픽셀 계단이 보임
+ *    NEIGH_2X2   0/1 : 이웃 3×3(텍스처 9번) 대신 가장 가까운 2×2(4번)만 봄.
+ *                      조건: 최대 반지름(0.53+넘침+울퉁최대) ≤ 1. 넘으면 텍셀 사이 중간선에서 잘림
+ *  RIM, SOFT_EDGE 둘 다 끄면 "보이는 영역" 계산(배열 + 9×9 비교)도 통째로 빠짐 */
+#ifndef WOBBLE_HARM
+#define WOBBLE_HARM 4
+#endif
+#ifndef WOBBLE_TYPE
+#define WOBBLE_TYPE 0
+#endif
+#ifndef CULL_FAR
+#define CULL_FAR 1
+#endif
+#ifndef RIM
+#define RIM 1
+#endif
+#ifndef SOFT_EDGE
+#define SOFT_EDGE 1
+#endif
+#ifndef NEIGH_2X2
+#define NEIGH_2X2 0
+#endif
+
+/* 울퉁불퉁 최대 크기 = 켜진 sin 진폭의 합 (0.35, 0.25, 0.18, 0.12 순서로 켜짐) */
+#if WOBBLE_HARM>=4
+#define WOB_MAX 0.9
+#elif WOBBLE_HARM==3
+#define WOB_MAX 0.78
+#elif WOBBLE_HARM==2
+#define WOB_MAX 0.6
+#elif WOBBLE_HARM==1
+#define WOB_MAX 0.35
+#else
+#define WOB_MAX 0.0
+#endif
+
+/* 이웃 범위: NW×NW 텍셀. OUT_D = 범위 밖 텍셀까지의 최소 체비셰프 거리 */
+#if NEIGH_2X2
+#define NW 2
+#define NB 4
+#define OUT_D 1.0
+#else
+#define NW 3
+#define NB 9
+#define OUT_D 1.5
+#endif
+
+/* "보이는 영역" SDF(sA,sB)가 필요한가: 림이나 색 경계 AA를 할 때만 */
+#define NEED_VIS (RIM || SOFT_EDGE)
+
+precision highp float;
+varying vec2 u;              /* 화면 UV (0~1) */
+uniform sampler2D T;         /* 텍셀 데이터 텍스처 (LUMINANCE, N×N) */
+uniform float N;             /* 텍셀 해상도 */
+uniform float over;          /* 넘침량: 텍셀 경계 밖으로 얼마나 번지나 (텍셀 단위) */
+uniform float wob;           /* 울퉁불퉁 진폭: 경계의 불규칙 정도 */
+uniform float sqr;           /* 네모 정도: 0=원형 blob, 1=사각 blob */
+uniform float soft;          /* 경계 부드러움: smoothstep 폭 */
+uniform float rim;           /* 가장자리 진하기: 경계 근처 색을 얼마나 어둡게 */
+uniform float grid;          /* 디버그 격자 불투명도 */
+uniform vec3 colA,colB;      /* 팀A, 팀B 색상 (0~1) */
+
+/* ---- 유틸: 2D 해시 (의사난수) ----
+ *  입력 좌표 → 0~1 사이 결정론적 난수 반환.
+ *  텍셀별 시드, 종이 질감, 미세 변동 등에 사용. */
+float hash(vec2 p){
+  p=fract(p*vec2(123.34,456.21));
+  p+=dot(p,p+45.32);
+  return fract(p.x*p.y);
+}
+
+/* ---- 텍셀 데이터 읽기 ----
+ *  1바이트를 비트 언패킹:
+ *    상위 2비트 → 팀 인덱스 (0=빈칸, 1=A, 2=B)
+ *    하위 6비트 → 우선순위 (0~63)
+ *  반환: vec2(팀인덱스, 우선순위) */
+vec2 txData(vec2 i){
+  i=clamp(i,0.,N-1.);
+  float raw=floor(texture2D(T,(i+.5)/N).r*255.+.5);
+  float idx=floor(raw/64.);       /* 상위 2비트: raw / 64 내림 */
+  float pri=raw-idx*64.;          /* 하위 6비트: raw % 64 */
+  return vec2(idx,pri);
+}
+
+/* ---- 울퉁불퉁(wobble) 함수 ----
+ *  텍셀 중심에서 현재 픽셀까지의 각도 θ에
+ *  서로소 주파수(3,5,7,11)의 sin을 겹쳐서 울퉁불퉁한 반지름 변동을 만든다.
+ *  텍셀 좌표의 hash를 위상(phase)으로 써서 텍셀마다 고유한 모양이 됨.
+ *  WOBBLE_HARM 개수만큼 앞에서부터 켬 (3 → 3,5,7 / 2 → 3,5 ...)
+ *  반환값 범위: ±WOB_MAX (켜진 진폭의 합, 4개면 0.9. wob으로 스케일하여 사용)
+ *  세 버전이 있음 — WOBBLE_TYPE 으로 선택 */
+#if WOBBLE_HARM>0
+#if WOBBLE_TYPE==2
+/* ── 픽셀 노이즈 버전 (제일 쌈) ──
+ *  텍셀마다 각도(atan)·해시·sin을 따로 계산하는 대신, 텍셀 공간 좌표 p 하나로
+ *  방향이 다른 물결(평면파) 몇 개를 겹친 노이즈를 픽셀당 한 번만 계산하고 모든 텍셀이 같이 씀.
+ *  물결 안에 sin을 한 번 더 넣어서(휘게 해서) 규칙적인 격자 무늬처럼 안 보이게 함.
+ *  파장은 0.7~1.7 텍셀 정도로 원래 울퉁불퉁이랑 비슷하게 맞춤.
+ *  반환값 범위: ±WOB_MAX (각 항 진폭의 합) */
+float pixNoise(vec2 p){
+  float n=sin(dot(p,vec2(3.1,1.9))+sin(p.y*2.3)*1.5)*0.35;    /* 큰 물결 (휜 것) */
+#if WOBBLE_HARM>=2
+  n+=sin(dot(p,vec2(-2.4,4.3))+sin(p.x*1.7)*1.5)*0.25;        /* 다른 방향 물결 (휜 것) */
+#endif
+#if WOBBLE_HARM>=3
+  n+=sin(dot(p,vec2(5.9,-3.7)))*0.18;                          /* 잔물결 */
+#endif
+#if WOBBLE_HARM>=4
+  n+=sin(dot(p,vec2(-7.1,-6.3)))*0.12;                         /* 더 잔물결 */
+#endif
+  return n;
+}
+#elif WOBBLE_TYPE==1
+/* ── 곱셈 버전: atan/sin 없이 곱셈·덧셈만 ──
+ *  z = (cosθ, sinθ) = 방향벡터. 홀수 배각은 체비셰프 점화식으로:
+ *    z(k+2) = 2cos2θ · z(k) - z(k-2)     (z(-1) = (cosθ, -sinθ))
+ *  sin(kθ + φ) = Im( z(k) · (cosφ, sinφ) ) = zk.x*sinφ + zk.y*cosφ
+ *  위상 벡터 (cosφ, sinφ)는 해시로 만든 랜덤 방향 2개(q1, q2)와 그 곱으로 만듦.
+ *  → 울퉁불퉁 느낌은 같지만, 위상이 달라서 텍셀별 모양은 sin 버전과 다름. */
+vec2 cmul(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}
+float sinKP(vec2 zk,vec2 ph){return zk.x*ph.y+zk.y*ph.x;}   /* sin(kθ+φ) */
+float wobble(vec2 d,vec2 cell){
+  vec2 z=d*inversesqrt(max(dot(d,d),1e-12));   /* (cosθ, sinθ) */
+  float c2=2.*(z.x*z.x-z.y*z.y);              /* 2cos2θ */
+  /* 텍셀 고유 위상: 해시 하나로 랜덤 2D 벡터 2개 → 정규화 (삼각함수 대신) */
+  vec4 r=fract(hash(cell)*vec4(47.,91.,137.,193.))-.5;
+  vec2 q1=r.xy*inversesqrt(max(dot(r.xy,r.xy),1e-6));
+  vec2 z3=c2*z-vec2(z.x,-z.y);
+  float w=sinKP(z3,q1)*0.35;                          /* 저주파: 큰 굴곡 */
+#if WOBBLE_HARM>=2
+  vec2 q2=r.zw*inversesqrt(max(dot(r.zw,r.zw),1e-6));
+  vec2 z5=c2*z3-z;
+  w+=sinKP(z5,q2)*0.25;                               /* 중주파 */
+#endif
+#if WOBBLE_HARM>=3
+  vec2 z7=c2*z5-z3;
+  w+=sinKP(z7,cmul(q1,q2))*0.18;                      /* 고주파: 세부 울퉁 */
+#endif
+#if WOBBLE_HARM>=4
+  vec2 z11=c2*(c2*z7-z5)-z7;                          /* z9 거쳐서 z11 */
+  w+=sinKP(z11,cmul(q1,vec2(q2.x,-q2.y)))*0.12;      /* 초고주파: 미세한 거칠기 */
+#endif
+  return w;
+}
+#else
+/* ── sin 버전 (원래) ── */
+float wobble(vec2 d,vec2 cell){
+  float a=atan(d.y,d.x);          /* 텍셀 중심 → 픽셀 방향 각도 */
+  float s=hash(cell);              /* 텍셀 고유 시드 */
+  float w=sin(a*3.+s*47.)*0.35;   /* 저주파: 큰 굴곡 */
+#if WOBBLE_HARM>=2
+  w+=sin(a*5.+s*91.)*0.25;        /* 중주파 */
+#endif
+#if WOBBLE_HARM>=3
+  w+=sin(a*7.+s*137.)*0.18;       /* 고주파: 세부 울퉁 */
+#endif
+#if WOBBLE_HARM>=4
+  w+=sin(a*11.+s*193.)*0.12;      /* 초고주파: 미세한 거칠기 */
+#endif
+  return w;
+}
+#endif
+#endif
+
+void main(){
+  vec2 p=u*N;             /* 텍셀 공간 좌표 (0~N) */
+
+  /* 이웃 범위의 왼쪽 아래 텍셀.
+   *  3×3: 픽셀이 속한 텍셀 기준 -1 ~ +1
+   *  2×2: 텍셀 중심이 픽셀에 가장 가까운 4개 (픽셀이 텍셀의 어느 4분면에 있냐로 정해짐) */
+#if NEIGH_2X2
+  vec2 cell=floor(p-.5);
+#else
+  vec2 cell=floor(p)-1.;
+#endif
+
+  /* ---- 추적 변수 ----
+   *  maxSDF: 모든 텍셀 중 가장 높은 SDF (페인트 vs 종이 마스크 결정용)
+   *          → 어떤 팀이든 칠해져 있으면 종이가 안 비침 */
+  float maxSDF=-99.;
+#if NEED_VIS
+  float mA=-99.,mB=-99.;   /* 팀별 최대 SDF (이웃에 한 팀만 있으면 이게 바로 sA/sB) */
+  /* 이웃 정보를 배열에 저장 → 아래 "보이는 영역" 계산에서 다시 씀 */
+  float S[NB];             /* 텍셀별 SDF (빈칸이면 -99) */
+  float Pr[NB];            /* 텍셀별 우선순위 */
+  float Tm[NB];            /* 텍셀별 팀 인덱스 (0=빈칸) */
+#else
+  /* 림·AA 둘 다 끄면 색은 "이긴 텍셀" 하나만 알면 됨 (배열·9×9 비교 없음) */
+  float wP=-1.,wS=-99.,wT=0.;   /* 이긴 텍셀의 우선순위, SDF, 팀 */
+#endif
+
+  /* 텍셀 반지름 최대값, 그리고 이웃 밖 텍셀이 이 픽셀에서 가질 수 있는 SDF 상한(-reach).
+   *  3×3: 이웃 밖 텍셀은 체비셰프 거리 ≥ 1.5, 2×2: ≥ 1.0 */
+  float maxR=0.53+over+WOB_MAX*wob;
+  float reach=OUT_D-maxR;
+#if RIM
+  /* 림 폭: soft×4, 단 reach 이하로 제한 (아래 "가장자리 림" 참고) */
+  float rimW=min(soft*4.,reach);
+#endif
+#if CULL_FAR && WOBBLE_HARM>0 && WOBBLE_TYPE!=2
+  /* 먼 텍셀 wobble 생략 기준 거리.
+   * 결과에 쓰이는 SDF 값 범위는 [-Tr, Tr] 뿐 (Tr = max(soft, 림 폭), AA 끄면 0):
+   *   마스크 smoothstep(0,soft), 색 AA ±soft, 림 0~rimW.
+   * 텍셀까지 거리가 (최대 반지름 + Tr) 이상이면 wobble을 최대로 넣어도 SDF < -Tr
+   * → 정확한 값 대신 상한값을 써도 화면 결과가 똑같음. */
+#if SOFT_EDGE
+  float Tr=soft;
+#else
+  float Tr=0.;
+#endif
+#if RIM
+  Tr=max(Tr,rimW);
+#endif
+  float cullR=maxR+Tr;
+#endif
+
+#if WOBBLE_TYPE==2 && WOBBLE_HARM>0
+  /* 픽셀 노이즈: 픽셀당 한 번만 계산, 아래 모든 텍셀이 같이 씀 */
+  float wpix=pixNoise(p)*wob;
+  /* 안쪽 구석 구멍 방지:
+   *  4텍셀이 만나는 꼭짓점은 텍셀 중심에서 0.707 떨어져 있어서, 꽉 찬 영역에서도
+   *  거기 SDF는 반지름(0.5+넘침+변동+w) - 0.707 밖에 안 됨 (넘침 0.3이면 0.09 정도).
+   *  텍셀별 울퉁불퉁은 4개가 따로 놀아서 다 같이 작아질 일이 거의 없는데,
+   *  픽셀 노이즈는 4개가 같은 w를 쓰니까 w가 음수면 한꺼번에 작아져서 종이 점이 뚫림.
+   *  → 안쪽으로 파이는 양을 "꼭짓점 SDF가 soft 이상 남는" 만큼으로 제한 (바깥 혹은 그대로).
+   *  0.2371 = 0.7071 - 0.5 + 0.03(크기 변동 최대). AA 끄면 soft 대신 0.001 여유 */
+#if SOFT_EDGE
+  wpix=max(wpix,min(0.,0.2371+soft-over));
+#else
+  wpix=max(wpix,min(0.,0.2381-over));
+#endif
+#endif
+
+  /* ---- 이웃 텍셀 순회 ----
+   *  3×3 = 최대 9번, 2×2 = 최대 4번 텍스처 페치.
+   *  i → (i%NW, i/NW)  (GLSL ES 1.0엔 % 연산자가 없어서 i-(i/NW)*NW) */
+  for(int i=0;i<NB;i++){
+      vec2 nb=cell+vec2(float(i-(i/NW)*NW),float(i/NW));  /* 이웃 텍셀 좌표 */
+      vec2 td=txData(nb);                       /* (팀인덱스, 우선순위) */
+      float idx=td.x, pri=td.y;
+#if NEED_VIS
+      Tm[i]=idx; Pr[i]=pri; S[i]=-99.;
+#endif
+
+      if(idx>0.5){  /* 칠해진 텍셀만 처리 (idx=0은 빈칸) */
+        vec2 d=p-(nb+0.5);            /* 픽셀 → 텍셀중심 오프셋 */
+
+        /* -- 거리 계산 --
+         *  sqD: 체비셰프 거리 = max(|dx|,|dy|), 등고선이 사각형
+         *  ciD: 유클리드 거리 = sqrt(dx²+dy²), 등고선이 원
+         *  dist: sqr 파라미터로 둘을 보간
+         *        sqr=0 → 원형 blob / sqr=1 → 사각형 blob */
+        float sqD=max(abs(d.x),abs(d.y));
+        float ciD=length(d);
+        float dist=mix(ciD,sqD,sqr);
+
+        /* -- SDF(부호 거리장) 구성 --
+         *  sv:     텍셀별 미세 크기 변동 (±0.03), 단조로움 방지
+         *  w:      울퉁불퉁 경계 변동 (wobble * 진폭)
+         *  radius: 텍셀 반지름 = 0.5(기본) + 넘침 + 변동 + 울퉁
+         *
+         *  inner:  텍셀 자기 사각영역 SDF. 안이면 양수.
+         *          → 텍셀 내부는 무조건 채워서 빈 구석이 안 생김
+         *  outer:  넘침 영역 SDF. blob 경계까지 양수.
+         *          → 텍셀 밖의 둥글고 울퉁불퉁한 번짐 영역
+         *  sdf:    max(inner, outer) = 합집합
+         *          → 텍셀 사각영역 ∪ 둥근 blob */
+        float sv=hash(nb*7.31)*0.06-0.03;
+#if WOBBLE_HARM==0
+        float w=0.;                           /* 울퉁불퉁 없음: 매끈한 원 */
+#elif WOBBLE_TYPE==2
+        float w=wpix;                         /* 픽셀 노이즈: 모든 텍셀 공통 */
+#elif CULL_FAR
+        float w=WOB_MAX*wob;                  /* 먼 텍셀: wobble 최대값(상한)으로 대체 */
+        if(dist<cullR)w=wobble(d,nb)*wob;     /* 가까운 텍셀만 실제 계산 */
+#else
+        float w=wobble(d,nb)*wob;
+#endif
+        float radius=0.5+over+sv+w;
+        float inner=0.5-sqD;
+        float outer=radius-dist;
+        float sdf=max(inner,outer);
+
+        /* -- 전체 최대 SDF 추적 (마스크용) --
+         *  → 색이 다른 텍셀이 맞닿아도 종이가 비치지 않음 */
+        maxSDF=max(maxSDF,sdf);
+#if NEED_VIS
+        S[i]=sdf;
+        if(idx<1.5)mA=max(mA,sdf);else mB=max(mB,sdf);
+#else
+        /* 승자: sdf>0 중 우선순위 높은 놈, 동률이면 SDF 큰 놈 */
+        if(sdf>0.&&(pri>wP+.5||(pri>wP-.5&&sdf>wS))){wP=pri;wS=sdf;wT=idx;}
+#endif
+      }
+  }
+
+#if NEED_VIS
+  /* ---- 보이는 영역 SDF (sA, sB) ----
+   *  sA = 팀A 색이 실제로 "보이는" 영역의 SDF (양수 = 이 픽셀에 A색이 보임).
+   *  각 텍셀 SDF를 "나보다 위에(우선순위 높게) 칠해진 상대 팀 텍셀"만큼 깎고(차집합),
+   *  같은 팀끼리 max로 모음(합집합):
+   *    c_i = min( S_i,
+   *               -S_j          ← 상대 팀 j가 나보다 우선순위 높음: 위에 덮여서 깎임
+   *               (S_i-S_j)/2   ← 상대 팀 j랑 우선순위 같음: SDF 큰 쪽이 이김 )
+   *    sA = max(팀A 텍셀들의 c_i),  sB도 같은 방식
+   *  → 부호는 "sdf>0 중 우선순위 높은 놈 승리, 동률이면 SDF 큰 놈 승리" 규칙과 같고,
+   *    값이 연속이라 "보이는 색 경계까지 거리"로 쓸 수 있음 (림, 색 AA에 사용).
+   *  이웃에 한 팀만 있으면 깎을 게 없으니 그냥 팀별 최대 SDF (결과 동일, NB×NB 비교 생략) */
+  float sA=mA,sB=mB;
+  if(mA>-98.&&mB>-98.){
+    sA=-99.;sB=-99.;
+    for(int i=0;i<NB;i++){
+      if(Tm[i]<.5)continue;
+      float c=S[i];
+      for(int j=0;j<NB;j++){
+        if(Tm[j]>.5&&abs(Tm[j]-Tm[i])>.5){                  /* 상대 팀 텍셀 */
+          if(Pr[j]>Pr[i]+.5)c=min(c,-S[j]);                  /* 위에 덮임 → 깎임 */
+          else if(Pr[j]>Pr[i]-.5)c=min(c,(S[i]-S[j])*.5);   /* 동률 → SDF 큰 쪽 */
+        }
+      }
+      if(Tm[i]<1.5)sA=max(sA,c);else sB=max(sB,c);
+    }
+  }
+#endif
+
+  /* ---- 최종 색 결정 ----
+   *  sA > sB → 팀A, 아니면 팀B. sA = sB 인 곳이 실제 색 경계.
+   *  SOFT_EDGE면 경계에서 soft 폭으로 AA → 빨강/파랑 경계가 계단처럼 안 깨짐. */
+#if !NEED_VIS
+  vec3 paint=wT<1.5?colA:colB;      /* 이긴 텍셀 색 (아무도 없으면 어차피 마스크 0) */
+#elif SOFT_EDGE
+  vec3 paint=mix(colB,colA,smoothstep(-soft,soft,sA-sB));
+#else
+  vec3 paint=sA>sB?colA:colB;
+#endif
+
+  /* ---- 마스크: 페인트 vs 종이 ----
+   *  maxSDF 기반. SOFT_EDGE면 smoothstep으로 부드럽게, 아니면 0/1
+   *  → 색 경계에서는 양쪽 다 sdf가 높으므로 종이가 절대 안 비침 */
+#if SOFT_EDGE
+  float mask=smoothstep(0.,soft,maxSDF);
+#else
+  float mask=maxSDF>0.?1.:0.;
+#endif
+
+  /* ---- 종이 질감 ----
+   *  밝은 베이지색에 고주파 hash로 미세한 밝기 노이즈 추가 */
+  vec3 paper=vec3(.93,.9,.84)*(.96+.04*hash(u*900.));
+
+  /* ---- 안료 미세 얼룩 ----
+   *  페인트 색에 ±5% 밝기 변동. 단조로운 단색 방지 */
+  paint*=.95+.1*hash(p*7.+.5);
+
+#if RIM
+  /* ---- 가장자리 림(rim) ----
+   *  "보이는 색 영역"의 경계 근처(max(sA,sB)가 낮은 곳)를 살짝 어둡게.
+   *  수채화에서 가장자리에 안료가 모이는 효과를 흉내냄.
+   *  종이와의 경계 + 다른 색과 맞닿은 경계 둘 다에서 나옴.
+   *  (maxSDF로 하면 색 경계에선 양쪽 다 칠해져 있어서 값이 커서 림이 안 나옴)
+   *  폭 상한 reach: 이웃 밖 텍셀은 이 픽셀에서 SDF가 항상 -reach 이하라서,
+   *  림 폭이 reach보다 넓으면 텍셀 격자선에서 끊겨 보일 수 있음 → 자동 제한.
+   *  (3×3 기본값이면 reach≈0.56, 림 폭 soft×4=0.16이라 상관없음.
+   *   2×2면 reach≈0.06이라 림이 얇아짐) */
+  float ef=1.-smoothstep(0.,rimW,max(sA,sB));
+  paint*=1.-rim*ef*.4;
+#endif
+
+  /* ---- 최종 합성 ---- */
+  vec3 o=mix(paper,paint,mask);
+
+  /* ---- 디버그 격자 ----
+   *  텍셀 경계를 파란 선으로 표시. grid=0이면 안 보임. */
+  vec2 gp=abs(fract(u*N)-.5);
+  float gv=step(.48,max(gp.x,gp.y));
+  o=mix(o,vec3(0.,.6,1.),gv*grid);
+
+  gl_FragColor=vec4(o,1.);
+}`;
+
+/* ---- 셰이더 옵션 (#define) ----
+ *  [이름, 라벨, [[값, 버튼 글자], ...], 기본값]
+ *  fsSrc 앞에 "#define 이름 값" 줄들을 붙여서 컴파일함. 각각 따로 켜고 끌 수 있음. */
+const OPT=[
+ ['WOBBLE_HARM','울퉁불퉁 sin 개수 (적을수록 싸고 덜 찌그러짐)',[[4,'4 원래'],[3,'3'],[2,'2'],[1,'1'],[0,'0 매끈']],4],
+ ['WOBBLE_TYPE','울퉁불퉁 계산',[[0,'텍셀별 sin'],[1,'텍셀별 곱셈'],[2,'픽셀 노이즈 (쌈)']],0],
+ ['CULL_FAR','먼 텍셀 울퉁불퉁 생략 (결과 동일, 텍셀별만)',[[1,'켬'],[0,'끔']],1],
+ ['RIM','가장자리 진하기',[[1,'켬'],[0,'끔']],1],
+ ['SOFT_EDGE','경계 부드러움 (AA)',[[1,'켬'],[0,'끔 (계단)']],1],
+ ['NEIGH_2X2','이웃 텍셀 (텍스처 읽기)',[[0,'3×3 (9번)'],[1,'2×2 (4번)']],0],
+];
+const DEF={};for(const[k,,,v]of OPT)DEF[k]=v;
+/* 존나 싼 버전: 픽셀 노이즈 울퉁불퉁(물결 3개), 림·AA 끔, 이웃 2×2 */
+const CHEAP={WOBBLE_HARM:3,WOBBLE_TYPE:2,CULL_FAR:1,RIM:0,SOFT_EDGE:0,NEIGH_2X2:1};
+const WOBMAX=[0,.35,.6,.78,.9];   /* 셰이더 WOB_MAX와 같은 값 (sin 개수별 울퉁불퉁 최대 크기) */
+const optRow={};                  /* 옵션 이름 → 버튼 줄 (의미 없을 때 흐리게) */
+
+/* ---- 셰이더 컴파일 & 링크 ----
+ *  옵션 조합마다 처음 쓸 때 한 번만 컴파일해서 캐시. */
+function mkShader(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);
+  if(!gl.getShaderParameter(x,gl.COMPILE_STATUS)){console.error(gl.getShaderInfoLog(x));throw'shader';}return x;}
+const progCache={};
+const vsObj=mkShader(gl.VERTEX_SHADER,vsSrc);   /* 버텍스 셰이더는 하나를 모든 버전이 같이 씀 */
+const defines=o=>OPT.map(([k])=>'#define '+k+' '+o[k]+'\n').join('');
+function getProgram(o){
+  const key=OPT.map(([k])=>o[k]).join('_');
+  if(progCache[key])return progCache[key];
+  const p=gl.createProgram();
+  gl.attachShader(p,vsObj);
+  gl.attachShader(p,mkShader(gl.FRAGMENT_SHADER,defines(o)+fsSrc));
+  gl.bindAttribLocation(p,0,'a');   /* 모든 버전에서 정점 속성 위치를 0으로 통일 */
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.error(gl.getProgramInfoLog(p));throw'link';}
+  return progCache[key]=p;
+}
+/* 현재 옵션 (사이드 패널 버튼으로 바꿈) */
+const SV={...DEF};
+let pr=getProgram(SV);gl.useProgram(pr);
+
+/* 옵션 버튼 만들기 */
+const optEl=document.getElementById('opts');
+for(const[k,label,vals]of OPT){
+  const d=document.createElement('div');d.className='r';
+  d.innerHTML=label+'<br>'+vals.map(([v,t])=>'<button data-k="'+k+'" data-v="'+v+'">'+t+'</button>').join('');
+  optEl.appendChild(d);optRow[k]=d;
+}
+optEl.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  setVariant({...SV,[b.dataset.k]:+b.dataset.v});draw();};
+
+/* 옵션 바꾸기 (일부만 줘도 됨). 컴파일 실패하면 페이지가 죽지 않게 이전 옵션 유지하고 false 반환 */
+function setVariant(o){
+  const n={...SV,...o};let p;
+  try{p=getProgram(n);}
+  catch(e){document.getElementById('benchOut').textContent='이 조합 컴파일 실패 (콘솔 확인): '+JSON.stringify(n);return false;}
+  Object.assign(SV,n);pr=p;gl.useProgram(pr);
+  for(const b of optEl.querySelectorAll('button'))b.className=SV[b.dataset.k]===+b.dataset.v?'on':'';
+  /* 꺼진 옵션 때문에 의미 없어진 슬라이더는 흐리게 */
+  ROW.rim.style.opacity=SV.RIM?1:.35;
+  ROW.soft.style.opacity=SV.SOFT_EDGE||SV.RIM?1:.35;   /* soft는 림 폭(soft×4)에도 쓰임 */
+  ROW.wob.style.opacity=SV.WOBBLE_HARM?1:.35;
+  optRow.WOBBLE_TYPE.style.opacity=SV.WOBBLE_HARM?1:.35;
+  optRow.CULL_FAR.style.opacity=SV.WOBBLE_HARM&&SV.WOBBLE_TYPE!==2?1:.35;
+  return true;
+}
+
+/* 2×2 이웃이 모자란지 경고. 셰이더의 reach = 1 - 최대 반지름 */
+function checkOpt(){
+  const w=document.getElementById('optWarn');
+  if(!SV.NEIGH_2X2){w.textContent='';return;}
+  const maxR=.53+V.over+WOBMAX[SV.WOBBLE_HARM]*V.wob,reach=1-maxR;
+  w.textContent=reach<0?'⚠ 2×2로는 모자람: 넘침+울퉁불퉁이 커서 텍셀 사이 중간선에서 잘림 (최대 반지름 '+maxR.toFixed(2)+' > 1)'
+    :SV.SOFT_EDGE&&V.soft>reach?'⚠ 2×2: 경계 부드러움이 여유('+reach.toFixed(2)+')보다 커서 색 경계 AA가 중간선에서 살짝 끊길 수 있음'
+    :SV.RIM&&V.soft*4>reach?'2×2라서 림 폭이 '+reach.toFixed(2)+'로 제한됨 (얇아짐)':'';
+}
+
+/* ---- 풀스크린 쿼드 버텍스 버퍼 ----
+ *  삼각형 스트립 4개 꼭짓점: (-1,-1), (1,-1), (-1,1), (1,1) */
+const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const aLoc=gl.getAttribLocation(pr,'a');gl.enableVertexAttribArray(aLoc);
+gl.vertexAttribPointer(aLoc,2,gl.FLOAT,false,0,0);
+
+/* ---- 텍셀 데이터 텍스처 ----
+ *  NEAREST 필터: 보간 없이 정확한 텍셀 값을 읽기 위함 */
+const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+for(const q of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,q,gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+
+/* ============================================================
+ *  텍셀 데이터 (CPU 측)
+ *  - Uint8Array, N×N 크기, 텍셀당 1바이트
+ *  - 비트 패킹: (teamIdx << 6) | priority
+ *  - strokePri: 글로벌 스트로크 카운터 (0~63)
+ *    매 pointerdown마다 +1, 같은 드래그 중에는 동일한 값 유지
+ * ============================================================ */
+let N=0,data;
+let strokePri=0;
+
+/** 텍셀 해상도 변경 시 데이터 배열 재할당 + 기존 데이터 리샘플 */
+function resize(){
+  const n=V.res|0;if(n===N)return;
+  const old=data,on=N;N=n;data=new Uint8Array(N*N);
+  if(old)for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const sx=Math.floor(x*on/N),sy=Math.floor(y*on/N);
+    data[y*N+x]=old[sy*on+sx];}}
+
+/** 원형 브러시로 텍셀 데이터에 스탬프
+ *  @param cx,cy  브러시 중심 (텍셀 공간, 실수)
+ *  @param r      브러시 반경 (텍셀 단위)
+ *  @param teamIdx  0=지우기, 1=팀A, 2=팀B */
+function stamp(cx,cy,r,teamIdx){
+  const pri=teamIdx>0?strokePri:0;
+  const byte=teamIdx>0?((teamIdx<<6)|pri):0;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    if(Math.hypot(x+.5-cx,y+.5-cy)<=r) data[y*N+x]=byte;}}
+
+/** 텍셀 데이터를 GPU에 업로드하고 셰이더 유니폼 세팅 후 드로우 */
+function draw(){
+  gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,N,N,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,data);
+  const U1f=(n,v)=>gl.uniform1f(gl.getUniformLocation(pr,n),v);
+  const U3f=(n,v)=>gl.uniform3f(gl.getUniformLocation(pr,n),v[0],v[1],v[2]);
+  U1f('N',N);U1f('over',V.over);U1f('wob',V.wob);U1f('sqr',V.sqr);
+  U1f('soft',V.soft);U1f('rim',V.rim);U1f('grid',V.grid);
+  U3f('colA',hexToGL(colAEl));U3f('colB',hexToGL(colBEl));
+  gl.viewport(0,0,cv.width,cv.height);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  checkOpt();}
+
+/* ============================================================
+ *  입력 처리
+ *  - 좌클릭 드래그: activeTeam으로 칠하기
+ *  - 우클릭 드래그: 지우기 (teamIdx=0)
+ *  - pointerdown마다 strokePri++ (새 스트로크 = 새 우선순위)
+ * ============================================================ */
+
+/** 화면 좌표 → 텍셀 공간 좌표 변환
+ *  Y축 뒤집기: WebGL은 아래가 Y=0, 화면은 위가 Y=0 */
+function pos(e){const r=cv.getBoundingClientRect();
+  return[(e.clientX-r.left)/r.width*N,(r.bottom-e.clientY)/r.height*N];}
+let down=false;
+function paint(e){const[x,y]=pos(e);
+  const team=e.buttons===2?0:activeTeam;
+  stamp(x,y,V.brush,team);draw();}
+cv.onpointerdown=e=>{down=true;cv.setPointerCapture(e.pointerId);
+  strokePri=Math.min(strokePri+1,63);paint(e);};
+cv.onpointermove=e=>{if(down)paint(e);};
+cv.onpointerup=()=>down=false;
+cv.oncontextmenu=e=>e.preventDefault();
+document.getElementById('clear').onclick=()=>{data.fill(0);strokePri=0;draw();};
+document.getElementById('rand').onclick=()=>{
+  for(let i=0;i<6;i++){strokePri=Math.min(strokePri+1,63);
+    stamp(Math.random()*N,Math.random()*N,N*(.08+Math.random()*.12),1+(i%2));}draw();};
+
+/* ── 프리셋 버튼 ── */
+document.getElementById('pDef').onclick=()=>{setVariant(DEF);draw();};
+document.getElementById('pCheap').onclick=()=>{setVariant(CHEAP);draw();};
+setVariant(SV);
+
+/* ============================================================
+ *  속도 측정
+ *  - 옵션 조합 여러 개 × 장면 3개를 번갈아 그려서 1장(2048×2048)당 GPU 시간을 잼
+ *  - 화면 캔버스 대신 2048² 오프스크린 프레임버퍼에 그림 (화면 깜빡임 없음)
+ *  - readPixels 1픽셀로 GPU가 다 끝날 때까지 기다린 뒤 시간 측정
+ *  - 여러 라운드 돌려서 중앙값. 끝나면 그림/해상도/버전 원래대로 복구
+ * ============================================================ */
+async function runBench(){
+  const btn=document.getElementById('bench'),out=document.getElementById('benchOut');
+  btn.disabled=true;
+  const save={res:V.res,data:data.slice(),pri:strokePri,sv:{...SV}};
+  const S=2048,REPS=30,ROUNDS=5;
+  /* 오프스크린 렌더 타깃 */
+  const ft=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,ft);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,S,S,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,ft,0);
+  const px=new Uint8Array(4),sync=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+  let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  const scenes=[
+    ['지금 그림',()=>{V.res=save.res;resize();data.set(save.data);}],
+    ['꽉 찬 단색 12',()=>{V.res=12;resize();data.fill((1<<6)|1);}],
+    ['랜덤 64',()=>{V.res=64;resize();data.fill(0);seed=11;
+      for(let i=0;i<60;i++){strokePri=Math.min(i+1,63);stamp(rnd()*N,rnd()*N,N*(.02+rnd()*.06),1+(i%2));}}],
+  ];
+  /* 기본값에서 하나씩만 바꾼 것 + 싼 버전 전부 + 지금 고른 조합 */
+  const combos=[
+    ['기본',DEF],
+    ['sin 2개',{...DEF,WOBBLE_HARM:2}],
+    ['sin 0개',{...DEF,WOBBLE_HARM:0}],
+    ['픽셀 노이즈',{...DEF,WOBBLE_TYPE:2}],
+    ['림 끔',{...DEF,RIM:0}],
+    ['부드러움 끔',{...DEF,SOFT_EDGE:0}],
+    ['림+부드러움 끔',{...DEF,RIM:0,SOFT_EDGE:0}],
+    ['2×2',{...DEF,NEIGH_2X2:1}],
+    ['존나 싼 버전',CHEAP],
+    ['지금 선택',save.sv],
+  ];
+  const T=scenes.map(()=>combos.map(()=>[]));   /* T[장면][조합] = 측정값들 */
+  try{
+    for(let r=0;r<ROUNDS;r++){
+      out.textContent='측정 중... '+(r+1)+'/'+ROUNDS;
+      await new Promise(res=>setTimeout(res,0));   /* 화면 갱신할 틈 주기 */
+      scenes.forEach(([,setup],si)=>{
+        setup();
+        combos.forEach(([,o],ci)=>{
+          if(!setVariant(o)){T[si][ci].push(NaN);return;}   /* 컴파일 실패한 조합은 건너뜀 */
+          draw();                                   /* 유니폼/텍스처 세팅 */
+          gl.viewport(0,0,S,S);
+          for(let i=0;i<3;i++)gl.drawArrays(gl.TRIANGLE_STRIP,0,4);   /* 예열 */
+          sync();
+          const t0=performance.now();
+          for(let i=0;i<REPS;i++)gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+          sync();
+          T[si][ci].push((performance.now()-t0)/REPS);
+        });
+      });
+    }
+  }finally{
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(fb);gl.deleteTexture(ft);
+    V.res=save.res;resize();data.set(save.data);strokePri=save.pri;
+    setVariant(save.sv);draw();btn.disabled=false;
+  }
+  /* 결과 표: 행 = 옵션 조합, 열 = 장면. 중앙값 ms + 기본 대비 % */
+  const med=a=>a.some(isNaN)?NaN:a.slice().sort((x,y)=>x-y)[a.length>>1];
+  const M=scenes.map((s,si)=>T[si].map(med));     /* M[장면][조합] */
+  let h='<table style="border-collapse:collapse;font-size:11px;margin-top:4px"><tr><td>ms/장</td>'+
+    scenes.map(([sn])=>'<td style="padding:0 4px">'+sn+'</td>').join('')+'</tr>';
+  combos.forEach(([cn],ci)=>{
+    h+='<tr style="border-top:1px solid #333"><td>'+cn+'</td>'+scenes.map((s,si)=>{
+      const v=M[si][ci],b=M[si][0];
+      return '<td style="padding:0 4px;text-align:right">'+(isNaN(v)?'실패':v.toFixed(2))+
+        (ci&&!isNaN(v)&&b>0?' <span style="color:'+(v<b?'#7d7':'#e77')+'">'+Math.round((v/b-1)*100)+'%</span>':'')+'</td>';
+    }).join('')+'</tr>';
+  });
+  out.innerHTML=h+'</table><div style="color:#777;font-size:11px">2048×2048 한 장 그리는 GPU 시간, '+ROUNDS+'번 중앙값. %는 기본 대비</div>';
+}
+document.getElementById('bench').onclick=runBench;
+
+/* ── 초기 데모 데이터 ── */
+resize();
+strokePri=1;stamp(N*.3,N*.5,N*.18,1);  /* 팀A 빨강 */
+strokePri=2;stamp(N*.7,N*.5,N*.2,2);   /* 팀B 파랑 */
+draw();
+</script></body></html>
