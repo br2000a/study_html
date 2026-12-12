@@ -1,0 +1,1910 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RenderBlock 라이트맵 1패스: 원본 대비 수정 내역</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --fg:#1b2230; --muted:#5d6878; --line:#d5dae2;
+  --accent:#b8650a; --accent-soft:#fbeedd; --code:#eef1f5; --warn:#b3261e; --ok:#2f7d32;
+  --sans:"IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;
+  --mono:"JetBrains Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#14181f; --panel:#1b2029; --fg:#e3e7ee; --muted:#9aa4b3; --line:#323a47;
+  --accent:#f0a04b; --accent-soft:#3a2a17; --code:#232a35; --warn:#f2867b; --ok:#7cc47f; color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.7}
+.wrap{max-width:980px;margin:0 auto;padding:32px 16px 80px;display:flex;flex-direction:column;gap:44px}
+section{min-width:0}
+h1{font-size:27px;margin:0;text-wrap:balance}
+h2{font-size:20px;margin:0 0 12px;display:flex;gap:10px;align-items:baseline;text-wrap:balance}
+h2 .n{font-family:var(--mono);color:var(--accent);font-size:15px}
+h3{font-size:16px;margin:26px 0 6px;text-wrap:balance}
+p{margin:6px 0}
+a{color:var(--accent)}
+code,.m{font-family:var(--mono);font-size:13px;font-variant-ligatures:none}
+li code,td code,p code{background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--code);padding:12px 14px;border-radius:6px;overflow-x:auto;font-family:var(--mono);font-size:13px;line-height:1.65;margin:8px 0;font-variant-ligatures:none}
+.hl{color:var(--accent);font-weight:600}
+.cm{color:var(--muted)}
+.warn{color:var(--warn);font-weight:600}
+.ok{color:var(--ok);font-weight:600}
+.lead{margin:10px 0 4px;font-weight:600}
+.formula{border:1px solid var(--accent);background:var(--accent-soft)}
+.tbl{overflow-x:auto;margin:8px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+td{line-height:1.6}
+th{color:var(--muted);font-weight:600;font-size:13px;white-space:nowrap}
+td.k{white-space:nowrap;font-weight:600}
+th.num,td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+figure{margin:10px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto}
+figure svg{width:100%;height:auto;display:block;min-width:700px}
+figcaption{color:var(--muted);font-size:13px;margin-top:8px}
+.src{font-size:12.5px;color:var(--muted);font-family:var(--mono)}
+ul,ol{margin:6px 0;padding-left:22px;display:flex;flex-direction:column;gap:4px}
+.toc{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:14px;font-family:var(--mono);font-size:13px}
+.toc a{text-decoration:none}
+.toc a:hover{text-decoration:underline}
+.code{border:1px solid var(--line);border-radius:8px;background:var(--code);margin:10px 0;min-width:0}
+.code .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 8px 6px 12px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.code pre{margin:0;border-radius:0 0 8px 8px;max-height:620px;font-size:12.5px;line-height:1.6}
+.code.full pre{max-height:none}
+.copy{font:600 12px var(--sans);color:var(--accent);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 14px;min-height:28px;cursor:pointer}
+.copy:hover,.copy:focus-visible{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:1px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cols>div{min-width:0}
+@media (max-width:820px){.cols{grid-template-columns:1fr}}
+details{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:8px 12px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+.note{border-left:3px solid var(--accent);background:var(--accent-soft);padding:8px 12px;border-radius:0 6px 6px 0;margin:10px 0}
+.note.w{border-left-color:var(--warn)}
+.tag{font:600 11.5px var(--sans);padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.new{color:var(--accent);border-color:var(--accent)}
+.tag.del{color:var(--warn);border-color:var(--warn)}
+.tag.same{color:var(--ok);border-color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>RenderBlock 라이트맵 1패스: 원본 대비 수정 내역</h1>
+  <p class="src">원본 render_a/src/sys/d3d/d3d_renderblock.{h,cpp} · d3d_rendershader_lightmap.cpp · d3d_renderworld.cpp · PreProcessor/Packer_PC/PCRenderTree*.cpp<br>
+  수정 render_b11/src/d3d11_renderblock.{h,cpp} · d3d11_renderworld.cpp (HEAD 1131cbb5 기준)</p>
+  <nav class="toc" aria-label="목차">
+    <a href="#s1">1 바뀐 곳 요약</a><a href="#s2">2 원본: 같은 면 2벌</a><a href="#s3">3 자료구조 비교</a><a href="#s4">4 Load 비교</a><a href="#s5">5 MergeLightmapSections</a><a href="#s6">6 머지 후 RB 상태</a><a href="#s7">7 그리는 쪽 계약</a><a href="#s8">8 render_a에 이식할 때</a><a href="#s9">9 주의·한계</a><a href="#s10">10 라이트그룹</a><a href="#s11">11 커밋 이력</a><a href="#s12">12 전체 코드</a>
+  </nav>
+</header>
+
+<!-- ============================================================ 1 -->
+<section id="s1">
+  <h2><span class="n">1</span>바뀐 곳 요약</h2>
+  <p class="lead">라이트맵 머지 자체에는 구조체 변경이 필요 없다. <code>SRBVertex</code>에 원래 U1/V1 칸이 있고, <code>CRBSection</code>에 원래 라이트맵 필드가 있다. 바뀌는 건 "누가 그 칸을 채우느냐"다.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>항목</th><th>원본 (render_a)</th><th>수정 (render_b11)</th></tr></thead>
+    <tbody>
+      <tr><td class="k">SRBVertex</td><td>44바이트. Lightmap_Texture 섹션 정점의 U1/V1은 항상 0</td><td><span class="tag same">구조 그대로</span> <code>static_assert(sizeof==44)</code>만 추가. 머지된 섹션 정점의 <b>U1/V1 = 짝 LM 정점의 U0/V0</b></td></tr>
+      <tr><td class="k">섹션 필드</td><td>LM 필드(<code>m_nLightmapWidth/Height/Size</code>, <code>m_pLightmapData</code>)는 eShader_Lightmap 섹션에만 있음</td><td>같은 필드를 <b>통합 섹션</b>(m_eShader = Lightmap_Texture 계열)이 가짐</td></tr>
+      <tr><td class="k">Load()</td><td>섹션 → 정점 → 인덱스 → 스카이포털 → 오클루더 → 라이트그룹 → 자식</td><td><span class="tag same">스트림 포맷 동일</span> 스프라이트 텍스처 처리 없음, 라이트그룹은 읽고 버림 (<a href="#s4">4절</a>)</td></tr>
+      <tr><td class="k">MergeLightmapSections()</td><td>없음</td><td><span class="tag new">신규</span> Load 후 1회. 섹션·정점·인덱스 배열을 통째로 다시 만듦 (<a href="#s5">5절</a>)</td></tr>
+      <tr><td class="k">호출 위치</td><td>—</td><td><code>CD3D11_RenderWorld::Load</code>: 전 RB Load → FixupChildren → <b>각 RB Merge</b> → 월드모델 Load(같은 함수라 월드모델도 머지됨)</td></tr>
+      <tr><td class="k">한 면의 섹션</td><td>Lightmap 섹션(LM 페이지 단위) + Lightmap_Texture 섹션(텍스처 단위) <b>2벌</b></td><td>(텍스처 섹션 × LM 페이지) 통합 섹션 <b>1벌</b>. Lightmap 섹션은 없어짐</td></tr>
+      <tr><td class="k">LM 데이터 소유</td><td>Lightmap 섹션. PreBind 때 <code>CRenderShader_Lightmap::FillSection</code>이 텍스처로 만듦</td><td>통합 섹션마다 압축 데이터 <b>복사본</b> (같은 페이지를 여러 섹션이 쓰면 그만큼 복사)</td></tr>
+      <tr><td class="k">그리기</td><td>#11 Lightmap 패스(LM만 출력) → #12 Lightmap_Texture 패스(DESTCOLOR 곱 블렌드)</td><td>섹션당 1번: <code>Tex(UV0) × LM(UV1)</code></td></tr>
+      <tr><td class="k">라이트그룹</td><td>정점 강도 + 섹션별 sub-LM, 색 바뀌면 재업로드</td><td><span class="tag del">미지원</span> (D-008). 처음엔 머지 리맵 코드가 있었고 39679480에서 제거 (<a href="#s10">10절</a>)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============================================================ 2 -->
+<section id="s2">
+  <h2><span class="n">2</span>원본: 같은 면이 2벌로 구워져 있다</h2>
+  <p class="lead">프리프로세서가 라이트맵 받는 폴리를 렌더 트리에 두 번 넣는다. 한 번은 Lightmap 셰이더 섹션으로, 한 번은 텍스처 섹션으로.</p>
+  <div class="code"><div class="bar"><span>PCRenderTree.cpp:70-105</span><button class="copy" type="button">복사</button></div><pre>    // 라이트맵의 폴리곤을 추가한다
+    if (pMainWorld-&gt;m_LightAnims.GetSize() &gt; 0)
+    {
+        CPreLightAnim *pCurLMAnim = pMainWorld-&gt;m_LightAnims[0];
+        m_pRoot-&gt;SetCurLightmap(pCurLMAnim);
+        // 폴리곤별 라이트맵 데이터 맵을 가져온다
+        TPolyLMDataMap &amp;cPolyLMData = m_cLMData[pCurLMAnim];
+
+        // 루트 노드에 폴리곤을 추가한다
+        for (uint32 nLMPoly = 0; nLMPoly &lt; pCurLMAnim-&gt;m_Polies.GetSize(); ++nLMPoly)
+        {
+            CPrePolyRef cPolyRef = pCurLMAnim-&gt;m_Polies[nLMPoly];
+            // 메인 월드에 없는 라이트맵은 건너뛴다
+            if (cPolyRef.m_iWorld != nWorldIndex)
+                continue;
+            const CPrePoly *pPoly = pMainWorld-&gt;GetLMPoly(&amp;cPolyRef);
+            if (!pPoly)
+            {
+                ASSERT(!"Invalid poly ref found in lightmap animation");
+                continue;
+            }
+            // 라이트맵 데이터에 폴리곤을 추가한다
+            // 참고 : 현재는 애니메이션의 첫 프레임만 지원한다.  :(
+            cPolyLMData[pPoly] = pCurLMAnim-&gt;m_Frames[0]-&gt;m_PolyMaps[nLMPoly];
+
+            // 루트 노드에 폴리곤을 추가한다
+            m_pRoot-&gt;AddPoly(pPoly, false);
+        }
+    }
+
+    m_pRoot-&gt;SetCurLightmap(LTNULL);
+    // 텍스처링을 위한 폴리곤을 추가한다
+    for (GPOS iAddPoly = pWorld-&gt;m_Polies.GetHeadPosition(); iAddPoly; )
+    {
+        m_pRoot-&gt;AddPoly(pWorld-&gt;m_Polies.GetNext(iAddPoly), true);
+    }</pre></div>
+  <p>정점을 섹션에 넣을 때 셰이더 종류별로 UV 자리를 정한다. <b>Lightmap 섹션은 LM UV(U2/V2)를 U0/V0 자리에</b> 넣고, 일반 텍스처 섹션은 U1/V1을 0으로 둔다. DualTexture 계열만 U1/V1에 두 번째 텍스처 UV가 들어간다.</p>
+  <div class="code"><div class="bar"><span>PCRenderTreeNode.cpp:1700-1713</span><button class="copy" type="button">복사</button></div><pre>CPCRenderVert2T GetShaderVert(const CPCRenderVert3T &amp;cVert, EPCShaderType eShader)
+{
+    switch (eShader)
+    {
+        // 라이트맵에는 두 번째 TC 세트를 사용한다
+        case ePCShader_Lightmap :
+            return CPCRenderVert2T(cVert.m_vPos, cVert.m_fU2, cVert.m_fV2, 0.0f, 0.0f, cVert.m_nColor, cVert.m_vNormal);
+        case ePCShader_Lightmap_DualTexture:
+        case ePCShader_DualTexture:
+            return CPCRenderVert2T(cVert.m_vPos, cVert.m_fU0, cVert.m_fV0, cVert.m_fU1, cVert.m_fV1, cVert.m_nColor, cVert.m_vNormal);
+        default :
+            return CPCRenderVert2T(cVert.m_vPos, cVert.m_fU0, cVert.m_fV0, 0.0f, 0.0f, cVert.m_nColor, cVert.m_vNormal);
+    }
+}</pre></div>
+  <div class="tbl"><table>
+    <thead><tr><th>섹션 (파일 셰이더 코드)</th><th>U0/V0</th><th>U1/V1</th><th>LM 데이터</th><th>텍스처</th></tr></thead>
+    <tbody>
+      <tr><td><code>ePCShader_Lightmap</code> (2)</td><td><b>LM UV</b> (페이지 기준 0~1)</td><td>0</td><td>압축 LM 1페이지</td><td>LM 애니 이름</td></tr>
+      <tr><td><code>ePCShader_Lightmap_Texture</code> (4)</td><td>텍스처 UV</td><td class="hl">0 (빈칸)</td><td>없음</td><td>베이스 텍스처</td></tr>
+      <tr><td><code>ePCShader_Lightmap_DualTexture</code> (9)</td><td>텍스처 UV</td><td class="warn">2번째 텍스처 UV</td><td>없음</td><td>텍스처 2장</td></tr>
+      <tr><td><code>ePCShader_Gouraud</code> (1)</td><td>텍스처 UV</td><td>0</td><td>없음</td><td>베이스 텍스처</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>원본 2패스 그리기</h3>
+  <p>셰이더 객체는 ID 순서로 Flush되기 때문에 #11 Lightmap이 #12 Lightmap_Texture보다 항상 먼저 그려진다. #11이 프레임버퍼를 LM으로 채우고 #12가 텍스처를 곱한다. 두 셰이더 모두 <code>TranslateVertices</code>에서 U0/V0만 쓴다.</p>
+  <pre class="formula"><span class="cm">// 원본 (프레임버퍼에서 계산)</span>
+F = LM                         <span class="cm">// #11 Lightmap: SELECTARG1, CLAMP, 블렌드 없음, Z 씀</span>
+F = F + Σ dyn                  <span class="cm">// 동적광 닿는 RB만: Lightmap::DrawLights → DrawLightList (SRCALPHA/ONE, ZFUNC EQUAL)</span>
+F = Tex × F   (×2 if Saturate) <span class="cm">// #12 Lightmap_Texture: SRC=DESTCOLOR, DEST=ZERO (Saturate면 SRCCOLOR), ZBIAS 1</span>
+F = lerp(F, Tex, Tex.a)        <span class="cm">// fullbright 텍스처만: PostFlushBlock에서 SRCALPHA/INVSRCALPHA 한 번 더</span>
+
+<span class="cm">// 1패스 (섹션당 1번)</span>
+c = Tex(UV0) × (LM(UV1) + Σ dyn) × k   <span class="cm">// k = Saturate ? 2 : 1</span></pre>
+  <details><summary>원본 셰이더 코드 (#11 PreFlush, #12 TranslateVertices / PreFlush)</summary>
+    <div class="code"><div class="bar"><span>d3d_rendershader_lightmap.cpp:313-332 (#11)</span><button class="copy" type="button">복사</button></div><pre>/// 스테이지0: 텍스처 그대로 출력(SELECTARG1), CLAMP (라이트맵 경계 번짐 방지). 블렌드 없음
+void CRenderShader_Lightmap::PreFlush()
+{
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+    PD3DDEVICE-&gt;SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+    PD3DDEVICE-&gt;SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+}
+
+void CRenderShader_Lightmap::FlushChangeSection(CInternalSection &amp;cSection)
+{
+    // 라이트맵 텍스처 선택
+    d3d_SetTextureDirect(cSection.m_pLMTexture, 0, cSection.m_TextureMem, eFS_WorldLightMapTexMemory);
+}</pre></div>
+    <div class="code"><div class="bar"><span>d3d_rendershader_lightmap.cpp:494-508 (#12, U0/V0만)</span><button class="copy" type="button">복사</button></div><pre>void CRenderShader_Lightmap_Texture::TranslateVertices(SVertex_Lightmap_Texture *pOut, const SRBVertex *pIn, uint32 nCount)
+{
+    SVertex_Lightmap_Texture *pCurOut = pOut;
+    SVertex_Lightmap_Texture *pEndOut = &amp;pCurOut[nCount];
+    const SRBVertex *pCurIn = pIn;
+    const SRBVertex *pEndIn = &amp;pCurIn[nCount];
+    while (pCurOut != pEndOut)
+    {
+        pCurOut-&gt;m_vPos = pCurIn-&gt;m_vPos;
+        pCurOut-&gt;m_fU = pCurIn-&gt;m_fU0;
+        pCurOut-&gt;m_fV = pCurIn-&gt;m_fV0;
+        ++pCurOut;
+        ++pCurIn;
+    }
+}</pre></div>
+    <div class="code"><div class="bar"><span>d3d_rendershader_lightmap.cpp:523-551 (#12 곱하기 상태)</span><button class="copy" type="button">복사</button></div><pre>/// ★ 곱하기 패스 상태:
+///  ZBIAS 1 (같은 면 재그리기 Z파이팅 방지)
+///  블렌드 SRC=DESTCOLOR, DEST=ZERO → 화면 = Tex × 화면(LM)
+///    g_CV_Saturate면 DEST=SRCCOLOR → Tex×LM×2 (밝기 2배 보정)
+///  FOGCOLOR 흰색(saturate면 회색): 곱하기 패스에서 fog가 "곱해도 그대로"가 되게 보정
+void CRenderShader_Lightmap_Texture::PreFlush()
+{
+    PD3DDEVICE-&gt;SetRenderState(D3DRS_ZBIAS, 1);
+
+    // Set up our call
+    PD3DDEVICE-&gt;GetRenderState(D3DRS_ALPHABLENDENABLE, (DWORD*)&amp;m_nFlushStateAlpha0);
+    PD3DDEVICE-&gt;SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    PD3DDEVICE-&gt;GetRenderState(D3DRS_SRCBLEND, (DWORD*)&amp;m_nFlushStateAlpha1);
+    PD3DDEVICE-&gt;SetRenderState(D3DRS_SRCBLEND, D3DBLEND_DESTCOLOR);
+    PD3DDEVICE-&gt;GetRenderState(D3DRS_DESTBLEND, (DWORD*)&amp;m_nFlushStateAlpha2);
+    PD3DDEVICE-&gt;SetRenderState(D3DRS_DESTBLEND, g_CV_Saturate ? D3DBLEND_SRCCOLOR : D3DBLEND_ZERO);
+
+    PD3DDEVICE-&gt;GetRenderState(D3DRS_FOGCOLOR, (DWORD*)&amp;m_nFlushStateFogColor);
+    PD3DDEVICE-&gt;SetRenderState(D3DRS_FOGCOLOR, g_CV_Saturate ? 0x808080 : 0xFFFFFF);
+    
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+    PD3DDEVICE-&gt;SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+    PD3DDEVICE-&gt;SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+    PD3DDEVICE-&gt;SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+}</pre></div>
+  </details>
+</section>
+
+<!-- ============================================================ 3 -->
+<section id="s3">
+  <h2><span class="n">3</span>자료구조 비교</h2>
+  <h3>SRBVertex — 그대로</h3>
+  <div class="code"><div class="bar"><span>d3d11_renderblock.h:89-100</span><button class="copy" type="button">복사</button></div><pre>// ============================================================
+// 디스크 원본 정점 (44바이트, 바이트 호환 필수)
+// ============================================================
+struct SRBVertex
+{
+    LTVector m_vPos;
+    float    m_fU0, m_fV0;
+    float    m_fU1, m_fV1;
+    uint32   m_nColor;
+    LTVector m_vNormal;
+};
+static_assert(sizeof(SRBVertex) == 44, "SRBVertex must be 44 bytes for disk compatibility");</pre></div>
+  <p>원본(<code>d3d_renderblock.h:86-93</code>)과 필드·순서 동일. 로드가 정점 배열을 <code>Read</code> 한 번으로 통째 읽어서 44바이트가 깨지면 파일이 안 맞는다. 머지가 쓰는 건 이 중 <code>m_fU1/m_fV1</code> 두 칸뿐이다.</p>
+
+  <h3>섹션 구조체</h3>
+  <div class="cols">
+    <div><div class="code"><div class="bar"><span>원본 CRBSection · d3d_renderblock.h:33-79</span><button class="copy" type="button">복사</button></div><pre>// 렌더링 데이터의 섹션 (텍스처+셰이더 단위 삼각형 묶음)
+class CRBSection
+{
+public:
+
+    enum    { kNumTextures    = 2 };
+
+    CRBSection();
+    ~CRBSection();
+    CRBSection(const CRBSection &amp;cOther);
+    CRBSection &amp;operator=(const CRBSection &amp;cOther);
+
+    /// [0]=베이스 텍스처, [1]=DualTexture용 두번째
+    SharedTexture            *m_pTexture[kNumTextures];
+    /// 텍스처 스크립트(UV 애니 등). 그릴 때 Install/Uninstall
+    CTextureScriptInstance    *m_pTextureEffect;
+    /// 파일에 적힌 셰이더(5종 → TranslatePCShaderCode)
+    ERenderShader            m_eShader;
+    /// 실제 붙은 셰이더(AllocShader가 cvar/텍스처타입 보고 18종 중 선택)
+    ERenderShader            m_eBoundShader;
+    uint32                    m_nIndex; // 렌더블록 내 섹션 인덱스
+    /// RB의 m_aIndices 안에서의 범위
+    uint32                    m_nStartIndex;
+    uint32                    m_nTriCount;
+    /// RB의 m_aVertices 안에서의 범위 (Load 때 인덱스 min/max로 계산)
+    uint32                    m_nStartVertex;
+    uint32                    m_nVertexCount;
+    /// 압축된 라이트맵 (eShader_Lightmap 섹션만). Bind 때 D3D 텍스처로 풀림
+    uint32                    m_nLightmapSize;
+    uint32                    m_nLightmapWidth, m_nLightmapHeight;
+    uint8                    *m_pLightmapData;
+
+    //class that holds information about a sprite for the render block
+    class CSpriteData
+    {
+    public:
+        //the tracker of the sprite to maintain the current frame
+        SpriteTracker    m_SpriteTracker;
+
+        //the actual sprite being used. Note that this should not be deleted since
+        //the actual sprite object resides in the global file data
+        Sprite            *m_pSprite;
+    };
+
+    //the sprite data for this section, or NULL if none is associated with it
+    CSpriteData                *m_pSpriteData[kNumTextures];
+};</pre></div></div>
+    <div><div class="code"><div class="bar"><span>수정 CD3D11_RBSection · d3d11_renderblock.h:102-136</span><button class="copy" type="button">복사</button></div><pre>// ============================================================
+// 렌더블록 섹션 (텍스처+셰이더 단위 삼각형 묶음)
+// ============================================================
+struct CD3D11_RBSection
+{
+    // 텍스처
+    SharedTexture*  m_pTexture[2];       // [0]=베이스, [1]=듀얼텍스
+    std::string     m_sTextureName[2];   // 텍스처 파일명 (로드 시 보존)
+    std::string     m_sTextureEffect;    // 텍스처 스크립트명
+    class CTextureScriptInstance* m_pTextureEffect;    // texture script (render_a CRBSection::m_pTextureEffect), ref counted
+
+    // 셰이더
+    ERenderShader   m_eShader;           // 파일에서 읽은 셰이더 타입
+
+    // 인덱스/정점 범위 (RB의 m_aIndices/m_aVertices 기준)
+    uint32          m_nIndex;            // 섹션 번호
+    uint32          m_nStartIndex;       // 인덱스 시작 오프셋
+    uint32          m_nTriCount;         // 삼각형 수
+    uint32          m_nStartVertex;      // 정점 시작
+    uint32          m_nVertexCount;      // 정점 수
+
+    // 압축 라이트맵 (Lightmap 섹션만 유효)
+    uint32          m_nLightmapWidth;
+    uint32          m_nLightmapHeight;
+    uint32          m_nLightmapSize;
+    uint8*          m_pLightmapData;
+
+    // GPU 라이트맵 텍스처 (디코딩 후 생성, Init 이후 유효)
+    ID3D11ShaderResourceView* m_pLightmapSRV;
+
+    CD3D11_RBSection();
+    ~CD3D11_RBSection();
+    CD3D11_RBSection(const CD3D11_RBSection&amp; o);
+    CD3D11_RBSection&amp; operator=(const CD3D11_RBSection&amp; o);
+};</pre></div></div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>필드</th><th></th><th>설명</th></tr></thead>
+    <tbody>
+      <tr><td><code>m_pTexture[2]</code>, <code>m_pTextureEffect</code>, <code>m_eShader</code>, <code>m_nIndex</code>, <code>m_nStartIndex</code>, <code>m_nTriCount</code>, <code>m_nStartVertex</code>, <code>m_nVertexCount</code></td><td><span class="tag same">같음</span></td><td>머지가 새 섹션에서 다시 채움</td></tr>
+      <tr><td><code>m_nLightmapWidth/Height/Size</code>, <code>m_pLightmapData</code></td><td><span class="tag same">같음</span></td><td><b>의미가 바뀜</b>: 원본은 Lightmap 섹션 전용, 머지 후엔 통합 섹션이 가짐</td></tr>
+      <tr><td><code>m_eBoundShader</code></td><td><span class="tag del">없음</span></td><td>AllocShader 결과. DX11은 셰이더 객체 구조가 없어서 뺌</td></tr>
+      <tr><td><code>m_pSpriteData[2]</code></td><td><span class="tag del">없음</span></td><td>.spr 텍스처용. DX11 Load가 스프라이트를 처리 안 함</td></tr>
+      <tr><td><code>m_sTextureName[2]</code>, <code>m_sTextureEffect</code></td><td><span class="tag new">추가</span></td><td>로드 때 이름 보존 (디버그·로그용). 머지에는 필요 없음</td></tr>
+      <tr><td><code>m_pLightmapSRV</code></td><td><span class="tag new">추가</span></td><td>DX11 텍스처. 복사 생성자는 GPU 리소스를 복사하지 않음(nullptr)</td></tr>
+    </tbody>
+  </table></div>
+  <p>복사 동작 차이: 원본 <code>CRBSection</code> 복사 생성자·대입(<code>d3d_renderblock.cpp:113-204</code>)은 텍스처 refcount를 +1 하고 스프라이트 데이터를 깊은 복사하는데, 소멸자의 −1은 주석 처리돼 있다. DX11 쪽 복사는 텍스처 포인터만 복사하고 refcount는 안 건드린다. LM 데이터(new+memcpy)와 텍스처 이펙트(AddRef/ReleaseInstance)는 양쪽 다 깊은 복사·참조 카운트다.</p>
+
+  <h3>렌더블록 클래스 멤버</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>멤버</th><th></th><th>비고</th></tr></thead>
+    <tbody>
+      <tr><td><code>m_aSections</code>, <code>m_aVertices/m_nVertexCount</code>, <code>m_aIndices/m_nTriCount</code></td><td><span class="tag same">같음</span></td><td>머지가 셋 다 교체</td></tr>
+      <tr><td>바운드, <code>m_aChildren[2]</code>, 스카이포털, 오클루더</td><td><span class="tag same">같음</span></td><td>머지와 무관</td></tr>
+      <tr><td><code>m_aLightGroups</code></td><td><span class="tag del">없음</span></td><td>D-008</td></tr>
+      <tr><td><code>m_aShaderIndices[]</code>, <code>m_bShadersBound</code>, <code>m_bShadersDirty</code></td><td><span class="tag del">없음</span></td><td>render_a 셰이더 객체 등록용</td></tr>
+      <tr><td><code>m_pVB</code>, <code>m_pIB</code></td><td><span class="tag new">추가</span></td><td>RB마다 GPU 버퍼 1쌍 (원본은 셰이더 객체가 VB/IB를 가짐)</td></tr>
+      <tr><td><code>MergeLightmapSections()</code></td><td><span class="tag new">추가</span></td><td>public. Load 성공 후 호출</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============================================================ 4 -->
+<section id="s4">
+  <h2><span class="n">4</span>Load() 비교</h2>
+  <p class="lead">읽는 순서·크기는 원본(<code>d3d_renderblock.cpp:445</code>)과 같다. 다른 건 읽은 뒤 뭘 하느냐뿐이다.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>단계</th><th>원본</th><th>수정</th></tr></thead>
+    <tbody>
+      <tr><td class="k">시작</td><td><code>if (m_bShadersBound) Release();</code></td><td>없음 (바인드 개념 없음)</td></tr>
+      <tr><td class="k">바운드</td><td>center, halfdims → min/max</td><td>같음</td></tr>
+      <tr><td class="k">섹션 헤더</td><td>텍스처명 2개, uint8 셰이더코드, uint32 삼각형 수, 텍스처 이펙트명</td><td>같음 + 이름 문자열 보존</td></tr>
+      <tr><td class="k">섹션 텍스처</td><td><code>IsSpriteTexture</code>면 <code>LoadSpriteData</code>, 아니면 <code>GetSharedTexture</code>, refcount +1. 못 찾으면 콘솔 에러</td><td><code>GetSharedTexture</code>만, refcount +1. 스프라이트·에러 출력 없음</td></tr>
+      <tr><td class="k">셰이더 코드</td><td><code>TranslatePCShaderCode</code> (멤버 함수)</td><td>같은 매핑, 헤더 인라인 함수</td></tr>
+      <tr><td class="k">섹션 LM</td><td>uint32 w, h, size + size바이트</td><td>같음</td></tr>
+      <tr><td class="k">텍스처 이펙트</td><td>LM 읽은 뒤 <code>GetInstance</code></td><td>LM 읽기 전 <code>GetInstance</code> (91ccb3e7). 결과 같음</td></tr>
+      <tr><td class="k">정점</td><td>uint32 개수 + <code>Read(m_aVertices, 44×n)</code></td><td>같음</td></tr>
+      <tr><td class="k">삼각형</td><td>uint32 개수, 삼각형마다 uint32×3 인덱스 + uint32 poly index(버림). 섹션별 정점 범위를 인덱스 min/max로 계산</td><td>같음. poly index도 버림 (머지에 못 씀: 텍스처/LM 쪽 순서가 72~99% 불일치)</td></tr>
+      <tr><td class="k">스카이포털·오클루더</td><td><code>operator&gt;&gt;</code>: uint8 정점 수, 정점, 평면 + m_vMin/m_vMax·코너 계산</td><td>같은 바이트를 읽지만 min/max·코너 계산 안 함</td></tr>
+      <tr><td class="k">라이트그룹</td><td><code>operator&gt;&gt;(SRBLightGroup)</code> (<code>:345</code>)로 저장</td><td><code>SkipLightGroups</code>로 같은 바이트를 읽고 버림</td></tr>
+      <tr><td class="k">자식</td><td>uint8 플래그 + uint32 인덱스 2개 → FixupChildren</td><td>같음 (<code>uintptr_t</code> 캐스트)</td></tr>
+    </tbody>
+  </table></div>
+  <p>라이트그룹 블록이 RB 중간에 있어서 안 쓰더라도 정확히 같은 바이트 수를 읽어야 뒤의 자식 플래그 위치가 맞는다. 처음 Skip 버전(39679480)은 그룹마다 섹션 수를 <code>m_aSections.size()</code>로 가정했는데, 실제 포맷은 그룹이 자기 섹션 수(<code>nSectionLMSize</code>)를 스트림에 갖고 있어서 c5476046에서 고쳤다.</p>
+  <div class="code"><div class="bar"><span>d3d11_renderblock.cpp:94-132 SkipLightGroups</span><button class="copy" type="button">복사</button></div><pre>// ============================================================
+// Light groups are not supported in the DX11 port (_port/DECISIONS.md D-008).
+// Their data sits in the middle of each render block, so it is read and discarded to
+// keep the stream in sync (same layout render_a SLightGroup / SSubLM::Load reads).
+// ============================================================
+static void SkipLightGroups(ILTStream* pStream, uint32 nLGCount)
+{
+    std::vector&lt;uint8&gt; aTmp;
+    for (uint32 ig = 0; ig &lt; nLGCount; ++ig)
+    {
+        char sName[256];
+        pStream-&gt;ReadString(sName, sizeof(sName));
+        LTVector vColor;
+        *pStream &gt;&gt; vColor;
+
+        uint32 nIntensitySize;
+        *pStream &gt;&gt; nIntensitySize;        // RLE vertex intensities
+        aTmp.resize(nIntensitySize);
+        if (nIntensitySize)
+            pStream-&gt;Read(aTmp.data(), nIntensitySize);
+
+        uint32 nSectionLMCount;
+        *pStream &gt;&gt; nSectionLMCount;    // the group's own section count (render_a: nSectionLMSize)
+        for (uint32 is = 0; is &lt; nSectionLMCount; ++is)
+        {
+            uint32 nSubLMCount;
+            *pStream &gt;&gt; nSubLMCount;    // per-section sub lightmaps
+            for (uint32 isl = 0; isl &lt; nSubLMCount; ++isl)
+            {
+                uint32 nLeft, nTop, nWidth, nHeight, nSize;
+                *pStream &gt;&gt; nLeft &gt;&gt; nTop &gt;&gt; nWidth &gt;&gt; nHeight;
+                *pStream &gt;&gt; nSize;
+                aTmp.resize(nSize);
+                if (nSize)
+                    pStream-&gt;Read(aTmp.data(), nSize);
+            }
+        }
+    }
+}</pre></div>
+</section>
+
+<!-- ============================================================ 5 -->
+<section id="s5">
+  <h2><span class="n">5</span>MergeLightmapSections 단계별</h2>
+  <h3>호출 위치</h3>
+  <div class="code"><div class="bar"><span>d3d11_renderworld.cpp:67-73 (CD3D11_RenderWorld::Load)</span><button class="copy" type="button">복사</button></div><pre>    // 자식 포인터 복원
+    for (uint32 i = 0; i &lt; m_nRenderBlockCount; ++i)
+        m_pRenderBlocks[i].FixupChildren(m_pRenderBlocks);
+
+    // ★ 버텍스 머지 실행
+    for (uint32 i = 0; i &lt; m_nRenderBlockCount; ++i)
+        m_pRenderBlocks[i].MergeLightmapSections();</pre></div>
+  <p>RB 하나 안에서만 일하는 함수라 다른 RB와 순서 의존이 없다. 조건은 "Load 다 끝난 뒤, GPU 업로드(원본이면 PreBind/AllocShader) 전"뿐이다. 월드모델은 <code>CD3D11_RenderWorld::Load</code>를 재귀로 타서 같은 자리에서 머지된다.</p>
+
+  <h3>전체 흐름</h3>
+  <pre>0  섹션 분류        Lightmap / Lightmap_Texture 계열 / 나머지. 앞의 둘 중 하나라도 없으면 return
+1  LM 삼각형 등록    무게중심 → 0.25 격자 → unordered_multimap
+2  짝 찾기          텍스처 삼각형마다 주변 27칸 검색, 꼭짓점 위치 ±0.15 + 순환 회전 3가지
+                    매치 0개면 return
+3a 나머지 섹션 복사  섹션 순서대로, 정점 재번호
+3b 텍스처 섹션 분할  (텍스처 섹션, LM 섹션) 쌍마다 새 섹션
+                    정점 weld 키 = (옛 텍스처 정점, 옛 LM 정점), U1/V1 ← LM 정점 U0/V0
+5  교체            m_aVertices / m_aIndices / m_aSections 바꿔치기
+                    (4 = 라이트그룹 리맵 자리, D-008로 삭제)</pre>
+
+  <h3>보조 타입·함수</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>이름</th><th>값/역할</th></tr></thead>
+    <tbody>
+      <tr><td><code>kCellSize</code></td><td><b>0.25</b>. 무게중심 격자 셀 크기 (step 1 안의 지역 상수)</td></tr>
+      <tr><td><code>kMatchEps</code></td><td><b>0.15</b>. 꼭짓점 축별 허용오차. 프리프로세서 FixTJunctions 스냅 0.1 + 여유</td></tr>
+      <tr><td><code>MatchTriRotation</code></td><td>회전 0 (t0↔l0,t1↔l1,t2↔l2), 1 (t0↔l1…), 2 (t0↔l2…)만 검사. 역순(와인딩 반대)은 안 봄. 반환: 0~2 또는 −1</td></tr>
+      <tr><td><code>LMTriInfo</code></td><td>LM 섹션 번호, 섹션 내 삼각형 번호, 인덱스 3개, <code>bUsed</code></td></tr>
+      <tr><td><code>WeldKey</code></td><td>(uint16 texVert, uint16 lmVert) → 새 정점 번호. 해시 <code>tex*65537+lm</code></td></tr>
+    </tbody>
+  </table></div>
+  <details><summary>코드: 익명 네임스페이스 (d3d11_renderblock.cpp:360-448)</summary>
+    <div class="code"><div class="bar"><span>d3d11_renderblock.cpp:360-448</span><button class="copy" type="button">복사</button></div><pre>namespace {
+
+// 무게중심 계산
+inline LTVector TriCentroid(const SRBVertex&amp; a, const SRBVertex&amp; b, const SRBVertex&amp; c)
+{
+    return LTVector(
+        (a.m_vPos.x + b.m_vPos.x + c.m_vPos.x) / 3.0f,
+        (a.m_vPos.y + b.m_vPos.y + c.m_vPos.y) / 3.0f,
+        (a.m_vPos.z + b.m_vPos.z + c.m_vPos.z) / 3.0f
+    );
+}
+
+// 격자 키 (0.25 간격)
+struct GridKey
+{
+    int32 x, y, z;
+    bool operator==(const GridKey&amp; o) const { return x == o.x &amp;&amp; y == o.y &amp;&amp; z == o.z; }
+};
+
+struct GridKeyHash
+{
+    size_t operator()(const GridKey&amp; k) const
+    {
+        size_t h = (size_t)(uint32)k.x;
+        h ^= (size_t)(uint32)k.y * 2654435761u;
+        h ^= (size_t)(uint32)k.z * 40503u;
+        return h;
+    }
+};
+
+inline GridKey ToGrid(const LTVector&amp; v, float fCellSize)
+{
+    GridKey k;
+    k.x = (int32)floorf(v.x / fCellSize);
+    k.y = (int32)floorf(v.y / fCellSize);
+    k.z = (int32)floorf(v.z / fCellSize);
+    return k;
+}
+
+// 삼각형 꼭짓점 3개가 허용오차 이내에서 매치되는지 (회전 0,1,2 검사)
+// 매치하면 rotation (0,1,2) 반환. 실패하면 -1
+static const float kMatchEps = 0.15f;
+
+inline bool PosMatch(const LTVector&amp; a, const LTVector&amp; b)
+{
+    return fabsf(a.x - b.x) &lt;= kMatchEps
+        &amp;&amp; fabsf(a.y - b.y) &lt;= kMatchEps
+        &amp;&amp; fabsf(a.z - b.z) &lt;= kMatchEps;
+}
+
+int MatchTriRotation(
+    const LTVector&amp; t0, const LTVector&amp; t1, const LTVector&amp; t2,  // 텍스처 삼각형
+    const LTVector&amp; l0, const LTVector&amp; l1, const LTVector&amp; l2)  // LM 삼각형
+{
+    // 회전 0: t0↔l0, t1↔l1, t2↔l2
+    if (PosMatch(t0, l0) &amp;&amp; PosMatch(t1, l1) &amp;&amp; PosMatch(t2, l2)) return 0;
+    // 회전 1: t0↔l1, t1↔l2, t2↔l0
+    if (PosMatch(t0, l1) &amp;&amp; PosMatch(t1, l2) &amp;&amp; PosMatch(t2, l0)) return 1;
+    // 회전 2: t0↔l2, t1↔l0, t2↔l1
+    if (PosMatch(t0, l2) &amp;&amp; PosMatch(t1, l0) &amp;&amp; PosMatch(t2, l1)) return 2;
+    return -1;
+}
+
+// LM 삼각형 정보
+struct LMTriInfo
+{
+    uint32 nSection;    // LM 섹션 인덱스
+    uint32 nTriIndex;   // 섹션 내 삼각형 번호
+    uint16 i0, i1, i2;  // 인덱스
+    bool   bUsed;
+};
+
+// weld 키: (옛 텍스처 정점 번호, 옛 LM 정점 번호) → 새 정점 번호
+struct WeldKey
+{
+    uint16 texVert;
+    uint16 lmVert;
+    bool operator==(const WeldKey&amp; o) const { return texVert == o.texVert &amp;&amp; lmVert == o.lmVert; }
+};
+
+struct WeldKeyHash
+{
+    size_t operator()(const WeldKey&amp; k) const
+    {
+        return (size_t)k.texVert * 65537u + (size_t)k.lmVert;
+    }
+};
+
+} // anonymous namespace</pre></div>
+  </details>
+
+  <h3>0. 섹션 분류</h3>
+  <p><code>m_eShader</code>(파일 코드를 번역한 값) 기준. <code>IsLightmapTextureShader</code>는 <code>eShader_Lightmap_Texture</code> ~ <code>eShader_Lightmap_DualTexture</code> 범위인데, 파일에서 나오는 값은 그중 <code>Lightmap_Texture</code>와 <code>Lightmap_DualTexture</code> 두 개뿐이다 (Detail/EnvMap 등은 원본 AllocShader가 나중에 고르는 변형).</p>
+  <div class="code"><div class="bar"><span>d3d11_renderblock.cpp:450-470</span><button class="copy" type="button">복사</button></div><pre>void CD3D11_RenderBlock::MergeLightmapSections()
+{
+    // --- 0. LM/텍스처 섹션 분류 ---
+    std::vector&lt;uint32&gt; lmSections;    // eShader_Lightmap 섹션 인덱스
+    std::vector&lt;uint32&gt; texSections;   // eShader_Lightmap_Texture* 섹션 인덱스
+    std::vector&lt;uint32&gt; otherSections; // 나머지 (Gouraud 등)
+
+    for (uint32 s = 0; s &lt; m_aSections.size(); ++s)
+    {
+        ERenderShader e = m_aSections[s].m_eShader;
+        if (e == eShader_Lightmap)
+            lmSections.push_back(s);
+        else if (IsLightmapTextureShader(e))
+            texSections.push_back(s);
+        else
+            otherSections.push_back(s);
+    }
+
+    // LM+Tex 쌍이 없으면 머지 불필요
+    if (lmSections.empty() || texSections.empty())
+        return;</pre></div>
+
+  <h3>1. LM 삼각형을 격자에 등록</h3>
+  <div class="code"><div class="bar"><span>d3d11_renderblock.cpp:472-500</span><button class="copy" type="button">복사</button></div><pre>    // --- 1. LM 삼각형 → 무게중심 격자에 등록 ---
+    const float kCellSize = 0.25f;
+    typedef std::unordered_multimap&lt;GridKey, uint32, GridKeyHash&gt; TGrid; // key → lmTriInfo index
+    TGrid grid;
+
+    std::vector&lt;LMTriInfo&gt; lmTris;
+    for (uint32 si = 0; si &lt; lmSections.size(); ++si)
+    {
+        uint32 secIdx = lmSections[si];
+        const CD3D11_RBSection&amp; sec = m_aSections[secIdx];
+        for (uint32 t = 0; t &lt; sec.m_nTriCount; ++t)
+        {
+            uint32 base = sec.m_nStartIndex + t * 3;
+            LMTriInfo info;
+            info.nSection = secIdx;
+            info.nTriIndex = t;
+            info.i0 = m_aIndices[base + 0];
+            info.i1 = m_aIndices[base + 1];
+            info.i2 = m_aIndices[base + 2];
+            info.bUsed = false;
+
+            LTVector cen = TriCentroid(m_aVertices[info.i0], m_aVertices[info.i1], m_aVertices[info.i2]);
+            uint32 idx = (uint32)lmTris.size();
+            lmTris.push_back(info);
+
+            GridKey gk = ToGrid(cen, kCellSize);
+            grid.insert(std::make_pair(gk, idx));
+        }
+    }</pre></div>
+
+  <h3>2. 텍스처 삼각형마다 짝 LM 삼각형 찾기</h3>
+  <ul>
+    <li><b>위치로 찾는 이유</b>: 같은 면이라도 텍스처 섹션과 LM 섹션의 삼각형 순서·정점 번호가 다르고, 파일의 poly index는 순서가 안 맞는다.</li>
+    <li><b>27칸</b>: 꼭짓점이 축별로 0.15 안이면 무게중심도 축별 0.15 안이다. 셀이 0.25라서 ±1칸만 보면 빠지는 후보가 없다.</li>
+    <li><b>후보 우선순위</b>: ① 아직 짝 안 된(<code>bUsed=false</code>) LM 삼각형 ② 그다음 오차가 작은 것. 오차 = 꼭짓점별 <code>|dx|+|dy|+|dz|</code> 중 최댓값.</li>
+    <li><b>1:1은 "우선"일 뿐</b>: 이미 쓴 LM 삼각형도 후보에서 빠지지 않는다. 같은 자리에 폴리가 겹쳐 있으면 안 쓴 쪽부터 배정되고, 안 쓴 게 없으면 재사용한다.</li>
+    <li>결과는 <code>texTriMatch[ti]</code>(lmTris 인덱스, 실패 −1)와 <code>texTriRotation[ti]</code>.</li>
+  </ul>
+  <div class="code"><div class="bar"><span>d3d11_renderblock.cpp:502-620</span><button class="copy" type="button">복사</button></div><pre>    // --- 2. 텍스처 삼각형마다 짝 LM 삼각형 찾기 ---
+    // 결과: texTriMatch[texTriGlobalIdx] = lmTriInfo index (또는 -1)
+    struct TexTriInfo
+    {
+        uint32 nSection;
+        uint32 nTriIndex;
+        uint16 i0, i1, i2;
+    };
+
+    std::vector&lt;TexTriInfo&gt; texTris;
+    for (uint32 si = 0; si &lt; texSections.size(); ++si)
+    {
+        uint32 secIdx = texSections[si];
+        const CD3D11_RBSection&amp; sec = m_aSections[secIdx];
+        for (uint32 t = 0; t &lt; sec.m_nTriCount; ++t)
+        {
+            uint32 base = sec.m_nStartIndex + t * 3;
+            TexTriInfo info;
+            info.nSection = secIdx;
+            info.nTriIndex = t;
+            info.i0 = m_aIndices[base + 0];
+            info.i1 = m_aIndices[base + 1];
+            info.i2 = m_aIndices[base + 2];
+            texTris.push_back(info);
+        }
+    }
+
+    // 매치 결과
+    std::vector&lt;int32&gt; texTriMatch(texTris.size(), -1);  // → lmTris index
+    std::vector&lt;int&gt;   texTriRotation(texTris.size(), 0); // 매치 회전값
+    uint32 nMatched = 0, nFailed = 0;
+
+    for (uint32 ti = 0; ti &lt; texTris.size(); ++ti)
+    {
+        const TexTriInfo&amp; tt = texTris[ti];
+        const LTVector&amp; tv0 = m_aVertices[tt.i0].m_vPos;
+        const LTVector&amp; tv1 = m_aVertices[tt.i1].m_vPos;
+        const LTVector&amp; tv2 = m_aVertices[tt.i2].m_vPos;
+
+        LTVector cen = TriCentroid(m_aVertices[tt.i0], m_aVertices[tt.i1], m_aVertices[tt.i2]);
+        GridKey gk = ToGrid(cen, kCellSize);
+
+        int32 bestMatch = -1;
+        int   bestRot = 0;
+        float bestDist = FLT_MAX;
+
+        // 주변 27칸 검색
+        for (int dx = -1; dx &lt;= 1; ++dx)
+        for (int dy = -1; dy &lt;= 1; ++dy)
+        for (int dz = -1; dz &lt;= 1; ++dz)
+        {
+            GridKey nk = { gk.x + dx, gk.y + dy, gk.z + dz };
+            auto range = grid.equal_range(nk);
+            for (auto it = range.first; it != range.second; ++it)
+            {
+                uint32 li = it-&gt;second;
+                LMTriInfo&amp; lm = lmTris[li];
+
+                const LTVector&amp; lv0 = m_aVertices[lm.i0].m_vPos;
+                const LTVector&amp; lv1 = m_aVertices[lm.i1].m_vPos;
+                const LTVector&amp; lv2 = m_aVertices[lm.i2].m_vPos;
+
+                int rot = MatchTriRotation(tv0, tv1, tv2, lv0, lv1, lv2);
+                if (rot &lt; 0) continue;
+
+                // 오차 계산 (가장 큰 축별 오차)
+                float dist = 0.0f;
+                // 회전 적용 후 비교
+                const LTVector* lv[3] = { &amp;lv0, &amp;lv1, &amp;lv2 };
+                const LTVector* tv[3] = { &amp;tv0, &amp;tv1, &amp;tv2 };
+                for (int v = 0; v &lt; 3; ++v)
+                {
+                    int li_v = (v + rot) % 3;
+                    float d = fabsf(tv[v]-&gt;x - lv[li_v]-&gt;x)
+                        + fabsf(tv[v]-&gt;y - lv[li_v]-&gt;y)
+                        + fabsf(tv[v]-&gt;z - lv[li_v]-&gt;z);
+                    dist = LTMAX(dist, d);
+                }
+
+                // 미사용 LM 삼각형 우선, 그 다음 오차 작은 것
+                bool better = false;
+                if (bestMatch &lt; 0)
+                    better = true;
+                else if (!lm.bUsed &amp;&amp; lmTris[bestMatch].bUsed)
+                    better = true;
+                else if (lm.bUsed == lmTris[bestMatch].bUsed &amp;&amp; dist &lt; bestDist)
+                    better = true;
+
+                if (better)
+                {
+                    bestMatch = (int32)li;
+                    bestRot = rot;
+                    bestDist = dist;
+                }
+            }
+        }
+
+        if (bestMatch &gt;= 0)
+        {
+            texTriMatch[ti] = bestMatch;
+            texTriRotation[ti] = bestRot;
+            lmTris[bestMatch].bUsed = true;
+            ++nMatched;
+        }
+        else
+        {
+            ++nFailed;
+        }
+    }
+
+    // --- 로그 ---
+    {
+        DX11_LOG("MergeLM: %u texTri, %u lmTri, %u matched, %u failed\n",
+                (uint32)texTris.size(), (uint32)lmTris.size(), nMatched, nFailed);
+    }
+
+    // 전부 실패면 머지 중단
+    if (nMatched == 0)
+        return;</pre></div>
+
+  <h3>3. 새 배열 준비</h3>
+  <p><code>texTriLMSection[ti]</code> = 짝 LM 삼각형이 속한 LM 섹션 번호. LM 섹션 하나 = LM 페이지 하나라서 이게 곧 "어느 페이지냐"다. <code>sectionMap</code>·<code>vertexMap</code>은 라이트그룹 리맵용으로 만들던 표인데 지금은 채우기만 하고 안 쓴다.</p>
+  <div class="code"><div class="bar"><span>d3d11_renderblock.cpp:622-654</span><button class="copy" type="button">복사</button></div><pre>    // --- 3. 새 섹션/정점/인덱스 구축 ---
+
+    // LM 섹션 → 페이지 맵: lmSectionIdx → pageIndex
+    // (나중에 텍스처 섹션을 페이지별로 쪼개야 하지만, 먼저 간단 버전)
+
+    // LM 섹션별 페이지 정보를 보존 (압축 데이터 포인터)
+    // 텍스처 삼각형이 어떤 LM 섹션(=페이지)에 매치됐는지 추적
+    // texTriLMSection[ti] = LM 섹션 인덱스
+    std::vector&lt;uint32&gt; texTriLMSection(texTris.size());
+    for (uint32 ti = 0; ti &lt; texTris.size(); ++ti)
+    {
+        if (texTriMatch[ti] &gt;= 0)
+            texTriLMSection[ti] = lmTris[texTriMatch[ti]].nSection;
+        else
+            texTriLMSection[ti] = UINT32_MAX;
+    }
+
+    // 새 섹션 목록 구축
+    // - 기타 섹션 → 그대로 복사
+    // - 텍스처 섹션 → (텍스처 × LM 페이지)별로 쪼개기
+    // - LM 섹션 → 삭제 (데이터는 통합 섹션으로 이동)
+
+    std::vector&lt;CD3D11_RBSection&gt; newSections;
+    std::vector&lt;SRBVertex&gt;        newVertices;
+    std::vector&lt;uint16&gt;           newIndices;
+
+    // 옛 섹션 → 새 섹션 매핑 (라이트그룹 리맵용)
+    // oldSectionIdx → newSectionIdx (또는 UINT32_MAX = 삭제됨)
+    std::vector&lt;uint32&gt; sectionMap(m_aSections.size(), UINT32_MAX);
+
+    // 옛 정점 → 새 정점 매핑 (전체 — 라이트그룹 정점 리맵용)
+    // 기타 섹션은 1:1, 머지 섹션은 weld로 결정
+    std::vector&lt;uint32&gt; vertexMap(m_nVertexCount, UINT32_MAX);</pre></div>
+
+  <h3>3a. 나머지 섹션 (Gouraud, Gouraud_DualTexture…) 복사</h3>
+  <p>섹션을 원래 순서대로 새 배열 <b>앞쪽</b>에 넣는다. 섹션 안에서 처음 나온 옛 정점 순으로 새 번호를 주므로 섹션마다 정점 범위가 <code>[baseVert, baseVert+count)</code>로 붙는다. 섹션 사이에 공유되던 정점은 섹션마다 따로 복제된다. 정점 내용은 안 바뀐다.</p>
+  <div class="code"><div class="bar"><span>d3d11_renderblock.cpp:656-701</span><button class="copy" type="button">복사</button></div><pre>    // 3a. 기타 섹션 (LM도 Tex도 아닌 것) → 그대로 복사
+    for (uint32 oi = 0; oi &lt; otherSections.size(); ++oi)
+    {
+        uint32 oldIdx = otherSections[oi];
+        const CD3D11_RBSection&amp; oldSec = m_aSections[oldIdx];
+
+        uint32 newSecIdx = (uint32)newSections.size();
+        sectionMap[oldIdx] = newSecIdx;
+
+        CD3D11_RBSection ns = oldSec;
+        ns.m_nIndex = newSecIdx;
+        uint32 baseVert = (uint32)newVertices.size();
+        uint32 baseIdx  = (uint32)newIndices.size();
+
+        // 정점 복사 (범위)
+        std::unordered_map&lt;uint16, uint16&gt; localVertMap;
+        for (uint32 t = 0; t &lt; oldSec.m_nTriCount; ++t)
+        {
+            uint32 iBase = oldSec.m_nStartIndex + t * 3;
+            for (int v = 0; v &lt; 3; ++v)
+            {
+                uint16 oldV = m_aIndices[iBase + v];
+                auto it = localVertMap.find(oldV);
+                if (it == localVertMap.end())
+                {
+                    if (newVertices.size() &gt;= 0xFFFF)
+                    {
+                        DX11_LOG("[MergeLM] WARNING: vertex count exceeds uint16 (65535) in other-section copy\n");
+                        return;
+                    }
+                    uint16 newV = (uint16)newVertices.size();
+                    localVertMap[oldV] = newV;
+                    newVertices.push_back(m_aVertices[oldV]);
+                    if (vertexMap[oldV] == UINT32_MAX)
+                        vertexMap[oldV] = newV;
+                }
+                newIndices.push_back(localVertMap[oldV]);
+            }
+        }
+
+        ns.m_nStartIndex = baseIdx;
+        ns.m_nTriCount = oldSec.m_nTriCount;
+        ns.m_nStartVertex = baseVert;
+        ns.m_nVertexCount = (uint32)localVertMap.size();
+        newSections.push_back(ns);
+    }</pre></div>
+
+  <h3>3b-1. 텍스처 삼각형을 (텍스처 섹션, LM 섹션) 쌍으로 묶기</h3>
+  <p>텍스처 섹션 하나가 LM 페이지 여러 장에 걸치면 페이지 수만큼 새 섹션으로 쪼개진다 (텍스처 섹션의 3~53%가 2장 이상). 짝을 못 찾은 삼각형은 <code>(텍스처 섹션, UINT32_MAX)</code> 그룹으로 따로 모인다.</p>
+  <div class="code"><div class="bar"><span>d3d11_renderblock.cpp:703-725</span><button class="copy" type="button">복사</button></div><pre>    // 3b. 텍스처 섹션 → LM 페이지별로 쪼개기 + 정점에 LM UV 삽입
+    // 텍스처 삼각형을 (옛 텍스처 섹션, LM 섹션) 쌍으로 그룹핑
+    struct MergeGroupKey
+    {
+        uint32 texSection;
+        uint32 lmSection;  // UINT32_MAX = 매치 실패
+        bool operator==(const MergeGroupKey&amp; o) const { return texSection == o.texSection &amp;&amp; lmSection == o.lmSection; }
+    };
+    struct MergeGroupKeyHash
+    {
+        size_t operator()(const MergeGroupKey&amp; k) const { return k.texSection * 65537u + k.lmSection; }
+    };
+
+    // 그룹별 삼각형 인덱스 (texTris 배열 기준)
+    std::unordered_map&lt;MergeGroupKey, std::vector&lt;uint32&gt;, MergeGroupKeyHash&gt; mergeGroups;
+
+    for (uint32 ti = 0; ti &lt; texTris.size(); ++ti)
+    {
+        MergeGroupKey key;
+        key.texSection = texTris[ti].nSection;
+        key.lmSection = texTriLMSection[ti];
+        mergeGroups[key].push_back(ti);
+    }</pre></div>
+
+  <h3>3b-2. 그룹 → 새 섹션 헤더</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>새 섹션 필드</th><th>가져오는 곳</th></tr></thead>
+    <tbody>
+      <tr><td><code>m_eShader</code></td><td>텍스처 섹션 (Lightmap_Texture / Lightmap_DualTexture 그대로)</td></tr>
+      <tr><td><code>m_pTexture[0..1]</code>, 이름들</td><td>텍스처 섹션</td></tr>
+      <tr><td><code>m_pTextureEffect</code></td><td>텍스처 섹션 것. 없으면 LM 섹션 것 (AddRef). 둘 다 있으면 LM 쪽은 버려짐</td></tr>
+      <tr><td><code>m_nLightmapWidth/Height/Size</code>, <code>m_pLightmapData</code></td><td><b>LM 섹션</b>. 데이터는 new + memcpy 복사</td></tr>
+      <tr><td><code>m_nIndex</code></td><td>새 섹션 번호</td></tr>
+    </tbody>
+  </table></div>
+  <div class="code"><div class="bar"><span>d3d11_renderblock.cpp:727-776</span><button class="copy" type="button">복사</button></div><pre>    // 각 그룹 → 새 섹션
+    for (auto&amp; pair : mergeGroups)
+    {
+        const MergeGroupKey&amp; key = pair.first;
+        const std::vector&lt;uint32&gt;&amp; triIdxs = pair.second;
+
+        uint32 oldTexSecIdx = key.texSection;
+        const CD3D11_RBSection&amp; oldTexSec = m_aSections[oldTexSecIdx];
+
+        uint32 newSecIdx = (uint32)newSections.size();
+
+        // 텍스처 섹션의 첫 등장이면 매핑
+        if (sectionMap[oldTexSecIdx] == UINT32_MAX)
+            sectionMap[oldTexSecIdx] = newSecIdx;
+
+        CD3D11_RBSection ns;
+        ns.m_nIndex = newSecIdx;
+        ns.m_eShader = oldTexSec.m_eShader;
+        ns.m_pTexture[0] = oldTexSec.m_pTexture[0];
+        ns.m_pTexture[1] = oldTexSec.m_pTexture[1];
+        ns.m_sTextureName[0] = oldTexSec.m_sTextureName[0];
+        ns.m_sTextureName[1] = oldTexSec.m_sTextureName[1];
+        ns.m_sTextureEffect = oldTexSec.m_sTextureEffect;
+        // Texture script: the texture section's (Base channel). If it has none, the lightmap
+        // section's below (render_a Lightmap shader installs it on the LightMap channel).
+        ns.m_pTextureEffect = oldTexSec.m_pTextureEffect;
+        if (ns.m_pTextureEffect) ns.m_pTextureEffect-&gt;AddRef();
+        if (!ns.m_pTextureEffect &amp;&amp; key.lmSection != UINT32_MAX &amp;&amp; m_aSections[key.lmSection].m_pTextureEffect)
+        {
+            ns.m_pTextureEffect = m_aSections[key.lmSection].m_pTextureEffect;
+            ns.m_pTextureEffect-&gt;AddRef();
+        }
+
+        // LM 데이터 가져오기 (페이지)
+        if (key.lmSection != UINT32_MAX)
+        {
+            const CD3D11_RBSection&amp; lmSec = m_aSections[key.lmSection];
+            ns.m_nLightmapWidth = lmSec.m_nLightmapWidth;
+            ns.m_nLightmapHeight = lmSec.m_nLightmapHeight;
+            ns.m_nLightmapSize = lmSec.m_nLightmapSize;
+            if (lmSec.m_pLightmapData &amp;&amp; lmSec.m_nLightmapSize)
+            {
+                ns.m_pLightmapData = new uint8[lmSec.m_nLightmapSize];
+                memcpy(ns.m_pLightmapData, lmSec.m_pLightmapData, lmSec.m_nLightmapSize);
+            }
+
+            // LM 섹션 매핑 (라이트그룹 서브LM 리맵용)
+            if (sectionMap[key.lmSection] == UINT32_MAX)
+                sectionMap[key.lmSection] = newSecIdx;
+        }</pre></div>
+
+  <h3>3b-3. 정점 weld + LM UV 넣기 (핵심)</h3>
+  <p>텍스처 섹션은 경계 정점을 공유하는데 LM 쪽은 페이지·폴리마다 UV가 달라서 공유가 안 된다. 그래서 "텍스처 정점 하나 = 새 정점 하나"로 못 하고, <b>(옛 텍스처 정점, 옛 LM 정점) 쌍</b>마다 새 정점을 만든다.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>삼각형</th><th>옛 텍스처 정점</th><th>회전 적용한 짝 LM 정점</th><th>weld 키</th><th>새 정점</th></tr></thead>
+    <tbody>
+      <tr><td>a</td><td class="num">7</td><td class="num">12</td><td><code>(7, 12)</code></td><td>0 (새로 만듦)</td></tr>
+      <tr><td>b</td><td class="num">7</td><td class="num">12</td><td><code>(7, 12)</code></td><td>0 (공유)</td></tr>
+      <tr><td>c</td><td class="num">7</td><td class="num">31</td><td><code>(7, 31)</code></td><td>1 (LM UV가 달라서 쪼개짐)</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li>회전: 텍스처 삼각형의 v번째 꼭짓점 ↔ LM 삼각형의 <code>(v + rot) % 3</code>번째 꼭짓점. 텍스처 삼각형 인덱스 순서(와인딩)는 그대로 둔다.</li>
+    <li>새 정점 = <b>텍스처 정점 통째 복사</b>(pos, U0/V0, color, normal) + <code>m_fU1/m_fV1 = LM정점.m_fU0/m_fV0</code>.</li>
+    <li>짝 없는 삼각형: lmVert 키 0, U1/V1 = 0 그대로. 그 섹션은 LM 데이터도 없다.</li>
+    <li>weldMap은 그룹(새 섹션)마다 새로 만든다. 그래서 정점 범위가 섹션마다 붙어 있다.</li>
+    <li>새 정점이 0xFFFF에 닿으면 즉시 return. 교체 전이라 RB는 원본 그대로 남는다 (지역 벡터는 소멸자가 정리).</li>
+  </ul>
+  <div class="code"><div class="bar"><span>d3d11_renderblock.cpp:778-849</span><button class="copy" type="button">복사</button></div><pre>        uint32 baseVert = (uint32)newVertices.size();
+        uint32 baseIdx  = (uint32)newIndices.size();
+
+        // weld: (옛텍스처정점, 옛LM정점) → 새 정점
+        std::unordered_map&lt;WeldKey, uint16, WeldKeyHash&gt; weldMap;
+
+        for (uint32 gi = 0; gi &lt; triIdxs.size(); ++gi)
+        {
+            uint32 ti = triIdxs[gi];
+            const TexTriInfo&amp; tt = texTris[ti];
+            int32 lmIdx = texTriMatch[ti];
+            int rot = texTriRotation[ti];
+
+            uint16 texVerts[3] = { tt.i0, tt.i1, tt.i2 };
+            uint16 lmVerts[3] = { 0, 0, 0 };
+
+            if (lmIdx &gt;= 0)
+            {
+                const LMTriInfo&amp; lm = lmTris[lmIdx];
+                uint16 rawLM[3] = { lm.i0, lm.i1, lm.i2 };
+                // 회전 적용: texVerts[v]는 rawLM[(v + rot) % 3]에 대응
+                for (int v = 0; v &lt; 3; ++v)
+                    lmVerts[v] = rawLM[(v + rot) % 3];
+            }
+
+            for (int v = 0; v &lt; 3; ++v)
+            {
+                WeldKey wk;
+                wk.texVert = texVerts[v];
+                wk.lmVert = (lmIdx &gt;= 0) ? lmVerts[v] : 0;
+
+                auto it = weldMap.find(wk);
+                if (it != weldMap.end())
+                {
+                    newIndices.push_back(it-&gt;second);
+                }
+                else
+                {
+                    if (newVertices.size() &gt;= 0xFFFF)
+                    {
+                        DX11_LOG("[MergeLM] WARNING: vertex count exceeds uint16 (65535), skipping remaining\n");
+                        return; // abandon merge, keep original data
+                    }
+                    uint16 newV = (uint16)newVertices.size();
+                    weldMap[wk] = newV;
+
+                    // 텍스처 정점 복사 + U1/V1에 LM UV 삽입
+                    SRBVertex vert = m_aVertices[texVerts[v]];
+                    if (lmIdx &gt;= 0)
+                    {
+                        // ★ 핵심: 빈칸(U1/V1)에 LM UV 넣기
+                        vert.m_fU1 = m_aVertices[lmVerts[v]].m_fU0;
+                        vert.m_fV1 = m_aVertices[lmVerts[v]].m_fV0;
+                    }
+                    // else: 매치 실패 — U1/V1 = 0 유지 (Gouraud 폴백)
+
+                    newVertices.push_back(vert);
+
+                    if (vertexMap[texVerts[v]] == UINT32_MAX)
+                        vertexMap[texVerts[v]] = newV;
+
+                    newIndices.push_back(newV);
+                }
+            }
+        }
+
+        ns.m_nStartIndex = baseIdx;
+        ns.m_nTriCount = (uint32)triIdxs.size();
+        ns.m_nStartVertex = baseVert;
+        ns.m_nVertexCount = (uint32)weldMap.size();
+        newSections.push_back(ns);
+    }</pre></div>
+
+  <h3>5. 교체</h3>
+  <p>옛 섹션은 <code>std::move</code> 대입으로 사라지며 소멸자에서 LM 데이터 delete, 텍스처 이펙트 Release. 텍스처 refcount는 내려가지 않는다(원본도 소멸자에서 안 내림).</p>
+  <div class="code"><div class="bar"><span>d3d11_renderblock.cpp:852-878</span><button class="copy" type="button">복사</button></div><pre>    // --- 5. 교체 ---
+    uint32 oldVertCount = m_nVertexCount;
+    uint32 oldTriCount = m_nTriCount;
+    uint32 oldSecCount = (uint32)m_aSections.size();
+
+    delete[] m_aVertices;
+    delete[] m_aIndices;
+
+    m_nVertexCount = (uint32)newVertices.size();
+    m_aVertices = new SRBVertex[m_nVertexCount];
+    memcpy(m_aVertices, newVertices.data(), m_nVertexCount * sizeof(SRBVertex));
+
+    uint32 newIdxCount = (uint32)newIndices.size();
+    m_nTriCount = newIdxCount / 3;
+    m_aIndices = new uint16[newIdxCount];
+    memcpy(m_aIndices, newIndices.data(), newIdxCount * sizeof(uint16));
+
+    m_aSections = std::move(newSections);
+
+    // --- 로그 ---
+    {
+        DX11_LOG("MergeLM done: sec %u-&gt;%u, vert %u-&gt;%u, tri %u-&gt;%u\n",
+                oldSecCount, (uint32)m_aSections.size(),
+                oldVertCount, m_nVertexCount,
+                oldTriCount, m_nTriCount);
+    }
+}</pre></div>
+</section>
+
+<!-- ============================================================ 6 -->
+<section id="s6">
+  <h2><span class="n">6</span>머지 후 RB 상태</h2>
+  <figure>
+    <svg viewBox="0 0 820 330" role="img" aria-label="원본 섹션 다섯 개(LM 페이지 A, B, brick, wood, rock)가 머지 후 brick×A, brick×B, wood×A, rock 네 개로 바뀌는 그림">
+      <style>
+        .bx{fill:var(--panel);stroke:var(--line);stroke-width:1.2}
+        .bx.lm{stroke:var(--muted);stroke-dasharray:5 3}
+        .bx.mg{stroke:var(--accent);stroke-width:1.6}
+        .t1{fill:var(--fg);font:600 13px var(--sans)}
+        .t2{fill:var(--fg);font:12.5px var(--sans)}
+        .t3{fill:var(--muted);font:12px var(--mono)}
+        .lb{fill:var(--muted);font:600 13px var(--sans)}
+        .ln{stroke:var(--accent);stroke-width:1.6;fill:none}
+        .ln.lm{stroke:var(--muted);stroke-dasharray:5 3}
+        .ln.oth{stroke:var(--muted)}
+      </style>
+      <text class="lb" x="20" y="34">원본 m_aSections (파일 그대로)</text>
+      <rect class="bx lm" x="20" y="48" width="150" height="72" rx="6"/>
+      <text class="t1" x="32" y="70">Lightmap</text><text class="t2" x="32" y="89">LM 페이지 A</text><text class="t3" x="32" y="109">u0v0 = LM UV</text>
+      <rect class="bx lm" x="180" y="48" width="150" height="72" rx="6"/>
+      <text class="t1" x="192" y="70">Lightmap</text><text class="t2" x="192" y="89">LM 페이지 B</text><text class="t3" x="192" y="109">u0v0 = LM UV</text>
+      <rect class="bx" x="340" y="48" width="150" height="72" rx="6"/>
+      <text class="t1" x="352" y="70">Lightmap_Texture</text><text class="t2" x="352" y="89">brick</text><text class="t3" x="352" y="109">u1v1 = 0</text>
+      <rect class="bx" x="500" y="48" width="150" height="72" rx="6"/>
+      <text class="t1" x="512" y="70">Lightmap_Texture</text><text class="t2" x="512" y="89">wood</text><text class="t3" x="512" y="109">u1v1 = 0</text>
+      <rect class="bx" x="660" y="48" width="150" height="72" rx="6"/>
+      <text class="t1" x="672" y="70">Gouraud</text><text class="t2" x="672" y="89">rock</text><text class="t3" x="672" y="109">정점색</text>
+
+      <path class="ln lm" d="M95 120 L175 214"/>
+      <path class="ln lm" d="M95 120 L495 214"/>
+      <path class="ln lm" d="M255 120 L335 214"/>
+      <path class="ln" d="M415 120 L175 214"/>
+      <path class="ln" d="M415 120 L335 214"/>
+      <path class="ln" d="M575 120 L495 214"/>
+      <path class="ln oth" d="M735 120 L735 214"/>
+
+      <rect class="bx mg" x="100" y="214" width="150" height="72" rx="6"/>
+      <text class="t1" x="112" y="236">brick × A</text><text class="t3" x="112" y="255">u0v0 tex · u1v1 LM</text><text class="t3" x="112" y="274">LM data = A 복사</text>
+      <rect class="bx mg" x="260" y="214" width="150" height="72" rx="6"/>
+      <text class="t1" x="272" y="236">brick × B</text><text class="t3" x="272" y="255">u0v0 tex · u1v1 LM</text><text class="t3" x="272" y="274">LM data = B 복사</text>
+      <rect class="bx mg" x="420" y="214" width="150" height="72" rx="6"/>
+      <text class="t1" x="432" y="236">wood × A</text><text class="t3" x="432" y="255">u0v0 tex · u1v1 LM</text><text class="t3" x="432" y="274">LM data = A 복사</text>
+      <rect class="bx" x="660" y="214" width="150" height="72" rx="6"/>
+      <text class="t1" x="672" y="236">Gouraud · rock</text><text class="t3" x="672" y="255">정점 재번호만</text><text class="t3" x="672" y="274">새 배열 맨 앞</text>
+
+      <text class="lb" x="20" y="312">머지 후 m_aSections</text>
+      <path class="ln" d="M330 308 L362 308"/><text class="t3" x="368" y="312">텍스처 섹션 → 정점·텍스처</text>
+      <path class="ln lm" d="M560 308 L592 308"/><text class="t3" x="598" y="312">LM 섹션 → U1/V1·LM 데이터</text>
+    </svg>
+    <figcaption>새 배열 순서는 "나머지 섹션(원래 순서) → 머지 그룹(unordered_map 순회 순서)". 그림의 가로 위치는 선이 덜 겹치게 놓은 것.</figcaption>
+  </figure>
+  <div class="tbl"><table>
+    <thead><tr><th>새 섹션 종류</th><th>m_eShader</th><th>LM 필드</th><th>정점 U1/V1</th><th>그릴 때</th></tr></thead>
+    <tbody>
+      <tr><td>텍스처 × LM 페이지 (짝 찾음)</td><td>Lightmap_Texture / Lightmap_DualTexture</td><td>LM 섹션 것 복사</td><td class="hl">LM UV</td><td>Tex × LM</td></tr>
+      <tr><td>짝 못 찾은 텍스처 삼각형</td><td>같음</td><td>없음 (0 / null)</td><td>0</td><td>정점색 폴백 (Gouraud처럼)</td></tr>
+      <tr><td>나머지 (Gouraud 등)</td><td>그대로</td><td>원래 값</td><td>원래 값</td><td>원래대로</td></tr>
+      <tr><td>Lightmap 섹션</td><td colspan="4"><span class="tag del">없어짐</span> 데이터는 통합 섹션으로 복사됨. 짝이 안 된 LM 삼각형은 버려짐 (중복분이라 손실 없음)</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note w"><b>머지가 안 된 RB는 원본 2벌 그대로 남는다.</b> 경우: LM 섹션이나 Lightmap_Texture 섹션이 아예 없음 / 매치 0개 / 새 정점 65535 도달. 이때 Lightmap 섹션(eShader_Lightmap)이 살아 있으므로 그리는 쪽에서 건너뛰거나 원래 2패스로 그려야 한다. 현재 DX11 <code>DrawBlocks</code>(d3d11_worldrender.cpp:1006)는 이 구분을 안 한다. 실측한 TO2 맵 8개는 매치 실패 0이었고, 65535 경로에 걸리는 맵이 있는지는 확인 안 했다.</div>
+
+  <h3>실측</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>맵</th><th class="num">LM 삼각형</th><th class="num">짝 실패</th><th class="num">쪼개진 정점</th><th class="num">LM 표면 정점 전→후</th></tr></thead>
+    <tbody>
+      <tr><td>c01</td><td class="num">11,347</td><td class="num">0</td><td class="num">4.2%</td><td class="num">37,341 → 19,071</td></tr>
+      <tr><td>C07s02</td><td class="num">28,013</td><td class="num">0</td><td class="num">18.8%</td><td class="num">96,303 → 54,169</td></tr>
+      <tr><td>CP_c01s02</td><td class="num">15,624</td><td class="num">0</td><td class="num">4.9%</td><td class="num">51,349 → 26,320</td></tr>
+    </tbody>
+  </table></div>
+  <p class="src">출처 _port/dx11/vertex_merge.md. aa840611 커밋 메시지: c01 RB 139개 전부 머지, 매치율 100%, RB별 정점 20~45% 감소.</p>
+</section>
+
+<!-- ============================================================ 7 -->
+<section id="s7">
+  <h2><span class="n">7</span>그리는 쪽이 머지 결과를 쓰는 계약</h2>
+  <p class="lead">그래픽 API와 상관없이 이것만 지키면 된다.</p>
+  <ol>
+    <li><b>정점</b>: <code>SRBVertex</code> 그대로 VB에. offset 0 POSITION · 12 UV0 · 20 <b>UV1</b> · 28 COLOR(D3DCOLOR 0xAARRGGBB) · 32 NORMAL, stride 44.</li>
+    <li><b>인덱스</b>: uint16, RB 정점 배열 기준 절대값. 섹션 = <code>m_nStartIndex</code>부터 <code>m_nTriCount×3</code>개. 정점 범위는 <code>[m_nStartVertex, +m_nVertexCount)</code>로 붙어 있어서 DX8/9 <code>DrawIndexedPrimitive(MinIndex, NumVertices)</code>에도 그대로 쓸 수 있다.</li>
+    <li><b>LM 텍스처</b>: 섹션에 <code>m_pLightmapData</code>가 있으면 <code>DecompressLMData(data, size, buf)</code> → R,G,B 바이트 순 24비트 × <code>m_nLightmapWidth×m_nLightmapHeight</code>. 원본은 <code>GetNextPow2</code>로 올린 텍스처를 만들고 W×H만 채운다 (<code>d3d_rendershader_lightmap.cpp:156-194</code>); DX11은 W×H RGBA8로 만든다 (<code>d3d11_worldrender.cpp:744</code>).</li>
+    <li><b>샘플링</b>: LM은 UV1 + <b>CLAMP</b> (원본 #11도 CLAMP). 베이스는 UV0 + WRAP.</li>
+    <li><b>합성</b>: <code>Tex × (LM + Σdyn) × k</code>, k = Saturate ? 2 : 1. LM 데이터 없는 섹션은 LM 자리에 정점색.</li>
+    <li><b>필요 없어지는 것</b>: #12의 DESTCOLOR 곱 블렌드, ZBIAS 1, FOGCOLOR 흰색/회색 보정. fog는 최종색에 한 번.</li>
+  </ol>
+  <div class="note">현재 DX11 PS(<code>d3d11_worldrender.cpp:230-256</code>)는 <code>Tex × LM × k</code>를 먼저 만들고 동적광을 그 뒤에 더한다(<code>litColor += color × atten</code>). 원본 라이트맵 경로는 동적광을 LM 패스에 더한 다음 텍스처를 곱하므로(<code>Lightmap::DrawLights</code>, :252) 결과가 다르다. 원본과 맞추려면 동적광 합을 <code>light</code>에 더한 뒤 곱해야 한다.</div>
+</section>
+
+<!-- ============================================================ 8 -->
+<section id="s8">
+  <h2><span class="n">8</span>원본 render_a 구조에 이식할 때 같이 손볼 곳</h2>
+  <p class="lead">이 프로젝트는 렌더러를 새로 짜서 아래 항목을 건드릴 필요가 없었다. render_a 셰이더 객체 구조를 유지한 채 머지만 넣으면 아래가 걸린다. <span class="warn">이 절은 코드 분석 결과이고 이 저장소에서 빌드·실행 검증은 안 했다.</span></p>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>위치 (render_a)</th><th>원본 동작</th><th>머지 후 바꿀 것</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><code>CD3D_RenderWorld::Load</code> d3d_renderworld.cpp:139-144</td><td>RB Load → FixupChildren → <code>m_bBlocksDirty = true</code></td><td>FixupChildren 루프 뒤에 RB마다 <code>MergeLightmapSections()</code>. 첫 Draw의 BindAll(PreBind→AllocShader)보다 앞이면 됨</td></tr>
+      <tr><td>2</td><td><code>AllocShader</code> d3d_renderworld.cpp:919</td><td>Lightmap 섹션 → #11 (:1086), Lightmap_Texture → #12 계열 (LightMap 0이면 Gouraud_Texture)</td><td>#11로 가는 섹션이 없어짐. Lightmap_Texture 섹션이 <code>m_pLightmapData</code>를 가지면 새 1패스 셰이더로. 없으면 Gouraud_Texture. LightMap 0 / DrawFlat 경로는 정점색이 그대로 있어서 그대로 동작</td></tr>
+      <tr><td>3</td><td><code>CRenderShader_Lightmap::FillSection</code> lightmap.cpp:156</td><td>Lightmap 섹션의 LM을 D3D 텍스처로 (Decompress → CreateTexture → <code>UpdateLightmap_Internal</code>)</td><td>같은 코드를 새 셰이더의 FillSection으로. 내부 섹션이 베이스 텍스처 + LM 텍스처 둘 다 가짐</td></tr>
+      <tr><td>4</td><td><code>TranslateVertices</code> lightmap.cpp:494</td><td>pos + U0/V0만</td><td>U1/V1도 복사, FVF에 TEX2</td></tr>
+      <tr><td>5</td><td>#12 <code>PreFlush/PostFlush</code> lightmap.cpp:528-600</td><td>DESTCOLOR 곱 블렌드, ZBIAS 1, FOGCOLOR 보정, fullbright 추가 패스</td><td>블렌드·ZBIAS·FOGCOLOR 제거. 스테이지0 = 베이스(UV0), 스테이지1 = LM, <code>TEXCOORDINDEX 1</code>, COLOROP MODULATE (Saturate면 MODULATE2X), ADDRESS CLAMP. 스테이지1에 UV1 쓰는 패턴은 Lightmap_Texture_Detail PreFlush(:857-863)에 있음</td></tr>
+      <tr><td>6</td><td><code>Lightmap::DrawLights</code> lightmap.cpp:252</td><td>LM 패스 직후 DrawLightList로 동적광 가산 → 나중에 #12가 곱함</td><td>곱하기 전 단계가 없어짐. 원본 동적광은 별도 가산 패스(DrawLightList)라 1패스 뒤에 그리면 <code>Tex×LM + dyn</code>이 됨. 원본과 같게 하려면 동적광 받는 RB만 2패스로 두거나, 동적광을 셰이더 안에서 LM에 더한 뒤 곱해야 함</td></tr>
+      <tr><td>7</td><td><code>UpdateShaderLightmaps</code> d3d_renderblock.cpp:1083</td><td><code>m_eBoundShader != eShader_Lightmap</code>인 섹션 건너뜀(:1099), #11의 <code>UpdateLightmap</code> 호출</td><td>필터를 "LM 데이터 있는 통합 섹션"으로, 대상 셰이더를 새 셰이더로. 라이트그룹 쓸 때만 의미 있음</td></tr>
+      <tr><td>8</td><td><code>GetIntersectInfo</code> d3d_renderblock.cpp:1827-1833</td><td>맞은 삼각형이 Lightmap 섹션이면 U0/V0 보간으로 <code>GetLMTexel</code></td><td>통합 섹션이면 <b>U1/V1</b> 보간으로 <code>GetLMTexel</code>. 조건을 <code>m_pLightmapData != 0</code>으로. (이 소스에서는 <code>CD3D_RenderWorld::CastRay</code> 호출자가 없음)</td></tr>
+      <tr><td>9</td><td><code>CRBSection</code> 복사 d3d_renderblock.cpp:113-204</td><td>복사마다 텍스처 refcount +1, 소멸자 −1은 주석</td><td>머지 중 복사(<code>ns = oldSec</code>, <code>push_back</code>)마다 +1이 쌓임. 언로드가 안 되는 쪽으로만 틀어짐. 정확히 하려면 옛 섹션 버릴 때 −1</td></tr>
+      <tr><td>10</td><td><code>m_pSpriteData[2]</code></td><td>.spr 텍스처의 프레임 트래커. 복사 생성자가 깊은 복사</td><td>3b-2에서 새 섹션을 필드 단위로 만들기 때문에 <b>m_pSpriteData도 텍스처 섹션 것을 복사</b>해 넣어야 함. 안 하면 애니 텍스처가 멈춤</td></tr>
+      <tr><td>11</td><td>Lightmap_DualTexture 섹션</td><td>U1/V1 = 두 번째 텍스처 UV (PCRenderTreeNode.cpp:1706-1709)</td><td>머지가 U1/V1을 LM UV로 덮어씀 → 두 번째 레이어 UV 손실. 이 종류는 머지에서 빼거나 정점에 UV 세트를 하나 늘려야 함 (<a href="#s9">9절</a>)</td></tr>
+      <tr><td>12</td><td>라이트그룹</td><td>정점 강도 RLE(옛 정점 순서) + <code>m_aSectionLMs[옛 섹션]</code></td><td>둘 다 리맵 필요 (<a href="#s10">10절</a>)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>코드를 render_a 타입으로 옮길 때 이름 바꾸기</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>render_b11</th><th>render_a</th></tr></thead>
+    <tbody>
+      <tr><td><code>CD3D11_RenderBlock</code></td><td><code>CD3D_RenderBlock</code></td></tr>
+      <tr><td><code>CD3D11_RBSection</code>, <code>std::vector&lt;CD3D11_RBSection&gt;</code></td><td><code>CRBSection</code>, <code>TSectionList</code></td></tr>
+      <tr><td><code>IsLightmapTextureShader(e)</code></td><td>없음. 헤더에 추가: <code>e &gt;= eShader_Lightmap_Texture &amp;&amp; e &lt;= eShader_Lightmap_DualTexture</code> (erendershader.h 순서 동일)</td></tr>
+      <tr><td><code>DX11_LOG(...)</code></td><td>삭제 또는 <code>dsi_ConsolePrint</code></td></tr>
+      <tr><td><code>ns.m_sTextureName[]</code>, <code>ns.m_sTextureEffect</code> 대입 줄</td><td>삭제 (필드 없음)</td></tr>
+      <tr><td>(없음)</td><td><code>ns.m_pSpriteData[t]</code> 복사 추가 (#10)</td></tr>
+      <tr><td><code>UINT32_MAX</code>, <code>unordered_map</code>, range-for</td><td>VS2022 빌드면 그대로. 옛 컴파일러면 <code>0xFFFFFFFF</code>, <code>std::map</code> 등으로</td></tr>
+    </tbody>
+  </table></div>
+  <details><summary>원본 코드 중 바꿀 줄 (UpdateShaderLightmaps 필터, GetIntersectInfo LM 분기, Lightmap::FillSection)</summary>
+    <div class="code"><div class="bar"><span>d3d_renderblock.cpp:1094-1100</span><button class="copy" type="button">복사</button></div><pre>    for (uint32 nCurSection = 0; nCurSection &lt; m_aSections.size(); ++nCurSection)
+    {
+        CRBSection *pCurSection = &amp;m_aSections[nCurSection];
+
+        // We're only interested in lightmap shaders
+        if (pCurSection-&gt;m_eBoundShader != eShader_Lightmap)
+            continue;</pre></div>
+    <div class="code"><div class="bar"><span>d3d_renderblock.cpp:1826-1833</span><button class="copy" type="button">복사</button></div><pre>    // Get the lighting value
+    if ((pResult_LightingColor) &amp;&amp; (pSection-&gt;m_eBoundShader &lt;= eShader_Lightmap))
+    {
+        // Get the lightmap texel
+        if (pSection-&gt;m_eBoundShader == eShader_Lightmap)
+        {
+            *pResult_LightingColor = GetLMTexel(*pSection, fTextureU, fTextureV);
+        }</pre></div>
+    <div class="code"><div class="bar"><span>d3d_rendershader_lightmap.cpp:156-194</span><button class="copy" type="button">복사</button></div><pre>void CRenderShader_Lightmap::FillSection(CSection_Lightmap &amp;cInternalSection, const CRBSection &amp;cSection)
+{
+    // Release any textures we might accidentally have
+    if (cInternalSection.m_pLMTexture)
+    {
+        cInternalSection.m_pLMTexture-&gt;Release();
+        cInternalSection.m_pLMTexture = 0;
+    }
+
+    // Handle no data..
+    if (!cSection.m_pLightmapData)
+        return;
+
+    // Get the texture format
+    TextureFormat* pFormat = g_TextureManager.GetTextureFormat((uint8)CTextureManager::FORMAT_LIGHTMAP);
+    if (!pFormat) 
+        return;
+
+    // Create a lightmapping texture
+    uint32 nRealWidth = GetNextPow2(cSection.m_nLightmapWidth);
+    uint32 nRealHeight = GetNextPow2(cSection.m_nLightmapHeight);
+    if (!SUCCEEDED(PD3DDEVICE-&gt;CreateTexture(nRealWidth, nRealHeight, 1, 0, 
+        pFormat-&gt;m_PF, D3DPOOL_MANAGED, &amp;cInternalSection.m_pLMTexture)))
+    {
+        ASSERT(!"Error creating lightmapping texture!");
+        return;
+    }
+
+    // Decompress the lightmap into a temporary buffer
+    std::vector&lt;uint8&gt; aLMData;
+    LT_MEM_TRACK_ALLOC(aLMData.resize(LIGHTMAP_MAX_TOTAL_PIXELS * 3), LT_MEM_TYPE_RENDER_LIGHTMAP);
+    DecompressLMData(cSection.m_pLightmapData, cSection.m_nLightmapSize, aLMData.data()); // VS2022 port: .begin()→.data()
+
+    // Fill the lightmap
+    UpdateLightmap_Internal(cSection, aLMData.data(), pFormat, &amp;cInternalSection); // VS2022 port: .begin()→.data()
+
+    // Remember how much memory this is taking up
+    cInternalSection.m_TextureMem.SetMemory(nRealWidth * nRealHeight * pFormat-&gt;m_BytesPP);
+}</pre></div>
+  </details>
+</section>
+
+<!-- ============================================================ 9 -->
+<section id="s9">
+  <h2><span class="n">9</span>현재 구현의 주의·한계</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>항목</th><th>내용</th><th>영향</th></tr></thead>
+    <tbody>
+      <tr><td class="k">LM 데이터 복사</td><td>통합 섹션마다 <code>new + memcpy</code>. 같은 LM 페이지를 텍스처 N개가 쓰면 압축 데이터 N벌, GPU 텍스처 N장</td><td>메모리·텍스처 수 증가. 처음 설계(vertex_merge.md)는 페이지 배열 + 포인터 공유였음</td></tr>
+      <tr><td class="k">Lightmap_DualTexture</td><td>U1/V1 덮어씀. DX11 <code>SectionSecondTexture</code>는 Gouraud_DualTexture만 2번째 레이어를 그림</td><td>Lightmap_DualTexture 면은 2번째 레이어가 안 나옴</td></tr>
+      <tr><td class="k">텍스처 이펙트 1개</td><td>통합 섹션은 포인터 1개. 텍스처 섹션 것 우선, 없을 때만 LM 섹션 것</td><td>둘 다 스크립트가 있으면 LM 채널 스크립트 손실</td></tr>
+      <tr><td class="k">섹션 순서</td><td>머지 그룹을 <code>unordered_map</code> 순회 순서로 넣음</td><td>실행마다 같지만 정렬 기준은 없음. 불투명이라 결과 영향 없음</td></tr>
+      <tr><td class="k">1:1 배정</td><td><code>bUsed</code>는 우선순위일 뿐, 쓴 LM 삼각형도 재사용 가능</td><td>겹친 폴리에서 한 LM 삼각형에 두 텍스처 삼각형이 붙을 수 있음 (같은 위치라 결과 동일)</td></tr>
+      <tr><td class="k">와인딩</td><td>순환 회전만 검사</td><td>LM 쪽 와인딩이 반대면 짝 실패 → 정점색 폴백. 실측 0건</td></tr>
+      <tr><td class="k">죽은 계산</td><td><code>sectionMap</code>, <code>vertexMap</code></td><td>라이트그룹 리맵 지운 뒤 남은 것. 라이트그룹 다시 넣을 때 쓰거나 삭제</td></tr>
+      <tr><td class="k">머지 안 된 RB</td><td>조기 return 경로에서 Lightmap 섹션이 남음</td><td>그리는 쪽이 eShader_Lightmap 섹션을 따로 처리해야 함 (<a href="#s6">6절</a>)</td></tr>
+      <tr><td class="k">LM 섹션 텍스처 참조</td><td>LM 섹션의 텍스처명은 LM 애니 이름(PCRenderTreeNode.cpp:438 <code>m_pCurLMAnim-&gt;m_Name</code>)이고, 로드 때 이걸로 SharedTexture를 잡고 refcount +1</td><td>LM 섹션이 사라져도 −1 안 함 (원본 소멸자도 안 함)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============================================================ 10 -->
+<section id="s10">
+  <h2><span class="n">10</span>라이트그룹: 지운 리맵 코드와 제대로 하려면</h2>
+  <p>aa840611 ~ 39679480 사이에는 머지 4단계로 라이트그룹 리맵이 있었다. 지금은 D-008로 라이트그룹 자체를 안 쓴다. 라이트그룹이 있는 프로젝트에 머지를 넣으면 아래 두 데이터가 옛 번호 기준이라 반드시 리맵해야 한다.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>데이터</th><th>원본 인덱스 기준</th><th>원본 소비처</th></tr></thead>
+    <tbody>
+      <tr><td><code>m_aVertexIntensities</code></td><td>옛 정점 순서. RLE: 0이 아니면 정점 1개 강도, <code>0, N</code>이면 정점 N+1개 건너뜀</td><td><code>GetLitVertexData</code> (:898) → 정점색에 가산</td></tr>
+      <tr><td><code>m_aSectionLMs[s]</code></td><td>옛 섹션 번호. 의미 있는 건 Lightmap 섹션 것. sub-LM 좌표는 그 LM 페이지 안의 텍셀 좌표</td><td><code>UpdateShaderLightmaps</code> (:1083), <code>GetLMTexel</code> (:1212)</td></tr>
+    </tbody>
+  </table></div>
+  <h3>지운 코드의 문제 (그대로 살리면 안 됨)</h3>
+  <ol>
+    <li><b>정점 강도</b>: <code>vertexMap[옛] = 첫 번째로 만든 새 정점</code>만 기록한다. weld로 쪼개지거나 섹션마다 복제된 나머지 사본은 강도 0. → 새 정점마다 "어느 옛 정점에서 왔는지"(새→옛) 표를 들고 <code>new[i] = flat[old(i)]</code>로 채워야 한다.</li>
+    <li><b>sub-LM</b>: <code>sectionMap[LM 섹션] = 그 페이지를 처음 쓴 통합 섹션</code> 하나에만 옮긴다. LM 페이지 하나를 통합 섹션 여러 개가 복사해 가지므로 <b>1:N</b>이다. → 그 LM 섹션에서 데이터를 받은 통합 섹션 전부에 같은 sub-LM 목록을 줘야 한다 (좌표는 페이지 기준이라 그대로 유효).</li>
+    <li><b>로드</b>: 당시 로더는 그룹 섹션 수를 <code>m_aSections.size()</code>로 가정했다. 실제는 스트림의 <code>nSectionLMSize</code> (원본 <code>operator&gt;&gt;</code> :345).</li>
+  </ol>
+  <details><summary>지운 코드: 4. 라이트그룹 리맵 (39679480^ d3d11_renderblock.cpp:878-951)</summary>
+    <div class="code"><div class="bar"><span>39679480^:d3d11_renderblock.cpp:878-951</span><button class="copy" type="button">복사</button></div><pre>    // --- 4. 라이트그룹 리맵 ---
+    for (uint32 ig = 0; ig &lt; m_aLightGroups.size(); ++ig)
+    {
+        SD3D11_LightGroup&amp; lg = m_aLightGroups[ig];
+
+        // 4a. 정점 강도 RLE → flat 배열로 풀기
+        std::vector&lt;uint8&gt; flatIntensity;
+        flatIntensity.reserve(m_nVertexCount);
+        {
+            uint32 idx = 0;
+            while (idx &lt; lg.m_aVertexIntensities.size())
+            {
+                uint8 val = lg.m_aVertexIntensities[idx++];
+                if (val == 0 &amp;&amp; idx &lt; lg.m_aVertexIntensities.size())
+                {
+                    uint32 count = (uint32)lg.m_aVertexIntensities[idx++] + 1;
+                    for (uint32 c = 0; c &lt; count; ++c)
+                        flatIntensity.push_back(0);
+                }
+                else
+                {
+                    flatIntensity.push_back(val);
+                }
+            }
+        }
+        // 패딩 (정점 수 불일치 대비)
+        while (flatIntensity.size() &lt; m_nVertexCount)
+            flatIntensity.push_back(0);
+
+        // 새 정점 순서로 재배열
+        std::vector&lt;uint8&gt; newIntensity(newVertices.size(), 0);
+        for (uint32 ov = 0; ov &lt; m_nVertexCount; ++ov)
+        {
+            if (vertexMap[ov] != UINT32_MAX &amp;&amp; vertexMap[ov] &lt; newIntensity.size())
+                newIntensity[vertexMap[ov]] = flatIntensity[ov];
+        }
+
+        // RLE 재압축
+        lg.m_aVertexIntensities.clear();
+        for (uint32 i = 0; i &lt; newIntensity.size(); )
+        {
+            if (newIntensity[i] == 0)
+            {
+                uint32 run = 0;
+                while (i + run + 1 &lt; newIntensity.size() &amp;&amp; newIntensity[i + run + 1] == 0 &amp;&amp; run &lt; 255)
+                    ++run;
+                lg.m_aVertexIntensities.push_back(0);
+                lg.m_aVertexIntensities.push_back((uint8)run);
+                i += run + 1;
+            }
+            else
+            {
+                lg.m_aVertexIntensities.push_back(newIntensity[i]);
+                ++i;
+            }
+        }
+
+        // 4b. 섹션별 서브 라이트맵 리맵
+        SD3D11_LightGroup::TSectionLMList newSLMs(newSections.size(), nullptr);
+        for (uint32 os = 0; os &lt; lg.m_aSectionLMs.size(); ++os)
+        {
+            if (!lg.m_aSectionLMs[os]) continue;
+            uint32 ns = sectionMap[os];
+            if (ns == UINT32_MAX || ns &gt;= newSLMs.size()) continue;
+            // 첫 매핑 우선 (LM 섹션이 머지됐으면 그 대상 섹션으로)
+            if (!newSLMs[ns])
+                newSLMs[ns] = lg.m_aSectionLMs[os];
+            else
+                delete lg.m_aSectionLMs[os];
+            lg.m_aSectionLMs[os] = nullptr; // 소유권 이전됨
+        }
+        lg.ClearSectionLMList();
+        lg.m_aSectionLMs = std::move(newSLMs);
+    }</pre></div>
+  </details>
+</section>
+
+<!-- ============================================================ 11 -->
+<section id="s11">
+  <h2><span class="n">11</span>관련 커밋</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>커밋</th><th>날짜</th><th>renderblock에 한 것</th></tr></thead>
+    <tbody>
+      <tr><td><code>2eb6721c</code></td><td>12-05</td><td>원본 소스 기준선 (render_a d3d_renderblock은 이후 안 바뀜)</td></tr>
+      <tr><td><code>aa840611</code></td><td>12-05</td><td>d3d11_renderblock.h/.cpp 신규. Load + MergeLightmapSections + 라이트그룹 저장·리맵. c01 RB 139개 머지 실패 0</td></tr>
+      <tr><td><code>70700f21</code></td><td>12-05</td><td>RB에 <code>m_pVB/m_pIB</code> 추가</td></tr>
+      <tr><td><code>3b269a6f</code></td><td>12-05</td><td>섹션에 <code>m_pLightmapSRV</code> 추가 (복사 시 nullptr). 라이트맵 렌더링 확인</td></tr>
+      <tr><td><code>63245450</code></td><td>12-06</td><td>로그를 <code>DX11_LOG</code>로 통일</td></tr>
+      <tr><td><code>39679480</code></td><td>12-08</td><td>라이트그룹 제거 (D-008): <code>SD3D11_LightGroup</code>·저장·머지 4단계 리맵 삭제, <code>SkipLightGroups</code></td></tr>
+      <tr><td><code>9b73ff32</code></td><td>12-09</td><td>머지 uint16 넘침 방지 (3a, 3b에서 0xFFFF 도달 시 return)</td></tr>
+      <tr><td><code>c5476046</code></td><td>12-10</td><td><code>SkipLightGroups</code>가 그룹 섹션 수를 스트림에서 읽도록 수정</td></tr>
+      <tr><td><code>91ccb3e7</code></td><td>12-10</td><td>섹션 <code>m_pTextureEffect</code> (로드 시 GetInstance, 복사 시 AddRef), 통합 섹션은 텍스처→LM 순으로 이펙트 선택</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============================================================ 12 -->
+<section id="s12">
+  <h2><span class="n">12</span>전체 코드: MergeLightmapSections + 보조 함수</h2>
+  <p class="src">d3d11_renderblock.cpp:350-878 (HEAD 그대로). 헤더 쪽은 <code>void MergeLightmapSections();</code> 선언과 <code>IsLightmapTextureShader</code> 인라인, 그리고 <code>#include &lt;unordered_map&gt;</code>, <code>&lt;cmath&gt;</code>.</p>
+  <div class="code full"><div class="bar"><span>d3d11_renderblock.cpp:350-878</span><button class="copy" type="button">복사</button></div><pre>// ============================================================
+// MergeLightmapSections — ★ Phase 3 핵심 ★
+//
+// Lightmap 섹션 + Lightmap_Texture 섹션 → 통합 섹션
+// - 위치 기반 삼각형 매칭 (무게중심 격자 0.25, 허용오차 0.15)
+// - 텍스처 정점의 U1/V1에 LM UV 삽입
+// - 섹션/정점/인덱스 재구성
+// - 라이트그룹 리맵
+// ============================================================
+
+namespace {
+
+// 무게중심 계산
+inline LTVector TriCentroid(const SRBVertex&amp; a, const SRBVertex&amp; b, const SRBVertex&amp; c)
+{
+    return LTVector(
+        (a.m_vPos.x + b.m_vPos.x + c.m_vPos.x) / 3.0f,
+        (a.m_vPos.y + b.m_vPos.y + c.m_vPos.y) / 3.0f,
+        (a.m_vPos.z + b.m_vPos.z + c.m_vPos.z) / 3.0f
+    );
+}
+
+// 격자 키 (0.25 간격)
+struct GridKey
+{
+    int32 x, y, z;
+    bool operator==(const GridKey&amp; o) const { return x == o.x &amp;&amp; y == o.y &amp;&amp; z == o.z; }
+};
+
+struct GridKeyHash
+{
+    size_t operator()(const GridKey&amp; k) const
+    {
+        size_t h = (size_t)(uint32)k.x;
+        h ^= (size_t)(uint32)k.y * 2654435761u;
+        h ^= (size_t)(uint32)k.z * 40503u;
+        return h;
+    }
+};
+
+inline GridKey ToGrid(const LTVector&amp; v, float fCellSize)
+{
+    GridKey k;
+    k.x = (int32)floorf(v.x / fCellSize);
+    k.y = (int32)floorf(v.y / fCellSize);
+    k.z = (int32)floorf(v.z / fCellSize);
+    return k;
+}
+
+// 삼각형 꼭짓점 3개가 허용오차 이내에서 매치되는지 (회전 0,1,2 검사)
+// 매치하면 rotation (0,1,2) 반환. 실패하면 -1
+static const float kMatchEps = 0.15f;
+
+inline bool PosMatch(const LTVector&amp; a, const LTVector&amp; b)
+{
+    return fabsf(a.x - b.x) &lt;= kMatchEps
+        &amp;&amp; fabsf(a.y - b.y) &lt;= kMatchEps
+        &amp;&amp; fabsf(a.z - b.z) &lt;= kMatchEps;
+}
+
+int MatchTriRotation(
+    const LTVector&amp; t0, const LTVector&amp; t1, const LTVector&amp; t2,  // 텍스처 삼각형
+    const LTVector&amp; l0, const LTVector&amp; l1, const LTVector&amp; l2)  // LM 삼각형
+{
+    // 회전 0: t0↔l0, t1↔l1, t2↔l2
+    if (PosMatch(t0, l0) &amp;&amp; PosMatch(t1, l1) &amp;&amp; PosMatch(t2, l2)) return 0;
+    // 회전 1: t0↔l1, t1↔l2, t2↔l0
+    if (PosMatch(t0, l1) &amp;&amp; PosMatch(t1, l2) &amp;&amp; PosMatch(t2, l0)) return 1;
+    // 회전 2: t0↔l2, t1↔l0, t2↔l1
+    if (PosMatch(t0, l2) &amp;&amp; PosMatch(t1, l0) &amp;&amp; PosMatch(t2, l1)) return 2;
+    return -1;
+}
+
+// LM 삼각형 정보
+struct LMTriInfo
+{
+    uint32 nSection;    // LM 섹션 인덱스
+    uint32 nTriIndex;   // 섹션 내 삼각형 번호
+    uint16 i0, i1, i2;  // 인덱스
+    bool   bUsed;
+};
+
+// weld 키: (옛 텍스처 정점 번호, 옛 LM 정점 번호) → 새 정점 번호
+struct WeldKey
+{
+    uint16 texVert;
+    uint16 lmVert;
+    bool operator==(const WeldKey&amp; o) const { return texVert == o.texVert &amp;&amp; lmVert == o.lmVert; }
+};
+
+struct WeldKeyHash
+{
+    size_t operator()(const WeldKey&amp; k) const
+    {
+        return (size_t)k.texVert * 65537u + (size_t)k.lmVert;
+    }
+};
+
+} // anonymous namespace
+
+void CD3D11_RenderBlock::MergeLightmapSections()
+{
+    // --- 0. LM/텍스처 섹션 분류 ---
+    std::vector&lt;uint32&gt; lmSections;    // eShader_Lightmap 섹션 인덱스
+    std::vector&lt;uint32&gt; texSections;   // eShader_Lightmap_Texture* 섹션 인덱스
+    std::vector&lt;uint32&gt; otherSections; // 나머지 (Gouraud 등)
+
+    for (uint32 s = 0; s &lt; m_aSections.size(); ++s)
+    {
+        ERenderShader e = m_aSections[s].m_eShader;
+        if (e == eShader_Lightmap)
+            lmSections.push_back(s);
+        else if (IsLightmapTextureShader(e))
+            texSections.push_back(s);
+        else
+            otherSections.push_back(s);
+    }
+
+    // LM+Tex 쌍이 없으면 머지 불필요
+    if (lmSections.empty() || texSections.empty())
+        return;
+
+    // --- 1. LM 삼각형 → 무게중심 격자에 등록 ---
+    const float kCellSize = 0.25f;
+    typedef std::unordered_multimap&lt;GridKey, uint32, GridKeyHash&gt; TGrid; // key → lmTriInfo index
+    TGrid grid;
+
+    std::vector&lt;LMTriInfo&gt; lmTris;
+    for (uint32 si = 0; si &lt; lmSections.size(); ++si)
+    {
+        uint32 secIdx = lmSections[si];
+        const CD3D11_RBSection&amp; sec = m_aSections[secIdx];
+        for (uint32 t = 0; t &lt; sec.m_nTriCount; ++t)
+        {
+            uint32 base = sec.m_nStartIndex + t * 3;
+            LMTriInfo info;
+            info.nSection = secIdx;
+            info.nTriIndex = t;
+            info.i0 = m_aIndices[base + 0];
+            info.i1 = m_aIndices[base + 1];
+            info.i2 = m_aIndices[base + 2];
+            info.bUsed = false;
+
+            LTVector cen = TriCentroid(m_aVertices[info.i0], m_aVertices[info.i1], m_aVertices[info.i2]);
+            uint32 idx = (uint32)lmTris.size();
+            lmTris.push_back(info);
+
+            GridKey gk = ToGrid(cen, kCellSize);
+            grid.insert(std::make_pair(gk, idx));
+        }
+    }
+
+    // --- 2. 텍스처 삼각형마다 짝 LM 삼각형 찾기 ---
+    // 결과: texTriMatch[texTriGlobalIdx] = lmTriInfo index (또는 -1)
+    struct TexTriInfo
+    {
+        uint32 nSection;
+        uint32 nTriIndex;
+        uint16 i0, i1, i2;
+    };
+
+    std::vector&lt;TexTriInfo&gt; texTris;
+    for (uint32 si = 0; si &lt; texSections.size(); ++si)
+    {
+        uint32 secIdx = texSections[si];
+        const CD3D11_RBSection&amp; sec = m_aSections[secIdx];
+        for (uint32 t = 0; t &lt; sec.m_nTriCount; ++t)
+        {
+            uint32 base = sec.m_nStartIndex + t * 3;
+            TexTriInfo info;
+            info.nSection = secIdx;
+            info.nTriIndex = t;
+            info.i0 = m_aIndices[base + 0];
+            info.i1 = m_aIndices[base + 1];
+            info.i2 = m_aIndices[base + 2];
+            texTris.push_back(info);
+        }
+    }
+
+    // 매치 결과
+    std::vector&lt;int32&gt; texTriMatch(texTris.size(), -1);  // → lmTris index
+    std::vector&lt;int&gt;   texTriRotation(texTris.size(), 0); // 매치 회전값
+    uint32 nMatched = 0, nFailed = 0;
+
+    for (uint32 ti = 0; ti &lt; texTris.size(); ++ti)
+    {
+        const TexTriInfo&amp; tt = texTris[ti];
+        const LTVector&amp; tv0 = m_aVertices[tt.i0].m_vPos;
+        const LTVector&amp; tv1 = m_aVertices[tt.i1].m_vPos;
+        const LTVector&amp; tv2 = m_aVertices[tt.i2].m_vPos;
+
+        LTVector cen = TriCentroid(m_aVertices[tt.i0], m_aVertices[tt.i1], m_aVertices[tt.i2]);
+        GridKey gk = ToGrid(cen, kCellSize);
+
+        int32 bestMatch = -1;
+        int   bestRot = 0;
+        float bestDist = FLT_MAX;
+
+        // 주변 27칸 검색
+        for (int dx = -1; dx &lt;= 1; ++dx)
+        for (int dy = -1; dy &lt;= 1; ++dy)
+        for (int dz = -1; dz &lt;= 1; ++dz)
+        {
+            GridKey nk = { gk.x + dx, gk.y + dy, gk.z + dz };
+            auto range = grid.equal_range(nk);
+            for (auto it = range.first; it != range.second; ++it)
+            {
+                uint32 li = it-&gt;second;
+                LMTriInfo&amp; lm = lmTris[li];
+
+                const LTVector&amp; lv0 = m_aVertices[lm.i0].m_vPos;
+                const LTVector&amp; lv1 = m_aVertices[lm.i1].m_vPos;
+                const LTVector&amp; lv2 = m_aVertices[lm.i2].m_vPos;
+
+                int rot = MatchTriRotation(tv0, tv1, tv2, lv0, lv1, lv2);
+                if (rot &lt; 0) continue;
+
+                // 오차 계산 (가장 큰 축별 오차)
+                float dist = 0.0f;
+                // 회전 적용 후 비교
+                const LTVector* lv[3] = { &amp;lv0, &amp;lv1, &amp;lv2 };
+                const LTVector* tv[3] = { &amp;tv0, &amp;tv1, &amp;tv2 };
+                for (int v = 0; v &lt; 3; ++v)
+                {
+                    int li_v = (v + rot) % 3;
+                    float d = fabsf(tv[v]-&gt;x - lv[li_v]-&gt;x)
+                        + fabsf(tv[v]-&gt;y - lv[li_v]-&gt;y)
+                        + fabsf(tv[v]-&gt;z - lv[li_v]-&gt;z);
+                    dist = LTMAX(dist, d);
+                }
+
+                // 미사용 LM 삼각형 우선, 그 다음 오차 작은 것
+                bool better = false;
+                if (bestMatch &lt; 0)
+                    better = true;
+                else if (!lm.bUsed &amp;&amp; lmTris[bestMatch].bUsed)
+                    better = true;
+                else if (lm.bUsed == lmTris[bestMatch].bUsed &amp;&amp; dist &lt; bestDist)
+                    better = true;
+
+                if (better)
+                {
+                    bestMatch = (int32)li;
+                    bestRot = rot;
+                    bestDist = dist;
+                }
+            }
+        }
+
+        if (bestMatch &gt;= 0)
+        {
+            texTriMatch[ti] = bestMatch;
+            texTriRotation[ti] = bestRot;
+            lmTris[bestMatch].bUsed = true;
+            ++nMatched;
+        }
+        else
+        {
+            ++nFailed;
+        }
+    }
+
+    // --- 로그 ---
+    {
+        DX11_LOG("MergeLM: %u texTri, %u lmTri, %u matched, %u failed\n",
+                (uint32)texTris.size(), (uint32)lmTris.size(), nMatched, nFailed);
+    }
+
+    // 전부 실패면 머지 중단
+    if (nMatched == 0)
+        return;
+
+    // --- 3. 새 섹션/정점/인덱스 구축 ---
+
+    // LM 섹션 → 페이지 맵: lmSectionIdx → pageIndex
+    // (나중에 텍스처 섹션을 페이지별로 쪼개야 하지만, 먼저 간단 버전)
+
+    // LM 섹션별 페이지 정보를 보존 (압축 데이터 포인터)
+    // 텍스처 삼각형이 어떤 LM 섹션(=페이지)에 매치됐는지 추적
+    // texTriLMSection[ti] = LM 섹션 인덱스
+    std::vector&lt;uint32&gt; texTriLMSection(texTris.size());
+    for (uint32 ti = 0; ti &lt; texTris.size(); ++ti)
+    {
+        if (texTriMatch[ti] &gt;= 0)
+            texTriLMSection[ti] = lmTris[texTriMatch[ti]].nSection;
+        else
+            texTriLMSection[ti] = UINT32_MAX;
+    }
+
+    // 새 섹션 목록 구축
+    // - 기타 섹션 → 그대로 복사
+    // - 텍스처 섹션 → (텍스처 × LM 페이지)별로 쪼개기
+    // - LM 섹션 → 삭제 (데이터는 통합 섹션으로 이동)
+
+    std::vector&lt;CD3D11_RBSection&gt; newSections;
+    std::vector&lt;SRBVertex&gt;        newVertices;
+    std::vector&lt;uint16&gt;           newIndices;
+
+    // 옛 섹션 → 새 섹션 매핑 (라이트그룹 리맵용)
+    // oldSectionIdx → newSectionIdx (또는 UINT32_MAX = 삭제됨)
+    std::vector&lt;uint32&gt; sectionMap(m_aSections.size(), UINT32_MAX);
+
+    // 옛 정점 → 새 정점 매핑 (전체 — 라이트그룹 정점 리맵용)
+    // 기타 섹션은 1:1, 머지 섹션은 weld로 결정
+    std::vector&lt;uint32&gt; vertexMap(m_nVertexCount, UINT32_MAX);
+
+    // 3a. 기타 섹션 (LM도 Tex도 아닌 것) → 그대로 복사
+    for (uint32 oi = 0; oi &lt; otherSections.size(); ++oi)
+    {
+        uint32 oldIdx = otherSections[oi];
+        const CD3D11_RBSection&amp; oldSec = m_aSections[oldIdx];
+
+        uint32 newSecIdx = (uint32)newSections.size();
+        sectionMap[oldIdx] = newSecIdx;
+
+        CD3D11_RBSection ns = oldSec;
+        ns.m_nIndex = newSecIdx;
+        uint32 baseVert = (uint32)newVertices.size();
+        uint32 baseIdx  = (uint32)newIndices.size();
+
+        // 정점 복사 (범위)
+        std::unordered_map&lt;uint16, uint16&gt; localVertMap;
+        for (uint32 t = 0; t &lt; oldSec.m_nTriCount; ++t)
+        {
+            uint32 iBase = oldSec.m_nStartIndex + t * 3;
+            for (int v = 0; v &lt; 3; ++v)
+            {
+                uint16 oldV = m_aIndices[iBase + v];
+                auto it = localVertMap.find(oldV);
+                if (it == localVertMap.end())
+                {
+                    if (newVertices.size() &gt;= 0xFFFF)
+                    {
+                        DX11_LOG("[MergeLM] WARNING: vertex count exceeds uint16 (65535) in other-section copy\n");
+                        return;
+                    }
+                    uint16 newV = (uint16)newVertices.size();
+                    localVertMap[oldV] = newV;
+                    newVertices.push_back(m_aVertices[oldV]);
+                    if (vertexMap[oldV] == UINT32_MAX)
+                        vertexMap[oldV] = newV;
+                }
+                newIndices.push_back(localVertMap[oldV]);
+            }
+        }
+
+        ns.m_nStartIndex = baseIdx;
+        ns.m_nTriCount = oldSec.m_nTriCount;
+        ns.m_nStartVertex = baseVert;
+        ns.m_nVertexCount = (uint32)localVertMap.size();
+        newSections.push_back(ns);
+    }
+
+    // 3b. 텍스처 섹션 → LM 페이지별로 쪼개기 + 정점에 LM UV 삽입
+    // 텍스처 삼각형을 (옛 텍스처 섹션, LM 섹션) 쌍으로 그룹핑
+    struct MergeGroupKey
+    {
+        uint32 texSection;
+        uint32 lmSection;  // UINT32_MAX = 매치 실패
+        bool operator==(const MergeGroupKey&amp; o) const { return texSection == o.texSection &amp;&amp; lmSection == o.lmSection; }
+    };
+    struct MergeGroupKeyHash
+    {
+        size_t operator()(const MergeGroupKey&amp; k) const { return k.texSection * 65537u + k.lmSection; }
+    };
+
+    // 그룹별 삼각형 인덱스 (texTris 배열 기준)
+    std::unordered_map&lt;MergeGroupKey, std::vector&lt;uint32&gt;, MergeGroupKeyHash&gt; mergeGroups;
+
+    for (uint32 ti = 0; ti &lt; texTris.size(); ++ti)
+    {
+        MergeGroupKey key;
+        key.texSection = texTris[ti].nSection;
+        key.lmSection = texTriLMSection[ti];
+        mergeGroups[key].push_back(ti);
+    }
+
+    // 각 그룹 → 새 섹션
+    for (auto&amp; pair : mergeGroups)
+    {
+        const MergeGroupKey&amp; key = pair.first;
+        const std::vector&lt;uint32&gt;&amp; triIdxs = pair.second;
+
+        uint32 oldTexSecIdx = key.texSection;
+        const CD3D11_RBSection&amp; oldTexSec = m_aSections[oldTexSecIdx];
+
+        uint32 newSecIdx = (uint32)newSections.size();
+
+        // 텍스처 섹션의 첫 등장이면 매핑
+        if (sectionMap[oldTexSecIdx] == UINT32_MAX)
+            sectionMap[oldTexSecIdx] = newSecIdx;
+
+        CD3D11_RBSection ns;
+        ns.m_nIndex = newSecIdx;
+        ns.m_eShader = oldTexSec.m_eShader;
+        ns.m_pTexture[0] = oldTexSec.m_pTexture[0];
+        ns.m_pTexture[1] = oldTexSec.m_pTexture[1];
+        ns.m_sTextureName[0] = oldTexSec.m_sTextureName[0];
+        ns.m_sTextureName[1] = oldTexSec.m_sTextureName[1];
+        ns.m_sTextureEffect = oldTexSec.m_sTextureEffect;
+        // Texture script: the texture section's (Base channel). If it has none, the lightmap
+        // section's below (render_a Lightmap shader installs it on the LightMap channel).
+        ns.m_pTextureEffect = oldTexSec.m_pTextureEffect;
+        if (ns.m_pTextureEffect) ns.m_pTextureEffect-&gt;AddRef();
+        if (!ns.m_pTextureEffect &amp;&amp; key.lmSection != UINT32_MAX &amp;&amp; m_aSections[key.lmSection].m_pTextureEffect)
+        {
+            ns.m_pTextureEffect = m_aSections[key.lmSection].m_pTextureEffect;
+            ns.m_pTextureEffect-&gt;AddRef();
+        }
+
+        // LM 데이터 가져오기 (페이지)
+        if (key.lmSection != UINT32_MAX)
+        {
+            const CD3D11_RBSection&amp; lmSec = m_aSections[key.lmSection];
+            ns.m_nLightmapWidth = lmSec.m_nLightmapWidth;
+            ns.m_nLightmapHeight = lmSec.m_nLightmapHeight;
+            ns.m_nLightmapSize = lmSec.m_nLightmapSize;
+            if (lmSec.m_pLightmapData &amp;&amp; lmSec.m_nLightmapSize)
+            {
+                ns.m_pLightmapData = new uint8[lmSec.m_nLightmapSize];
+                memcpy(ns.m_pLightmapData, lmSec.m_pLightmapData, lmSec.m_nLightmapSize);
+            }
+
+            // LM 섹션 매핑 (라이트그룹 서브LM 리맵용)
+            if (sectionMap[key.lmSection] == UINT32_MAX)
+                sectionMap[key.lmSection] = newSecIdx;
+        }
+
+        uint32 baseVert = (uint32)newVertices.size();
+        uint32 baseIdx  = (uint32)newIndices.size();
+
+        // weld: (옛텍스처정점, 옛LM정점) → 새 정점
+        std::unordered_map&lt;WeldKey, uint16, WeldKeyHash&gt; weldMap;
+
+        for (uint32 gi = 0; gi &lt; triIdxs.size(); ++gi)
+        {
+            uint32 ti = triIdxs[gi];
+            const TexTriInfo&amp; tt = texTris[ti];
+            int32 lmIdx = texTriMatch[ti];
+            int rot = texTriRotation[ti];
+
+            uint16 texVerts[3] = { tt.i0, tt.i1, tt.i2 };
+            uint16 lmVerts[3] = { 0, 0, 0 };
+
+            if (lmIdx &gt;= 0)
+            {
+                const LMTriInfo&amp; lm = lmTris[lmIdx];
+                uint16 rawLM[3] = { lm.i0, lm.i1, lm.i2 };
+                // 회전 적용: texVerts[v]는 rawLM[(v + rot) % 3]에 대응
+                for (int v = 0; v &lt; 3; ++v)
+                    lmVerts[v] = rawLM[(v + rot) % 3];
+            }
+
+            for (int v = 0; v &lt; 3; ++v)
+            {
+                WeldKey wk;
+                wk.texVert = texVerts[v];
+                wk.lmVert = (lmIdx &gt;= 0) ? lmVerts[v] : 0;
+
+                auto it = weldMap.find(wk);
+                if (it != weldMap.end())
+                {
+                    newIndices.push_back(it-&gt;second);
+                }
+                else
+                {
+                    if (newVertices.size() &gt;= 0xFFFF)
+                    {
+                        DX11_LOG("[MergeLM] WARNING: vertex count exceeds uint16 (65535), skipping remaining\n");
+                        return; // abandon merge, keep original data
+                    }
+                    uint16 newV = (uint16)newVertices.size();
+                    weldMap[wk] = newV;
+
+                    // 텍스처 정점 복사 + U1/V1에 LM UV 삽입
+                    SRBVertex vert = m_aVertices[texVerts[v]];
+                    if (lmIdx &gt;= 0)
+                    {
+                        // ★ 핵심: 빈칸(U1/V1)에 LM UV 넣기
+                        vert.m_fU1 = m_aVertices[lmVerts[v]].m_fU0;
+                        vert.m_fV1 = m_aVertices[lmVerts[v]].m_fV0;
+                    }
+                    // else: 매치 실패 — U1/V1 = 0 유지 (Gouraud 폴백)
+
+                    newVertices.push_back(vert);
+
+                    if (vertexMap[texVerts[v]] == UINT32_MAX)
+                        vertexMap[texVerts[v]] = newV;
+
+                    newIndices.push_back(newV);
+                }
+            }
+        }
+
+        ns.m_nStartIndex = baseIdx;
+        ns.m_nTriCount = (uint32)triIdxs.size();
+        ns.m_nStartVertex = baseVert;
+        ns.m_nVertexCount = (uint32)weldMap.size();
+        newSections.push_back(ns);
+    }
+
+
+    // --- 5. 교체 ---
+    uint32 oldVertCount = m_nVertexCount;
+    uint32 oldTriCount = m_nTriCount;
+    uint32 oldSecCount = (uint32)m_aSections.size();
+
+    delete[] m_aVertices;
+    delete[] m_aIndices;
+
+    m_nVertexCount = (uint32)newVertices.size();
+    m_aVertices = new SRBVertex[m_nVertexCount];
+    memcpy(m_aVertices, newVertices.data(), m_nVertexCount * sizeof(SRBVertex));
+
+    uint32 newIdxCount = (uint32)newIndices.size();
+    m_nTriCount = newIdxCount / 3;
+    m_aIndices = new uint16[newIdxCount];
+    memcpy(m_aIndices, newIndices.data(), newIdxCount * sizeof(uint16));
+
+    m_aSections = std::move(newSections);
+
+    // --- 로그 ---
+    {
+        DX11_LOG("MergeLM done: sec %u-&gt;%u, vert %u-&gt;%u, tri %u-&gt;%u\n",
+                oldSecCount, (uint32)m_aSections.size(),
+                oldVertCount, m_nVertexCount,
+                oldTriCount, m_nTriCount);
+    }
+}</pre></div>
+</section>
+
+</div>
+<script>
+(function(){
+  var btns = document.querySelectorAll('.copy');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].addEventListener('click', function(){
+      var b = this, pre = b.closest('.code').querySelector('pre');
+      var t = pre.textContent;
+      var done = function(){ var o = b.textContent; b.textContent = '복사됨'; setTimeout(function(){ b.textContent = o; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function(){});
+      else { var ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch(e) {} document.body.removeChild(ta); }
+    });
+  }
+})();
+</script>
+</body>
+</html>
