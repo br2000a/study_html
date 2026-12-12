@@ -1,0 +1,1025 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>주피터 오픈월드 확장 설계서 | 구조와 개발 순서</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f7fa;--paper:#fff;--ink:#172438;--muted:#52647b;--line:#dce3ed;--accent:#166d80;--a:#187d92;--b:#c66a32;--c:#7354ac;--g:#2f8a55;--code:#132338;--codeink:#e8f1ff;--soft:#eaf5f6;--warn:#fff1dd;--warnink:#80501f;--good:#e8f6ee;--goodink:#1f5a37}*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 system-ui,-apple-system,BlinkMacSystemFont,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}a{color:var(--accent);text-underline-offset:3px}main{max-width:1100px;margin:auto;padding:36px 36px 100px}.layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:30px;max-width:1430px;margin:auto}nav{position:sticky;top:24px;align-self:start;padding:20px 0 20px 24px;max-height:95vh;overflow:auto}nav a{display:block;text-decoration:none;color:var(--muted);font-size:13px;padding:5px 0}nav a:hover{color:var(--accent)}nav b{font-size:12px;letter-spacing:.12em;color:var(--accent)}nav i{display:block;font-style:normal;font-size:11px;letter-spacing:.1em;color:var(--muted);margin:12px 0 2px;opacity:.75}main{min-width:0;width:100%}header{background:#142a41;color:#edf8ff;padding:40px 38px;border-radius:20px;position:relative;overflow:hidden}header:after{content:"";position:absolute;width:300px;height:300px;border:1px solid #6bd1df35;border-radius:50%;right:-100px;top:-130px;box-shadow:0 0 0 38px #6bd1df12,0 0 0 80px #6bd1df0b;pointer-events:none}header .tag{color:#79d9d8;letter-spacing:.14em;font-size:12px;font-weight:bold}h1{font-size:clamp(30px,5vw,48px);line-height:1.2;margin:16px 0}header p{max-width:760px;color:#d2e1f2;margin:16px 0 0}header .meta{font-size:13px;color:#91b1c7}section{margin-top:48px;scroll-margin-top:16px}h2{font-size:26px;line-height:1.45;margin:0 0 12px;letter-spacing:-.045em}h2 small{color:var(--accent);font:700 13px/1.2 system-ui;letter-spacing:.1em;display:block;margin-bottom:7px}h3{font-size:18px;margin:25px 0 8px}h4{font-size:16px;margin:18px 0 6px}p{margin:8px 0 16px}strong{font-weight:750}figure{margin:18px 0;background:var(--paper);border:1px solid var(--line);border-radius:13px;overflow:hidden;padding:15px}figure svg{display:block;width:100%;height:auto;max-height:470px}figcaption,.cap{font-size:13px;color:var(--muted);margin-top:9px;line-height:1.6}.call{border-left:4px solid var(--accent);background:var(--soft);padding:13px 18px;margin:18px 0;border-radius:0 9px 9px 0}.call p:last-child,.call ul:last-child,.call ol:last-child{margin-bottom:0}.call p:first-child{margin-top:0}.warn{background:var(--warn);color:var(--warnink);border-left-color:#c66a32}.good{background:var(--good);color:var(--goodink);border-left-color:var(--g)}.steps{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:20px 0}.steps span{border:1px solid var(--line);background:var(--paper);padding:10px 13px;border-radius:8px;font-size:13px;font-weight:700}.steps span.k{border-color:var(--accent);color:var(--accent)}.steps i{color:var(--muted);font-style:normal}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.91em;background:var(--soft);padding:2px 4px;border-radius:4px}pre{background:var(--code);color:var(--codeink);padding:18px;overflow:auto;border-radius:0 0 10px 10px;margin:0;font:13px/1.65 ui-monospace,Consolas,monospace;tab-size:4}pre code{background:none;padding:0;font:inherit}.codehead{display:flex;align-items:center;justify-content:space-between;background:#203952;color:#c5d6e9;font-size:12px;padding:7px 14px;border-radius:10px 10px 0 0;margin-top:15px}table{border-collapse:collapse;width:100%;margin:16px 0;background:var(--paper);font-size:14px}th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:10px 13px}th{background:var(--soft);font-weight:700}.tablewrap{overflow:auto}details{background:var(--paper);border:1px solid var(--line);padding:12px 16px;border-radius:9px;margin:12px 0}summary{cursor:pointer;font-weight:700}details[open] summary{margin-bottom:8px}ol,ul{padding-left:23px}li{margin:5px 0}.check label{display:block;padding:7px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}.check input{margin-right:10px;accent-color:var(--accent)}.badge{font-size:11px;color:var(--accent);font-weight:700;letter-spacing:.06em}.footer{border-top:1px solid var(--line);margin-top:45px;padding-top:15px;color:var(--muted);font-size:13px}.note{font-size:13px;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.cards.three{grid-template-columns:repeat(3,minmax(0,1fr))}.card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:13px 16px}.card h4{margin:0 0 4px;font-size:15px}.card p{margin:0;font-size:14px;line-height:1.7;color:var(--muted)}.card .n{font:700 12px/1 system-ui;color:var(--accent);letter-spacing:.08em}
+.phasebar{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 16px}.pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--accent)}.pill.o{background:var(--warn);color:var(--warnink)}.pill.g{background:var(--good);color:var(--goodink)}
+.lead{font-size:17px}
+.st{font:13px system-ui,"Malgun Gothic",sans-serif;fill:var(--ink)}.sts{font:11.5px system-ui,"Malgun Gothic",sans-serif;fill:var(--muted)}.stb{font:700 13.5px system-ui,"Malgun Gothic",sans-serif;fill:var(--ink)}.sta{fill:var(--accent)}.sto{fill:var(--b)}.b0{fill:var(--paper);stroke:var(--line);stroke-width:1.3}.b1{fill:var(--soft);stroke:var(--accent);stroke-width:1.4}.b2{fill:var(--warn);stroke:var(--b);stroke-width:1.4}.b3{fill:none;stroke:var(--muted);stroke-width:1.3;stroke-dasharray:5 4}.b4{fill:var(--good);stroke:var(--g);stroke-width:1.4}.ln{stroke:var(--muted);stroke-width:1.5;fill:none}.lna{stroke:var(--accent);stroke-width:1.8;fill:none}.lnb{stroke:var(--b);stroke-width:1.8;fill:none}.dash{stroke-dasharray:6 5}.grid{stroke:var(--line);stroke-width:1}
+@media(prefers-color-scheme:dark){:root{--bg:#101923;--paper:#172330;--ink:#e5edf8;--muted:#a4b3c6;--line:#344557;--accent:#75d5db;--a:#63c5d0;--b:#f5a76b;--c:#b5a1ff;--g:#6fd39a;--soft:#203643;--warn:#3a2b1e;--warnink:#f6cb97;--good:#1b3326;--goodink:#a8e6c0;--code:#0b1420;--codeink:#dfebff}}@media(max-width:950px){.layout{display:block}nav{position:static;max-height:none;display:flex;gap:5px 16px;flex-wrap:wrap;padding:18px 20px 0}nav b,nav i{width:100%}main{padding:20px 20px 60px}}@media(max-width:650px){main{padding:15px}header{padding:26px 20px}.cards,.cards.three{grid-template-columns:1fr}h2{font-size:23px}figure{padding:10px}}@media print{nav{display:none}main{padding:0}.layout{display:block}header{background:white;color:#142a41;border:1px solid #888}header p,header .meta{color:#344557}figure,pre,table{break-inside:avoid}pre{white-space:pre-wrap;font-size:10px}body{background:white;color:#111}section{margin-top:24px}}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker>
+<marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--accent)"/></marker>
+<marker id="arb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--b)"/></marker>
+</defs></svg>
+<div class="layout"><nav><b>OPEN WORLD / PLAN</b>
+<i>큰 그림</i>
+<a href="#overview">00 · 한눈에 보기</a><a href="#terms">01 · 용어 지도 (UE4·UE5·우리)</a><a href="#now">02 · 지금 엔진 진단</a><a href="#order">03 · 개발 순서와 이유</a><a href="#arch">04 · 전체 구조</a>
+<i>단계별 설계</i>
+<a href="#p0">P0 · 기반 공사</a><a href="#p1">P1 · 에셋 매니저</a><a href="#p1b">P1b · 텍스처 스트리밍</a><a href="#p2">P2 · 충돌 월드</a><a href="#p3">P3 · 스태틱 메시 · 씬 렌더러</a><a href="#p4">P4 · 랜드스케이프</a><a href="#p5">P5 · 월드 파티션</a><a href="#p6">P6 · HLOD</a><a href="#p7">P7 · 오클루전 컬링</a><a href="#p8">P8 · 폴리지</a><a href="#p9">P9 · 고도화</a>
+<i>공통</i>
+<a href="#tools">T · 툴 트랙</a><a href="#rules">R · 공통 규칙</a><a href="#risk">X · 리스크와 결정할 것</a><a href="#check">✓ · 마일스톤 체크리스트</a><a href="#touch">A · 부록: 코드 접점 지도</a>
+</nav><main>
+<header><div class="tag">ENGINE ARCHITECTURE / OPEN WORLD PLAN</div><h1>주피터 오픈월드 확장 설계서</h1><p>BSP 맵 한 덩어리를 통째로 올리는 엔진을, 거대한 월드를 조각조각 스트리밍하며 돌리는 엔진으로 바꾸기 위한 구조와 개발 순서. 코드는 없다. 무엇을, 어떤 순서로, 어떤 구조로 만들지와 구현할 때 빠지기 쉬운 함정만 정리했다.</p><p>UE4는 많이 써봤고 UE5는 잘 모르는 사람을 기준으로 썼다. 앞쪽은 짧은 개요, 뒤로 갈수록 단계별 상세 설계다.</p><p class="meta">LithTech Jupiter · D3D11 (render_b11) · 태그 DX11_PORTING_FINISHED 이후 · 설계 문서 (구현 전) · 2026.12</p></header>
+
+<section id="overview"><h2><small>00 / AT A GLANCE</small>한눈에 보기</h2>
+<p class="lead">세 줄 요약.</p>
+<ol>
+<li><strong>무엇을</strong>: BSP 맵은 그대로 두고, 그 위에 "오픈월드 층"을 새로 얹는다. 만드는 순서는 <strong>기반 → 에셋 매니저 → 충돌 월드 → 스태틱 메시 → 지형 → 월드 파티션 → HLOD → 오클루전 → 폴리지</strong>.</li>
+<li><strong>어떻게</strong>: 새 구조체와 새 렌더 경로(DX11 컴퓨트 컬링, 인스턴싱, 지형 전용 렌더러, 새 충돌 구조)를 만든다. 기존 코드와는 정해진 접점 10여 곳에서만 만난다. HPOLY나 기존 월드 셰이더에 억지로 맞추지 않는다.</li>
+<li><strong>안전장치</strong>: 월드에 오픈월드 매니페스트가 없으면 지금 코드 경로를 그대로 탄다. 모든 단계는 기존 맵 10개(SP 8 + MP 2) 회귀 테스트를 통과해야 다음 단계로 간다.</li>
+</ol>
+<div class="steps"><span>P0 기반 공사</span><i>→</i><span class="k">P1 에셋 매니저</span><i>→</i><span>P2 충돌 월드</span><i>→</i><span>P3 스태틱 메시</span><i>→</i><span>P4 랜드스케이프</span><i>→</i><span class="k">P5 월드 파티션</span><i>→</i><span>P6 HLOD</span><i>→</i><span>P7 오클루전</span><i>→</i><span>P8 폴리지</span><i>→</i><span>P9 고도화</span></div>
+
+<h3>끝까지 지킬 원칙 6개</h3>
+<div class="cards three">
+<div class="card"><div class="n">원칙 1</div><h4>레거시 옆에 붙인다</h4><p>오픈월드 모드가 아니면 새 코드는 한 줄도 안 돈다. 기존 게임이 깨지면 그 단계는 끝난 게 아니다.</p></div>
+<div class="card"><div class="n">원칙 2</div><h4>전체 플러시 금지</h4><p>동기 로드는 자기와 자기 의존성만 처리한다. 진행 중인 비동기 요청은 건드리지 않는다. "전부 끝내기" 함수 자체를 만들지 않는다.</p></div>
+<div class="card"><div class="n">원칙 3</div><h4>정적 콘텐츠는 LTObject가 아니다</h4><p>메시·지형·폴리지는 엔진 내부의 가벼운 데이터다. 게임 로직이 있는 것만 LTObject(엔티티)로 만든다. ObjectID가 16비트라서 더 그렇다.</p></div>
+<div class="card"><div class="n">원칙 4</div><h4>콘텐츠는 같은 계약을 지킨다</h4><p>모든 콘텐츠 타입은 로드 → 활성화 → 비활성화 → 언로드 네 동작만 노출한다. 월드 파티션은 이 계약만 알고 내용물은 모른다.</p></div>
+<div class="card"><div class="n">원칙 5</div><h4>메인 스레드 시간은 예산</h4><p>마무리(finalize), 셀 활성화, GPU 리소스 생성 모두 프레임당 예산이 있다. 예산을 넘기면 다음 프레임으로 미룬다.</p></div>
+<div class="card"><div class="n">원칙 6</div><h4>숫자로 끝낸다</h4><p>단계마다 완료 기준이 숫자로 있다. 33ms 넘는 프레임 0회, 게임 중 동기 로드 0회, 회귀 0건.</p></div>
+</div>
+
+<h3>질문에 대한 짧은 답</h3>
+<div class="call"><p><strong>Q. 4번 "스트리밍 안 된 서브레벨을 간략화한 거대 메시로 구워서 보여주는 것" 이름이 뭐야?</strong></p>
+<p>UE5에서는 <strong>World Partition HLOD</strong>다. UE4 World Composition에서는 <strong>Level LOD</strong>(서브레벨마다 단순화된 <code>_LOD1</code> 레벨을 생성하는 기능)라고 불렀다. UE4에는 별도로 로드된 레벨 안에서 액터 묶음을 프록시 메시로 바꾸는 HLOD도 있었는데, UE5는 이 둘을 "셀이 로드 안 됐을 때 대신 보여주는 HLOD" 하나로 합쳤다. 이 문서도 2번과 4번을 <strong>HLOD 프록시</strong> 하나로 합친다(<a href="#p6">P6</a>).</p></div>
+<div class="call"><p><strong>Q. 내가 쓴 순서가 맞아?</strong></p>
+<p>큰 줄기는 맞고, 세 군데를 바꿨다. ① <strong>충돌을 앞으로</strong>: 새 지오메트리 타입이 생길 때마다 이동 코드를 따로 고치면 지금 landscape처럼 땜질이 쌓인다. ② <strong>지형·메시를 파티션보다 앞으로</strong>: 파티션은 "콘텐츠를 켜고 끄는 시스템"이라 켜고 끌 콘텐츠가 먼저 있어야 검증된다. ③ <strong>HLOD는 파티션 뒤로</strong>: HLOD는 셀 단위로 구워지니 셀이 먼저 있어야 한다. 근거는 <a href="#order">03</a>.</p></div>
+<div class="call warn"><p><strong>미리 말해둘 가장 큰 위험: 32비트 프로세스.</strong> 지금 <code>Lithtech.exe</code>는 Win32 빌드이고 LargeAddressAware 설정도 없다. 쓸 수 있는 주소 공간이 2GB다. 스트리밍 엔진은 메모리를 넣었다 뺐다 하므로 단편화까지 겹치면 버티기 어렵다. P0에서 LAA와 메모리 예산을 먼저 걸고, x64 전환은 별도 트랙으로 결정해야 한다(<a href="#risk">X</a>).</p></div>
+</section>
+
+<section id="terms"><h2><small>01 / TERMS</small>용어 지도: UE4 · UE5 · 우리</h2>
+<p>UE4에서 알던 개념이 UE5에서 어떻게 바뀌었고, 이 문서에서는 무엇이라고 부르는지 한 표로 정리했다.</p>
+<div class="tablewrap"><table>
+<tr><th>개념</th><th>UE4</th><th>UE5</th><th>우리 (이 문서)</th></tr>
+<tr><td>월드를 나누는 단위</td><td>World Composition: 퍼시스턴트 레벨 + 사람이 나눈 서브레벨(타일)</td><td>World Partition: 월드 하나에 액터를 그냥 배치, 쿡할 때 엔진이 그리드 셀에 자동 배정</td><td><strong>퍼시스턴트 BSP</strong>(.dat) + <strong>월드 매니페스트</strong> + <strong>셀</strong>. 셀 배정은 쿡 때 자동</td></tr>
+<tr><td>언제 로드하나</td><td>레이어별 스트리밍 거리, 스트리밍 볼륨</td><td>Runtime Grid의 Loading Range + Streaming Source(보통 플레이어)</td><td><strong>런타임 그리드</strong> + <strong>스트리밍 소스</strong></td></tr>
+<tr><td>저장 단위</td><td>서브레벨 .umap 파일</td><td>OFPA (One File Per Actor): 액터 하나당 파일 하나</td><td><strong>엔티티당 소스 파일 하나</strong>(텍스트). 셀은 쿡 결과에만 존재</td></tr>
+<tr><td>내용 변형(낮/밤, 퀘스트 상태)</td><td>서브레벨 켜고 끄기</td><td>Data Layers</td><td><strong>데이터 레이어</strong>(비트마스크)</td></tr>
+<tr><td>멀리 있는 것 대체</td><td>HLOD(LODActor 프록시 메시) + Level LOD</td><td>HLOD Layer: Instancing / Merged / Simplified / Approximated</td><td><strong>HLOD 프록시</strong>: 인스턴스형 / 병합·단순화형 / (나중) 근사형</td></tr>
+<tr><td>큰 좌표 정밀도</td><td>World Origin Rebasing</td><td>Large World Coordinates (double)</td><td><strong>카메라 상대 렌더링</strong> + 월드 크기 상한(P0에서 결정), 리베이싱은 P9</td></tr>
+<tr><td>지형</td><td>Landscape Component, Streaming Proxy</td><td>같음, 셀 단위로 쪼개짐</td><td><strong>랜드스케이프 타일</strong>(셀 크기에 맞춤) + 원경용 저해상도 전체 지형</td></tr>
+<tr><td>풀·나무</td><td>Foliage(HISM), Landscape Grass Type</td><td>같음</td><td><strong>배치 폴리지</strong>(나무·바위) / <strong>절차 풀</strong>(런타임 생성)</td></tr>
+<tr><td>비동기 로딩</td><td>Async Loading Thread, 동기 로드 시 FlushAsyncLoading</td><td>Zen Loader(AsyncLoading2), 요청 단위 대기 가능</td><td><strong>AssetMgr</strong>, <code>LoadSync</code>는 자기 것만</td></tr>
+<tr><td>텍스처 메모리</td><td>Texture Streaming Pool</td><td>같음 + Virtual Texture</td><td><strong>텍스처 스트리머</strong>(mip 단위)</td></tr>
+<tr><td>오클루전</td><td>HW 오클루전 쿼리, Precomputed Visibility</td><td>HZB(Nanite는 2패스 HZB)</td><td><strong>2패스 HZB</strong>(GPU) + CPU 리드백 HZB</td></tr>
+<tr><td>재사용 묶음</td><td>블루프린트, 서브레벨</td><td>Level Instance, Packed Level Actor</td><td><strong>프리팹</strong>(P9)</td></tr>
+</table></div>
+<details><summary>UE5 World Partition을 한 문단으로 (UE4 사용자용)</summary>
+<p>UE4 World Composition은 사람이 맵을 타일 서브레벨로 쪼개고, 레이어마다 스트리밍 거리를 줬다. UE5 World Partition은 <strong>맵을 사람이 쪼개지 않는다.</strong> 액터를 그냥 하나의 큰 월드에 배치하면, 쿡(또는 PIE) 때 엔진이 액터 바운드를 보고 그리드 셀에 자동으로 넣는다. 액터는 OFPA로 각자 파일이라 여러 명이 같은 맵을 동시에 편집해도 충돌이 적다. 런타임에는 스트리밍 소스 주변 셀만 로드하고, 로드 안 된 곳은 셀마다 미리 구운 HLOD가 대신 보인다. 하드 레퍼런스로 묶인 액터들은 같은 셀에 들어가서 함께 로드된다. 에디터에서도 전체를 다 띄우지 않고 영역을 골라 로드한다.</p>
+<p>이 문서의 월드 파티션(P5)은 이 구조를 따르되, 기존 BSP 맵을 "항상 로드되는 퍼시스턴트 부분"으로 쓴다는 점만 다르다.</p></details>
+</section>
+
+<section id="now"><h2><small>02 / CURRENT ENGINE</small>지금 엔진 진단: 무엇이 오픈월드를 막나</h2>
+<p>설계는 현재 코드에서 출발해야 한다. 소스를 읽고 확인한 사실만 적었다.</p>
+<div class="tablewrap"><table>
+<tr><th>영역</th><th>지금 구조 (코드 근거)</th><th>오픈월드에서 문제</th></tr>
+<tr><td>월드 로딩</td><td><code>servermgr.cpp</code> <code>DoStartWorld</code>: .dat 하나를 열어 <code>LoadWorld</code> → 블라인드 데이터 → <code>LoadObjects</code>를 전부 동기로 처리. 클라 <code>clientshell.cpp</code> <code>DoLoadWorld</code>는 로컬이면 <code>InheritFromServer</code> + <code>LoadClientData</code></td><td>월드 = 파일 하나. 부분 로드·언로드 개념이 없다</td></tr>
+<tr><td>로더 스레드</td><td><code>client/src/cloaderthread.cpp</code>, <code>server/src/sloaderthread.cpp</code>가 있지만 <code>LoadModel</code>은 <code>assert(0)</code>, 호출처 없음. <code>WaitForFile</code>은 출력 큐를 다 소비하면서 자기 파일을 기다리는 구조</td><td>죽은 코드. 되살리지 않는다. 사실상 UE4 플러시 문제의 축소판</td></tr>
+<tr><td>파일 IO</td><td><code>Engine/libs/rezmgr</code>, <code>client_filemgr</code>, <code>server_filemgr</code>에 락이 없다(검색 기준)</td><td>백그라운드 스레드에서 읽을 수 없다 → 별도 IO 레이어 필요</td></tr>
+<tr><td>텍스처</td><td><code>kernel/src/sys/win/render.cpp</code> <code>r_GetTextureData</code>: 데이터가 없으면 그 자리에서 <code>r_LoadSystemTexture</code>(디스크 동기 읽기). <code>render_b11</code> <code>d3d11_BindTexture</code>는 DTX의 모든 mip를 한 번에 올림</td><td>렌더 경로 안에 숨은 동기 로드. mip 스트리밍 없음</td></tr>
+<tr><td>모델</td><td><code>model.cpp</code> <code>g_ModelMgr</code>. 서버 <code>CacheModelFile</code>이 동기 로드 후 클라에 <code>SendLoadRequest</code></td><td>엔티티 하나 스폰할 때마다 히치 가능</td></tr>
+<tr><td>충돌</td><td><code>collision.cpp</code> <code>CMovingCylinder</code>가 BSP <code>WorldPoly</code>와 충돌. 오브젝트끼리는 AABB(<code>moveobject.cpp</code> <code>DoSolidBBoxCollision</code>)</td><td>폴리곤 = 충돌면. 메시·하이트필드 개념이 없다</td></tr>
+<tr><td>지형 (지금 들어간 것)</td><td><code>world/src/landscape_mgr</code>: 프로세스 싱글턴 1개를 <code>GetProcAddress</code>로 공유. <code>moveobject.cpp</code>에서 이동 끝난 뒤 Y만 끌어올림, <code>fullintersectline.cpp</code>에서 결과 덮어쓰기, static 캐시 포인터. <code>GameServerShell.cpp</code>가 테스트 지형 생성. 그리기는 DX8 <code>render_a</code>에만(노란 와이어), <code>render_b11</code>에는 없음</td><td>경사·벽·천장 충돌 없음, 타일·LOD·스트리밍 없음 → P4에서 통째로 교체</td></tr>
+<tr><td>표면 종류</td><td>게임 <code>Shared/SurfaceFunctions.cpp</code> <code>GetSurfaceType(HPOLY)</code> → <code>GetPolyTextureFlags</code></td><td>새 지오메트리는 표면 정보를 다른 길로 줘야 한다</td></tr>
+<tr><td>공간 분할</td><td><code>world_tree.h</code>: XZ 쿼드트리, 노드 레이아웃은 프리프로세서가 .dat에 구워둠, 루트 = 맵 박스, 런타임 분할 없음</td><td>루트 밖 오브젝트는 아래로 못 내려가고 위쪽 노드에 쌓임 → 월드 크기로 레이아웃을 새로 만들어야 함</td></tr>
+<tr><td>네트워크</td><td><code>s_client.cpp</code> <code>ShouldSendToClient</code>에 거리 판단 없음. <code>de_objects.h</code> <code>uint16 m_ObjectID</code>. <code>CompWorldPos</code>는 축당 19비트(16+3)를 월드 extents에 매핑(<code>compress.cpp</code>, <code>packetdefs.h</code>)</td><td>관련성(relevancy) 필요. 정적 콘텐츠를 오브젝트로 만들면 ID 고갈. 위치 해상도 = 월드 폭 ÷ 524,288</td></tr>
+<tr><td>렌더</td><td><code>render_b11</code>: 월드 RenderBlock은 전부 그림(<code>DrawBlocks</code> 루프), 모델은 프러스텀 컬링만. LOD·인스턴싱·오클루전·그림자 없음</td><td>새 씬 렌더러가 필요</td></tr>
+<tr><td>프로세스</td><td><code>Lithtech.exe</code>(Win32, /MD)가 클라 + 로컬 서버 + 렌더러를 한 모듈에 다 가짐. <code>server.dll</code>은 데디 서버(<code>NOLF2Srv.exe</code>)용으로 shared 코드를 따로 컴파일</td><td>주소 공간 2GB. 새 공용 서비스도 exe와 server.dll 양쪽 빌드를 고려해야 함</td></tr>
+<tr><td>D3D11 디바이스</td><td><code>d3d11_device.cpp</code> <code>createFlags = 0</code> (SINGLETHREADED 아님)</td><td>좋은 소식: 워커 스레드에서 텍스처·버퍼를 만들 수 있다. 이 플래그 유지가 규칙</td></tr>
+</table></div>
+<div class="call"><p><strong>결론.</strong> 지금 엔진은 "월드 = 파일 한 개 = 충돌 폴리곤 집합 = 한 번에 로드"라는 전제 위에 서 있다. 이 전제를 직접 뜯어고치면 기존 게임이 깨진다. 그래서 오픈월드 데이터는 <strong>별도의 층</strong>에 두고, 둘이 만나야 하는 곳(이동, 레이캐스트, 렌더 제출, 오브젝트 복제, 세이브)에서만 합친다.</p></div>
+</section>
+
+<section id="order"><h2><small>03 / ORDER</small>개발 순서와 이유</h2>
+<figure><svg viewBox="0 0 1000 300" role="img" aria-label="단계 의존성 그래프">
+<text x="134" y="34" text-anchor="middle" class="stb sta">토대</text><path d="M20,44 H248" class="lna"/>
+<text x="439" y="34" text-anchor="middle" class="stb sta">콘텐츠 타입 (전부 로드 상태로 먼저 완성)</text><path d="M264,44 H614" class="lna"/>
+<text x="744" y="34" text-anchor="middle" class="stb sta">스트리밍</text><path d="M630,44 H858" class="lna"/>
+<text x="927" y="34" text-anchor="middle" class="stb sta">밀도</text><path d="M874,44 H980" class="lna"/>
+<g>
+<rect x="20" y="66" width="106" height="58" rx="9" class="b0"/><text x="73" y="90" text-anchor="middle" class="stb">P0</text><text x="73" y="110" text-anchor="middle" class="sts">기반 공사</text>
+<rect x="142" y="66" width="106" height="58" rx="9" class="b1"/><text x="195" y="90" text-anchor="middle" class="stb">P1</text><text x="195" y="110" text-anchor="middle" class="sts">에셋 매니저</text>
+<rect x="264" y="66" width="106" height="58" rx="9" class="b0"/><text x="317" y="90" text-anchor="middle" class="stb">P2</text><text x="317" y="110" text-anchor="middle" class="sts">충돌 월드</text>
+<rect x="386" y="66" width="106" height="58" rx="9" class="b0"/><text x="439" y="90" text-anchor="middle" class="stb">P3</text><text x="439" y="110" text-anchor="middle" class="sts">스태틱 메시</text>
+<rect x="508" y="66" width="106" height="58" rx="9" class="b0"/><text x="561" y="90" text-anchor="middle" class="stb">P4</text><text x="561" y="110" text-anchor="middle" class="sts">랜드스케이프</text>
+<rect x="630" y="66" width="106" height="58" rx="9" class="b1"/><text x="683" y="90" text-anchor="middle" class="stb">P5</text><text x="683" y="110" text-anchor="middle" class="sts">월드 파티션</text>
+<rect x="752" y="66" width="106" height="58" rx="9" class="b0"/><text x="805" y="90" text-anchor="middle" class="stb">P6</text><text x="805" y="110" text-anchor="middle" class="sts">HLOD</text>
+<rect x="874" y="66" width="106" height="58" rx="9" class="b0"/><text x="927" y="90" text-anchor="middle" class="stb">P8</text><text x="927" y="110" text-anchor="middle" class="sts">폴리지</text>
+<path d="M126,95 H140" class="ln" marker-end="url(#ar)"/><path d="M248,95 H262" class="ln" marker-end="url(#ar)"/><path d="M370,95 H384" class="ln" marker-end="url(#ar)"/><path d="M492,95 H506" class="ln" marker-end="url(#ar)"/><path d="M614,95 H628" class="ln" marker-end="url(#ar)"/><path d="M736,95 H750" class="ln" marker-end="url(#ar)"/><path d="M858,95 H872" class="ln" marker-end="url(#ar)"/>
+<rect x="630" y="180" width="106" height="54" rx="9" class="b0"/><text x="683" y="203" text-anchor="middle" class="stb">P7</text><text x="683" y="222" text-anchor="middle" class="sts">오클루전</text>
+<path d="M439,124 C439,207 560,207 628,207" class="ln dash" marker-end="url(#ar)"/><text x="428" y="186" text-anchor="end" class="sts">HZB는 P3 이후 병렬 가능</text>
+<path d="M736,207 C900,207 927,190 927,126" class="ln" marker-end="url(#ar)"/>
+</g>
+<rect x="142" y="256" width="838" height="32" rx="8" class="b3"/><text x="561" y="277" text-anchor="middle" class="sts">툴 트랙: 쿠커·Pak(P0~P1) → 메시 임포터(P3) → 지형 임포트·스컬프트(P4) → OW 에디터·셀 시각화(P5) → HLOD 빌더(P6) → 폴리지 페인트(P8)</text>
+</svg><figcaption>실선은 "앞 단계가 끝나야 시작", 점선은 "앞 단계 이후 병렬 가능". P9(고도화)는 P8 이후 필요한 것만 골라서 한다.</figcaption></figure>
+
+<div class="tablewrap"><table>
+<tr><th>원래 순서</th><th>바뀐 순서</th><th>이유</th></tr>
+<tr><td>1. 스트리밍/AsyncLoad</td><td>P0 기반 + P1 에셋 매니저</td><td>그대로 맨 앞. 다만 그 전에 스레드·IO·프로파일러·회귀 테스트가 있어야 한다. 히치를 잡으려면 히치를 측정할 수 있어야 한다.</td></tr>
+<tr><td>2. HLOD</td><td>P6 (파티션 뒤)</td><td>HLOD는 셀 단위로 굽는다. 셀이 없으면 구울 단위도, 대체할 대상도 없다.</td></tr>
+<tr><td>3. 월드 파티셔닝</td><td>P5</td><td>파티션은 콘텐츠를 켜고 끄는 시스템이다. 켜고 끌 콘텐츠(메시·지형·엔티티)와 그 콘텐츠의 켜고 끄는 코드가 먼저 있어야 한다.</td></tr>
+<tr><td>4. 언로드 영역 프록시</td><td>P6에 합침</td><td>UE5처럼 HLOD 하나로 통일.</td></tr>
+<tr><td>5. Landscape</td><td>P4 (파티션 앞)</td><td>오픈월드의 바닥이다. 바닥 없이 스트리밍을 테스트할 수 없다. 처음부터 타일 구조로 만들되 "전부 로드" 상태로 먼저 완성한다.</td></tr>
+<tr><td>6. 오클루전</td><td>P7</td><td>성능 최적화라 콘텐츠가 있어야 효과를 잰다. HZB 자체는 P3 이후 다른 사람이 병렬로 만들 수 있다.</td></tr>
+<tr><td>7. 폴리지</td><td>P8</td><td>지형(레이어 밀도), 인스턴싱(P3), 파티션(셀), 오클루전이 다 필요하다. 맨 뒤가 맞다.</td></tr>
+<tr><td>(없음)</td><td><strong>P2 충돌 월드</strong> 추가</td><td>원래 목록에 없었지만 가장 중요하다. "캐릭터가 BSP도, 지형도, 메시도 잘 밟는다"가 요구사항이다. 콘텐츠 타입마다 이동 코드를 따로 고치면 지금 landscape 땜질이 반복된다. 충돌 질의 창구를 먼저 하나로 만든다.</td></tr>
+</table></div>
+<div class="call"><p><strong>병렬로 진행 가능한 것.</strong> ① 툴 트랙은 P1부터 계속 병행. ② P5의 뼈대(그리드, 스트리밍 소스, 셀 상태 머신)는 P3~P4 진행 중에 디버그 박스만 띄우는 프로토타입으로 미리 만들어볼 수 있다. ③ P7 HZB는 P3 씬 렌더러가 생긴 뒤 언제든.</p></div>
+</section>
+
+<section id="arch"><h2><small>04 / ARCHITECTURE</small>전체 구조</h2>
+<h3>4.1 오픈월드 모드 스위치</h3>
+<p>오픈월드 맵도 <strong>퍼시스턴트 BSP .dat 하나에서 시작</strong>한다. DEdit로 만든 작은 .dat(월드 속성, 시작 지점, 실내 BSP 등)의 월드 정보 문자열에 매니페스트 경로 키를 넣는다. 예: <code>OpenWorld Worlds\OW\Island</code>.</p>
+<ul>
+<li>키가 있으면: 서버 <code>DoStartWorld</code>와 클라 <code>DoLoadWorld</code>가 BSP를 평소처럼 로드한 다음 매니페스트(<code>Island.owm</code>)를 읽고 월드 파티션을 켠다.</li>
+<li>키가 없으면: 지금 코드 그대로. 새 시스템 중 켜지는 건 공용 기반(Job, IO, AssetMgr)뿐이고, 레거시 로드 결과는 지금과 같아야 한다.</li>
+</ul>
+<p>이렇게 하면 NOLF2 게임 쪽이 기대하는 것(메인 월드 오브젝트, 월드 속성, 시작 지점, 컨테이너 볼륨)이 오픈월드 맵에도 그대로 존재한다. "지금 플레이가 오픈월드 맵에서 돈다"는 요구사항의 출발점이다.</p>
+
+<h3>4.2 계층 구조</h3>
+<figure><svg viewBox="0 0 1000 470" role="img" aria-label="전체 아키텍처">
+<rect x="20" y="12" width="960" height="56" rx="10" class="b0"/><text x="500" y="37" text-anchor="middle" class="stb">게임 코드 (Object.lto · CShell.dll)</text><text x="500" y="57" text-anchor="middle" class="sts">NOLF2 게임 클래스 그대로 사용. 엔티티 스폰도 기존 오브젝트 생성 경로를 탄다</text>
+<rect x="20" y="80" width="960" height="36" rx="8" class="b1"/><text x="500" y="103" text-anchor="middle" class="st">SDK 인터페이스: 기존 ILTServer / ILTClient + 신규 ILTAssetMgr · ILTWorldStreaming · 충돌 질의 확장(표면 종류)</text>
+<rect x="20" y="130" width="370" height="196" rx="10" class="b0"/><text x="205" y="155" text-anchor="middle" class="stb">레거시 경로 (그대로 둔다)</text>
+<text x="40" y="186" class="st">· BSP 월드 .dat · WorldTree</text><text x="40" y="212" class="st">· MoveObject · CMovingCylinder</text><text x="40" y="238" class="st">· LTObject · 네트워크 복제</text><text x="40" y="264" class="st">· 컨테이너 볼륨 · 블로커</text><text x="40" y="290" class="st">· render_b11 월드·모델·스프라이트</text><text x="40" y="314" class="sts">오픈월드 모드가 아니면 이것만 돈다</text>
+<rect x="410" y="130" width="570" height="196" rx="10" class="b1"/><text x="695" y="155" text-anchor="middle" class="stb">오픈월드 층 (신규)</text>
+<rect x="426" y="168" width="264" height="70" rx="8" class="b0"/><text x="558" y="194" text-anchor="middle" class="stb">World Partition</text><text x="558" y="216" text-anchor="middle" class="sts">셀 · 소스 · 레이어 · 영속성</text>
+<rect x="702" y="168" width="264" height="70" rx="8" class="b0"/><text x="834" y="194" text-anchor="middle" class="stb">콘텐츠</text><text x="834" y="216" text-anchor="middle" class="sts">스태틱 메시 · 지형 · 폴리지 · 엔티티</text>
+<rect x="426" y="248" width="264" height="66" rx="8" class="b0"/><text x="558" y="273" text-anchor="middle" class="stb">Collision World</text><text x="558" y="295" text-anchor="middle" class="sts">하이트필드 · 트라이메시 · BSP 변환 · Mover</text>
+<rect x="702" y="248" width="264" height="66" rx="8" class="b0"/><text x="834" y="273" text-anchor="middle" class="stb">Scene Renderer (render_b11)</text><text x="834" y="295" text-anchor="middle" class="sts">인스턴싱 · GPU 컬링 · HZB · HLOD · 지형</text>
+<path d="M390,228 H408" class="lna" marker-end="url(#ara)" marker-start="url(#ara)"/><text x="399" y="345" text-anchor="middle" class="sts">접점 10여 곳 (부록 A)</text><path d="M399,232 V333" class="ln dash"/>
+<rect x="20" y="356" width="960" height="50" rx="10" class="b1"/><text x="500" y="378" text-anchor="middle" class="stb">Core (exe와 server.dll 양쪽에 링크)</text><text x="500" y="398" text-anchor="middle" class="sts">Job 시스템 · IO 스케줄러 · AssetMgr(레지스트리 · 핸들 · 예산 · 캐시) · 프로파일러 · 통계</text>
+<rect x="20" y="418" width="460" height="42" rx="8" class="b0"/><text x="250" y="444" text-anchor="middle" class="st">레거시 데이터: .rez · .dat · .dtx · .ltb</text>
+<rect x="500" y="418" width="480" height="42" rx="8" class="b0"/><text x="740" y="444" text-anchor="middle" class="st">쿡된 데이터: Pak + 월드 매니페스트(.owm) + 셀 패키지</text>
+</svg><figcaption>레거시 경로와 오픈월드 층은 나란히 있다. 아래 Core는 둘 다 쓴다. 게임 코드는 SDK 인터페이스로만 새 기능을 만난다.</figcaption></figure>
+
+<h3>4.3 모듈 배치</h3>
+<div class="tablewrap"><table>
+<tr><th>새 위치</th><th>내용</th><th>링크</th></tr>
+<tr><td><code>Engine/runtime/core/</code></td><td>Job 시스템, IO 스케줄러, AssetMgr, 메모리 예산, 프로파일러, 통계</td><td>정적 lib → Lithtech.exe, server.dll (server.dll은 GPU 없는 헤드리스 설정)</td></tr>
+<tr><td><code>Engine/runtime/collision/</code></td><td>Collision World, 콜라이더(하이트필드·트라이메시·단순 도형·BSP 변환), Mover</td><td>exe, server.dll</td></tr>
+<tr><td><code>Engine/runtime/openworld/</code></td><td>매니페스트, 런타임 그리드, 스트리밍 소스, 셀 상태 머신, 데이터 레이어, 엔티티 영속성</td><td>exe, server.dll</td></tr>
+<tr><td><code>render_b11/src/scene/</code></td><td>씬 프리미티브, 인스턴스 버퍼, GPU 컬링, HZB, 지형 렌더러, 폴리지, HLOD 표시, 새 머티리얼 셰이더</td><td>exe만</td></tr>
+<tr><td><code>Engine/tools/OWCooker/</code>, <code>OWEditor/</code></td><td>쿠커(CLI), 임포터, 인엔진 에디터</td><td>툴</td></tr>
+</table></div>
+<p><strong>게임 DLL과 연결하는 방식</strong>: 지금 landscape는 exe가 내보낸 함수를 <code>GetProcAddress</code>로 찾는다. 새 시스템은 LithTech 인터페이스 방식(<code>interface_version</code> / <code>define_holder</code>, ltmodule 레지스트리)으로 노출하고, 게임 DLL은 그 인터페이스만 쓴다. 로컬 플레이에서는 클라와 서버가 같은 exe 안에 있으므로 Core 인스턴스는 하나다.</p>
+
+<h3>4.4 콘텐츠 계약 (파티션이 아는 유일한 것)</h3>
+<p>파티션은 셀에 무엇이 들었는지 모른다. 콘텐츠 타입마다 아래 계약을 구현하게 한다. 새 콘텐츠 타입(예: 나중의 물, 도로)을 추가해도 파티션 코드는 바뀌지 않는다.</p>
+<div class="codehead"><span>구조 스케치 (실제 코드 아님)</span><span>ICellContent</span></div>
+<pre><code>ICellContent
+  GatherAssets(out AssetList)       // 필요한 에셋 목록. 쿡 때 계산해서 셀 패키지에 저장된 것
+  Activate(FrameBudget&amp;) -&gt; bool    // 메인 스레드. 예산 안에서 조금씩 등록. 끝나면 true
+  Deactivate(FrameBudget&amp;) -&gt; bool  // 등록 해제. 역순
+  Release()                         // 에셋 핸들 반납
+  Stats() -&gt; ContentStats           // 메모리·개수 (디버그 오버레이용)
+
+구현체: StaticMeshSet · LandscapeTile · FoliageSet · CollisionSet · EntitySet(서버) · NavTile · AudioSet</code></pre>
+
+<h3>4.5 스레드와 한 프레임</h3>
+<p>LithTech은 메인 스레드 하나에서 클라 업데이트, 로컬 서버 업데이트, 렌더를 다 한다. 이 구조는 유지한다. 게임 코드는 계속 단일 스레드다. 새 스레드는 <strong>IO 스레드 1개</strong>와 <strong>워커 N개</strong>이고, 이들은 자기 데이터나 불변 데이터만 만진다. 결과는 완료 큐로 넘기고, 메인 스레드가 정해진 지점에서 받아 엔진 구조에 등록한다.</p>
+<figure><svg viewBox="0 0 1000 250" role="img" aria-label="스레드와 프레임 구조">
+<text x="20" y="48" class="stb">메인</text><text x="20" y="108" class="stb">IO</text><text x="20" y="168" class="stb">워커 ×N</text><text x="20" y="226" class="stb">GPU</text>
+<rect x="100" y="28" width="120" height="34" rx="6" class="b1"/><text x="160" y="50" text-anchor="middle" class="sts">에셋 마무리 ≤2ms</text>
+<rect x="226" y="28" width="210" height="34" rx="6" class="b0"/><text x="331" y="50" text-anchor="middle" class="sts">서버 업데이트 + 셀 활성화(예산)</text>
+<rect x="442" y="28" width="200" height="34" rx="6" class="b0"/><text x="542" y="50" text-anchor="middle" class="sts">클라 업데이트 + 셀 활성화</text>
+<rect x="648" y="28" width="190" height="34" rx="6" class="b0"/><text x="743" y="50" text-anchor="middle" class="sts">컬링 · 렌더 제출</text>
+<rect x="844" y="28" width="80" height="34" rx="6" class="b0"/><text x="884" y="50" text-anchor="middle" class="sts">Present</text>
+<rect x="100" y="90" width="150" height="28" rx="6" class="b0"/><text x="175" y="109" text-anchor="middle" class="sts">읽기 1MB</text><rect x="256" y="90" width="150" height="28" rx="6" class="b0"/><text x="331" y="109" text-anchor="middle" class="sts">읽기 1MB</text><rect x="412" y="90" width="150" height="28" rx="6" class="b2"/><text x="487" y="109" text-anchor="middle" class="sts">동기 요청은 안 섬</text><rect x="568" y="90" width="150" height="28" rx="6" class="b0"/><text x="643" y="109" text-anchor="middle" class="sts">읽기 1MB</text>
+<rect x="160" y="150" width="130" height="28" rx="6" class="b0"/><text x="225" y="169" text-anchor="middle" class="sts">압축 해제</text><rect x="296" y="150" width="130" height="28" rx="6" class="b0"/><text x="361" y="169" text-anchor="middle" class="sts">파싱</text><rect x="432" y="150" width="150" height="28" rx="6" class="b0"/><text x="507" y="169" text-anchor="middle" class="sts">D3D11 리소스 생성</text><rect x="588" y="150" width="120" height="28" rx="6" class="b0"/><text x="648" y="169" text-anchor="middle" class="sts">BVH 빌드</text><rect x="714" y="150" width="120" height="28" rx="6" class="b0"/><text x="774" y="169" text-anchor="middle" class="sts">풀 배치 생성</text>
+<rect x="648" y="208" width="110" height="28" rx="6" class="b0"/><text x="703" y="227" text-anchor="middle" class="sts">컬링 CS</text><rect x="764" y="208" width="110" height="28" rx="6" class="b0"/><text x="819" y="227" text-anchor="middle" class="sts">드로우</text><rect x="880" y="208" width="90" height="28" rx="6" class="b0"/><text x="925" y="227" text-anchor="middle" class="sts">HZB</text>
+<path d="M175,118 V146" class="ln" marker-end="url(#ar)"/><path d="M507,178 V190 H86 V45 H97" class="lna dash" marker-end="url(#ara)"/><text x="200" y="140" class="sts sta">완료 큐 → 다음 프레임 메인에서 마무리</text>
+</svg><figcaption>D3D11 디바이스는 멀티스레드 생성이 가능하므로(SINGLETHREADED 플래그 없음) 리소스 생성은 워커에서 한다. 즉시 컨텍스트(Map, Copy, 드로우)는 메인 스레드에서만 쓴다.</figcaption></figure>
+
+<h3>4.6 서버와 클라가 각자 무엇을 로드하나</h3>
+<div class="tablewrap"><table>
+<tr><th>데이터</th><th>서버</th><th>클라</th><th>로컬 플레이 (한 프로세스)</th></tr>
+<tr><td>충돌 (하이트필드, 메시 BVH)</td><td>모든 플레이어 주변</td><td>자기 주변 (예측 이동용)</td><td>AssetMgr가 같은 에셋을 한 번만 로드, 양쪽이 참조 공유 (불변 데이터)</td></tr>
+<tr><td>엔티티 (LTObject)</td><td>스폰·소유</td><td>복제로 받음</td><td>지금과 같음</td></tr>
+<tr><td>렌더 데이터 (메시 GPU, 텍스처, 지형 페이지)</td><td>안 함</td><td>함</td><td>클라만</td></tr>
+<tr><td>AI 내비 데이터</td><td>함</td><td>안 함</td><td>서버만</td></tr>
+<tr><td>스트리밍 소스</td><td>플레이어 전원 + 시네마틱·텔레포트 목적지</td><td>자기 카메라</td><td>둘 다 따로 돈다 (반경이 다를 수 있음)</td></tr>
+</table></div>
+</section>
+
+<section id="p0"><h2><small>P0 / FOUNDATION</small>기반 공사: 측정하고, 되돌릴 수 있게</h2>
+<div class="phasebar"><span class="pill">선행: 없음</span><span class="pill">규모: 중</span><span class="pill o">이게 없으면 이후 단계가 전부 감으로 진행됨</span></div>
+<div class="call"><p><strong>목표.</strong> 오픈월드 기능을 하나도 만들기 전에, 히치를 측정하는 도구, 스레드 기반, 스레드 안전한 파일 읽기, 회귀 테스트, 숫자 결정(크기·정밀도·메모리)을 끝낸다.</p></div>
+
+<h3>0-1 회귀 게이트</h3>
+<ul>
+<li>지금 있는 <code>_port/tools/maptest.ps1</code>을 확장한다: 맵 10개(SP 8 + CP_c01s01/02) 자동 실행, 크래시 0, 드로우콜·메모리 기록, 고정 위치 스크린샷 비교.</li>
+<li><strong>이동 리플레이</strong>를 새로 만든다: 고정 프레임 시간 모드 + 입력 녹화/재생 + 매 프레임 플레이어 위치 로그. P2에서 새 충돌 솔버가 기존 BSP 이동과 같은지 비교하는 핵심 도구다.</li>
+<li>규칙: 어떤 단계든 머지 전에 이 게이트를 통과한다.</li>
+</ul>
+
+<h3>0-2 프로파일러와 통계</h3>
+<ul>
+<li>스레드별 CPU 스코프 타이머. 프레임 타임라인을 Chrome tracing JSON으로 덤프해서 Perfetto(chrome://tracing)로 본다.</li>
+<li><strong>히치 감지기</strong>: 프레임이 33ms를 넘으면 그 프레임의 스코프 트리를 자동 저장한다. 히치는 재현이 어려워서 "그 순간"을 잡아야 한다.</li>
+<li>카운터: 메모리(카테고리별 CPU/GPU), IO 대역폭, 요청 큐 길이, <strong>게임 중 동기 로드 횟수</strong>, 셀 상태별 개수, 활성화 시간.</li>
+<li>화면 오버레이(콘솔 변수 토글). 이후 모든 단계가 여기에 자기 통계를 붙인다.</li>
+</ul>
+
+<h3>0-3 Job 시스템</h3>
+<ul>
+<li>워커 수 = 코어 수 − 2 (메인, IO 몫). 우선순위 큐 3단. 잡 의존성은 카운터 방식.</li>
+<li><strong>"아직 시작 안 한 잡은 기다리는 쪽이 직접 실행"</strong>(steal on wait) 기능을 반드시 넣는다. P1 동기 로드가 워커 큐 줄을 서지 않게 하는 핵심이다.</li>
+<li>메인 스레드 전용 큐(완료 콜백). 게임 코드는 Job 시스템을 직접 쓰지 않는다.</li>
+</ul>
+
+<h3>0-4 IO 레이어</h3>
+<ul>
+<li>IO 스레드 1개 + Win32 Overlapped IO로 여러 요청을 동시에 비행시킨다. 인터페이스는 <code>ReadAt(파일, 오프셋, 크기, 목적지)</code> 비동기 하나.</li>
+<li>큰 읽기는 <strong>1MB 이하 조각</strong>으로 나눈다. 큰 비동기 읽기 하나가 IO를 오래 붙잡지 않게.</li>
+<li>레거시 .rez: rezmgr를 스레드 안전하게 고치지 않는다. 대신 시작할 때 rez 디렉터리를 한 번 읽어 "파일 이름 → (rez 파일, 오프셋, 크기)" 표를 만들고, IO 스레드는 원시 파일 핸들로 직접 <code>ReadAt</code> 한다. 락이 필요 없다.</li>
+<li>새 포맷 <strong>Pak</strong>: TOC + 정렬된 블록 + 블록 단위 압축(LZ4 기본, 큰 덩어리는 zstd). 쿡 결과물만 들어간다.</li>
+</ul>
+
+<h3>0-5 숫자 결정</h3>
+<p>나중에 바꾸기 가장 비싼 것들이다. 여기서 정하고 <code>_port/DECISIONS.md</code>에 남긴다.</p>
+<div class="tablewrap"><table>
+<tr><th>항목</th><th>사실</th><th>결정할 것 / 권장</th></tr>
+<tr><td>단위 스케일</td><td>1 unit이 실제 몇 cm인지 문서화 안 됨</td><td>NOLF2 캐릭터 크기·이동 속도로 측정해서 확정. 이 문서의 m 단위 예시는 확정 후 unit으로 환산</td></tr>
+<tr><td>float 정밀도</td><td>원점에서 거리 d일 때 float 간격: 1만 → 0.001, 10만 → 0.008, 20만 → 0.016, 40만 → 0.031, 100만 → 0.0625</td><td>월드를 원점 중심에 둔다(최대 좌표 절반). 새 렌더 콘텐츠는 처음부터 카메라 상대 렌더링. 물리 허용 오차는 P2에서 측정 후 최대 좌표 상한 확정</td></tr>
+<tr><td>네트워크 위치</td><td><code>CompWorldPos</code> 축당 19비트를 월드 extents에 매핑</td><td>해상도 = 월드 폭 ÷ 524,288. 오픈월드 extents = 매니페스트 경계. 해상도가 부족하면 비트 확장(단일 바이너리라 양쪽 같이 바뀜)</td></tr>
+<tr><td>오브젝트 수</td><td><code>uint16 m_ObjectID</code></td><td>동시 LTObject 65,535 이하. 정적 콘텐츠는 오브젝트로 만들지 않는다(원칙 3). 사용량 카운터와 경고 임계치</td></tr>
+<tr><td>셀 크기 초안</td><td>UE5 기본은 셀 128m, 로딩 범위 256m</td><td>메인 그리드 128m에서 시작, P5에서 측정 후 조정. 쿡 때 배정하므로 나중에 바꿔도 재작업은 재쿡뿐</td></tr>
+<tr><td>주소 공간</td><td>Win32, LAA 없음 → 2GB</td><td>즉시 LAA(64비트 Windows에서 4GB). 포인터 상위 비트 버그는 MEM_TOP_DOWN 할당 설정으로 미리 털어낸다. 카테고리별 메모리 예산 확정</td></tr>
+</table></div>
+<details><summary>x64 전환을 따로 검토해야 하는 이유와 걸림돌</summary>
+<p>LAA로 4GB를 얻어도, 스트리밍은 큰 블록을 넣다 빼기를 반복하므로 단편화로 실제 쓸 수 있는 연속 공간이 줄어든다. D3D11 드라이버도 프로세스 주소 공간을 쓴다. 회사에서 장기간 쓸 엔진이면 x64가 정답에 가깝다.</p>
+<p>걸림돌 후보(P0에서 목록화): ① 32비트 전용 외부 바이너리(<code>binkw32.dll</code>, <code>SndDrv.dll</code> DX8 사운드, DirectMusic), ② 파일 포맷 구조체를 포인터 포함 그대로 fread 하는 코드, ③ 인라인 asm, ④ int ↔ 포인터 캐스팅, ⑤ MFC 툴(DEdit)은 32비트로 남겨도 됨.</p>
+<p>권장: x64가 결정되기 전이라도 <strong>새 코드는 처음부터 64비트 클린</strong>(파일 포맷에 포인터 없음, 크기는 명시 폭 정수, 오프셋 기반 참조).</p></details>
+
+<h3>0-6 모드 스위치와 모듈 뼈대</h3>
+<ul>
+<li>4.1의 월드 정보 키 파싱, 4.3의 폴더·프로젝트·정적 lib, SDK 인터페이스 등록 방식까지만. 기능은 비어 있어도 된다.</li>
+<li>서버 DLL(<code>server.dll</code>) 빌드에 Core가 같이 링크되는지, 헤드리스 설정이 렌더 코드를 끌어오지 않는지 여기서 확인한다.</li>
+</ul>
+<div class="call good"><p><strong>P0 완료 기준</strong></p><ul>
+<li>회귀 스크립트 한 번으로 10맵 + 이동 리플레이 결과가 나온다</li>
+<li>히치 감지기가 일부러 넣은 100ms 슬립을 잡아 스코프 트리로 저장한다</li>
+<li>Job 1만 개 + 1GB 랜덤 ReadAt 스트레스: 누수 0, 데드락 0</li>
+<li>LAA 빌드로 10맵 통과, 숫자 결정 표가 DECISIONS.md에 들어감</li></ul></div>
+</section>
+
+<section id="p1"><h2><small>P1 / ASSET MANAGER</small>에셋 매니저: 비동기 로딩의 심장</h2>
+<div class="phasebar"><span class="pill">선행: P0</span><span class="pill">규모: 대</span><span class="pill o">요구사항: 동기 로드가 비동기 요청을 끌고 가면 안 됨</span></div>
+<div class="call"><p><strong>목표.</strong> 모든 에셋(신규 + 레거시 어댑터)을 하나의 매니저로 로드한다. 비동기 요청은 우선순위대로 흘러가고, 동기 요청은 <strong>자기와 자기 의존성만</strong> 즉시 처리한다. 메인 스레드에 쓰는 시간은 예산 안이다.</p></div>
+
+<h3>1-1 구성 요소</h3>
+<div class="codehead"><span>구조 스케치 (실제 코드 아님)</span><span>core/asset</span></div>
+<pre><code>AssetId        64비트 = 정규화 경로(소문자, 역슬래시) 해시 + 타입. 충돌은 쿡 때 검사
+AssetRegistry  쿡이 만든 매니페스트: id → { pak, 오프셋, 크기, 압축, 타입, 의존성[], 예상 CPU/GPU 바이트 }
+               레거시 파일은 rez 디렉터리 표로 해석 (매니페스트에 없으면 레거시 리졸버)
+AssetRecord    { id, type, state, refCount(atomic), priority, deps[], cpuBytes, gpuBytes, data, lastUsedFrame }
+AssetHandle&lt;T&gt; 강한 참조. 복사 = AddRef. Get()은 Ready일 때만 non-null
+LoadRequest    요청자 한 명의 의사 표시. 우선순위·완료 콜백·취소. 같은 에셋 요청 여러 개 → 레코드 하나
+
+AssetMgr
+  RequestAsync(id, priority, callback) -&gt; LoadRequest
+  LoadSync(id) -&gt; AssetHandle          메인 스레드 전용. 자기와 의존성만 처리
+  WaitFor(requests[])                  로딩 화면 전용 배리어. 지정한 요청 집합만 기다림
+  Tick()                               프레임 시작: 완료 큐 → 마무리(예산 안)
+  // "FlushAll" 같은 함수는 존재하지 않는다</code></pre>
+
+<h3>1-2 에셋 하나의 일생</h3>
+<figure><svg viewBox="0 0 1000 250" role="img" aria-label="에셋 상태 머신">
+<rect x="10" y="96" width="120" height="48" rx="8" class="b0"/><text x="70" y="125" text-anchor="middle" class="st">없음</text>
+<rect x="175" y="96" width="125" height="48" rx="8" class="b0"/><text x="237" y="117" text-anchor="middle" class="st">대기</text><text x="237" y="135" text-anchor="middle" class="sts">IO 큐 (우선순위)</text>
+<rect x="345" y="96" width="125" height="48" rx="8" class="b0"/><text x="407" y="117" text-anchor="middle" class="st">읽는 중</text><text x="407" y="135" text-anchor="middle" class="sts">IO 스레드</text>
+<rect x="515" y="96" width="125" height="48" rx="8" class="b0"/><text x="577" y="117" text-anchor="middle" class="st">디코드</text><text x="577" y="135" text-anchor="middle" class="sts">워커</text>
+<rect x="685" y="96" width="125" height="48" rx="8" class="b0"/><text x="747" y="117" text-anchor="middle" class="st">마무리 대기</text><text x="747" y="135" text-anchor="middle" class="sts">메인, 예산</text>
+<rect x="855" y="96" width="135" height="48" rx="8" class="b4"/><text x="922" y="125" text-anchor="middle" class="stb">준비 (Ready)</text>
+<path d="M130,120 H173" class="ln" marker-end="url(#ar)"/><path d="M300,120 H343" class="ln" marker-end="url(#ar)"/><path d="M470,120 H513" class="ln" marker-end="url(#ar)"/><path d="M640,120 H683" class="ln" marker-end="url(#ar)"/><path d="M810,120 H853" class="ln" marker-end="url(#ar)"/>
+<path d="M237,96 C237,40 400,30 407,94" class="lnb" marker-end="url(#arb)"/><text x="190" y="30" class="sts sto">LoadSync: 큐에서 빼서 호출 스레드가 직접 읽음</text>
+<path d="M577,96 C577,56 590,50 640,50 H730 C747,50 747,70 747,94" class="lnb" marker-end="url(#arb)"/><text x="600" y="42" class="sts sto">아직 안 시작한 디코드는 직접 실행 → 즉시 마무리</text>
+<rect x="855" y="186" width="135" height="44" rx="8" class="b3"/><text x="922" y="213" text-anchor="middle" class="st">캐시 (참조 0)</text>
+<path d="M922,144 V184" class="ln" marker-end="url(#ar)"/><text x="930" y="168" class="sts">참조 0</text>
+<path d="M855,208 H90 V146" class="ln dash" marker-end="url(#ar)"/><text x="420" y="202" class="sts">예산 초과 시 오래된 것부터 퇴출 → 없음</text>
+<rect x="430" y="150" width="110" height="24" rx="6" class="b2"/><text x="485" y="167" text-anchor="middle" class="sts">실패 → 대체물</text>
+</svg><figcaption>상태는 한 방향으로만 흐른다. 동기 요청(주황)은 줄을 건너뛰지만, 다른 요청을 대신 처리해주지는 않는다. 참조가 0이 된 에셋은 바로 지우지 않고 캐시에 두었다가 예산 압박이 오면 퇴출한다.</figcaption></figure>
+
+<h3>1-3 우선순위</h3>
+<div class="tablewrap"><table>
+<tr><th>등급</th><th>예</th><th>규칙</th></tr>
+<tr><td>Critical</td><td><code>LoadSync</code>, 플레이어 발밑 셀의 충돌</td><td>큐를 안 탄다. 호출 스레드가 직접 처리</td></tr>
+<tr><td>High</td><td>활성 반경 안 셀, 화면에 보이는 텍스처의 필요한 mip</td><td>IO 큐 맨 앞</td></tr>
+<tr><td>Normal</td><td>프리페치 반경 셀</td><td>기본</td></tr>
+<tr><td>Low</td><td>먼 HLOD, 이동 예측 프리페치</td><td>오래 기다리면 Normal까지 승격(굶주림 방지)</td></tr>
+<tr><td>Idle</td><td>캐시 데우기</td><td>다른 요청이 없을 때만</td></tr>
+</table></div>
+<p>같은 에셋을 여러 요청자가 원하면 레코드는 하나이고 우선순위는 그중 최대값이다. 파티션이 매 프레임 거리로 우선순위를 다시 계산하면 큐 안 요청도 재정렬된다. IO 큐 정렬은 "우선순위 → 같은 등급 안에서는 (pak, 오프셋) 순"으로 해서 연속 읽기를 늘린다.</p>
+
+<h3>1-4 동기 로드 규칙 (UE4 히치를 구조적으로 막기)</h3>
+<figure><svg viewBox="0 0 1000 270" role="img" aria-label="UE4 플러시와 우리 방식 비교">
+<g class="grid"><path d="M100,20 V250 M220,20 V250 M340,20 V250 M460,20 V250 M580,20 V250 M700,20 V250 M820,20 V250 M940,20 V250" class="dash"/></g>
+<text x="110" y="16" class="sts">프레임 1</text><text x="230" y="16" class="sts">프레임 2</text><text x="350" y="16" class="sts">프레임 3</text><text x="470" y="16" class="sts">프레임 4</text><text x="590" y="16" class="sts">프레임 5</text><text x="710" y="16" class="sts">프레임 6</text><text x="830" y="16" class="sts">프레임 7</text>
+<text x="10" y="62" class="stb">UE4 구형</text><text x="10" y="80" class="sts">로더</text>
+<rect x="110" y="46" width="60" height="26" rx="5" class="b0"/><text x="140" y="64" text-anchor="middle" class="sts">A 일부</text>
+<rect x="230" y="46" width="60" height="26" rx="5" class="b0"/><text x="260" y="64" text-anchor="middle" class="sts">A 일부</text>
+<rect x="350" y="40" width="440" height="38" rx="6" class="b2"/><text x="570" y="58" text-anchor="middle" class="st">동기 S 도착 → FlushAsyncLoading: A·B·C 전부 끝낸 뒤 S</text><text x="570" y="73" text-anchor="middle" class="sts sto">게임 스레드가 여러 프레임 동안 멈춤 = 히치</text>
+<text x="10" y="168" class="stb">우리</text><text x="10" y="186" class="sts">AssetMgr</text>
+<rect x="110" y="150" width="60" height="26" rx="5" class="b0"/><text x="140" y="168" text-anchor="middle" class="sts">A 일부</text>
+<rect x="230" y="150" width="60" height="26" rx="5" class="b0"/><text x="260" y="168" text-anchor="middle" class="sts">A 일부</text>
+<rect x="350" y="150" width="70" height="26" rx="5" class="b2"/><text x="385" y="168" text-anchor="middle" class="sts">S만</text>
+<rect x="425" y="150" width="30" height="26" rx="5" class="b0"/>
+<rect x="470" y="150" width="60" height="26" rx="5" class="b0"/><text x="500" y="168" text-anchor="middle" class="sts">A 끝</text>
+<rect x="590" y="150" width="60" height="26" rx="5" class="b0"/><text x="620" y="168" text-anchor="middle" class="sts">B</text>
+<rect x="710" y="150" width="60" height="26" rx="5" class="b0"/><text x="740" y="168" text-anchor="middle" class="sts">C</text>
+<text x="350" y="210" class="st">S의 비용 = S와 S의 의존성 크기뿐. A·B·C는 순서도 상태도 그대로 다음 프레임에 이어서 진행</text>
+<text x="350" y="232" class="sts">(동기 요청이 큐에 이미 있던 에셋이면 그 레코드를 그대로 끌어올려 처리 → 중복 로드 없음)</text>
+</svg><figcaption>UE4 구형 로더는 진행 중인 비동기 패키지들과 공유 상태(링커, 임포트 해석)가 얽혀 있어서, 동기 로드가 안전하게 끼어들 방법 대신 "전부 끝내고 처리"하는 길을 탔다. UE5의 새 로더는 요청 단위로 기다릴 수 있게 바뀌었다. 우리는 처음부터 요청끼리 상태를 공유하지 않게 설계한다.</figcaption></figure>
+<p><code>LoadSync(id)</code>가 하는 일, 순서대로:</p>
+<ol>
+<li>메인 스레드인지 확인(아니면 assert). 이미 Ready면 바로 반환.</li>
+<li>id와 의존성 전체(쿡 때 매니페스트에 기록된 목록)를 Critical로 표시.</li>
+<li>의존성부터 후위 순회로 하나씩:
+<ul><li><strong>대기</strong>: IO 큐에서 빼고, 호출 스레드가 별도 파일 핸들로 직접 읽는다. IO 스레드 줄을 서지 않는다.</li>
+<li><strong>읽는 중</strong>: 그 읽기 하나의 완료만 기다린다. 조각이 1MB 이하라 대기 상한이 작다.</li>
+<li><strong>디코드 대기(워커 큐에 있음)</strong>: 큐에서 꺼내 호출 스레드가 직접 실행(P0의 steal on wait).</li>
+<li><strong>디코드 중</strong>: 그 잡 하나의 완료만 기다린다.</li>
+<li><strong>마무리 대기</strong>: 예산 무시하고 즉시 마무리.</li></ul></li>
+<li>핸들 반환. 다른 비동기 요청은 한 번도 건드리지 않았다.</li>
+</ol>
+<div class="call warn"><p><strong>동기 로드 함정.</strong></p><ol>
+<li><strong>락을 잡은 채로 기다리지 않는다.</strong> 레코드 상태 변경만 짧게 잠그고, 대기는 이벤트로.</li>
+<li><strong>완료 콜백 안에서 <code>LoadSync</code> 금지</strong>(재진입). 콜백은 락 밖에서 호출하고, 안에서는 비동기 요청만 허용.</li>
+<li><strong>워커 스레드에서 <code>LoadSync</code> 금지.</strong> 마무리가 메인 전용이라 스스로를 기다리게 된다.</li>
+<li><strong>의존성 순환</strong>은 쿡 때 잡는다. 런타임에는 순환이 없다고 가정.</li>
+<li>그래도 게임 중 동기 로드는 히치다. 허용은 하되 카운터를 올리고 로그에 호출 위치를 남긴다. 목표는 0회.</li>
+</ol></div>
+
+<h3>1-5 메모리 예산과 퇴출</h3>
+<ul>
+<li>카테고리별 예산: GPU 텍스처, GPU 메시, CPU 충돌, CPU 엔티티 데이터, 오디오, IO 버퍼.</li>
+<li>참조 0인 에셋은 캐시(LRU)에 남아 재요청 시 즉시 Ready.</li>
+<li>예산 초과 시 순서: ① 캐시 퇴출 → ② 텍스처 상위 mip 내리기(P1b) → ③ 파티션 로딩 반경 축소(P5) → ④ 경고 로그. 절대 크래시로 끝나지 않게.</li>
+<li>32비트 대비: IO 읽기 버퍼와 디코드 임시 버퍼는 고정 크기 블록 풀에서. 큰 연속 할당을 피한다.</li>
+</ul>
+
+<h3>1-6 레거시 어댑터</h3>
+<div class="tablewrap"><table>
+<tr><th>레거시</th><th>지금</th><th>P1 이후</th></tr>
+<tr><td>DTX 텍스처 (SharedTexture)</td><td><code>r_GetTextureData</code>가 필요할 때 동기 로드</td><td>같은 함수가 <code>LoadSync</code>를 부른다(동작 동일). 레벨 로드의 <code>BindUnboundTextures</code>는 전부 비동기 요청 + 로딩 화면 배리어. 게임 중 걸리면 카운트</td></tr>
+<tr><td>LTB 모델 (<code>g_ModelMgr</code>)</td><td><code>LoadModel</code>/<code>CacheModelFile</code> 동기</td><td>파일 바이트를 비동기로 미리 읽고, 파싱은 메인 스레드에서 예산 안에(모델 로더가 전역 매니저와 자식 모델 콜백을 만지므로). 워커 파싱은 나중에 검토</td></tr>
+<tr><td>렌더 스타일, 사운드</td><td>동기</td><td>바이트 프리페치 + 메인 파싱</td></tr>
+<tr><td>신규(메시·지형·폴리지·셀·HLOD)</td><td>없음</td><td>처음부터 AssetMgr 전용. 레거시 경로 없음</td></tr>
+<tr><td>로더 스레드 (<code>cloaderthread</code>, <code>sloaderthread</code>)</td><td>죽은 코드</td><td>손대지 않음. P9 정리 때 삭제</td></tr>
+</table></div>
+
+<h3>1-7 D3D11 규칙</h3>
+<ul>
+<li><code>D3D11_CREATE_DEVICE_SINGLETHREADED</code>는 절대 넣지 않는다. 그래야 <code>ID3D11Device::Create*</code>를 워커에서 초기 데이터와 함께 부를 수 있다.</li>
+<li>즉시 컨텍스트(<code>Map</code>, <code>UpdateSubresource</code>, <code>CopySubresourceRegion</code>, 드로우)는 메인 스레드만. Deferred context는 기본적으로 쓰지 않는다(드라이버별 이득 불확실).</li>
+<li>드라이버가 생성에서 오래 걸리는 경우가 있으므로 프레임당 생성 바이트 예산을 둔다.</li>
+<li>Release는 메인 스레드 마무리 단계로 모은다(디버그가 쉬움).</li>
+</ul>
+
+<h3>1-8 로딩 화면</h3>
+<p>지금은 D3D11이 스레드 안전하지 않아 <code>LoadingScreen</code>의 별도 스레드 렌더를 껐다(HANDOFF). AssetMgr가 생기면 로딩 화면은 <strong>메인 스레드에서 계속 그리면서</strong> <code>WaitFor(요청 집합)</code>을 프레임마다 조금씩 진행하면 된다. 로딩 진행률도 요청 집합의 바이트 기준으로 정확히 나온다.</p>
+
+<div class="call warn"><p><strong>P1 구현 유의점 모음</strong></p><ol>
+<li>같은 에셋 중복 요청 → 레코드 하나, 요청자 목록. 우선순위는 최대값.</li>
+<li>워커는 엔진 전역(SharedTexture 리스트, <code>g_ModelMgr</code>, WorldTree)을 만지지 않는다. 등록은 마무리 단계에서만.</li>
+<li>읽는 중 취소 → 끝까지 읽고 캐시로. 읽기 도중 버퍼를 버리면 IO 스레드와 경쟁이 생긴다.</li>
+<li>실패(파일 없음, 손상) → Failed + 대체물(체커 텍스처, 박스 메시). 게임이 죽지 않게.</li>
+<li>레거시 포인터 수명: <code>SharedTexture*</code>는 엔진이 계속 소유하고, AssetMgr는 그 안의 데이터만 관리한다. 소유권을 둘로 나누지 않는다.</li>
+<li>레벨 전환: 모든 핸들 반납 → 캐시 정리는 로딩 화면에서만.</li>
+<li>통계 오버레이에 "게임 중 동기 로드" 카운터. 0이 아니면 노란불.</li>
+</ol></div>
+<div class="call good"><p><strong>P1 완료 기준</strong></p><ul>
+<li>스트레스: 텍스처 3,000개 비동기 요청 중 0.5초마다 <code>LoadSync</code> → <code>LoadSync</code> 시간이 비동기 큐 길이와 무관하고 자기 크기에만 비례(그래프로 확인)</li>
+<li>로딩 중에도 프레임 최대 시간이 평소와 같다(마무리 예산 준수)</li>
+<li>10맵 회귀 통과, 로딩 시간 같거나 짧음, 레벨 10회 전환 후 메모리 동일</li></ul></div>
+</section>
+
+<section id="p1b"><h2><small>P1b / TEXTURE STREAMING</small>텍스처 스트리밍: mip 단위로 넣고 빼기</h2>
+<div class="phasebar"><span class="pill">선행: P1 (P3 이후 본격 사용)</span><span class="pill">규모: 중</span></div>
+<div class="call"><p><strong>목표.</strong> 텍스처를 통째로 올리지 않고, 지금 필요한 해상도의 mip까지만 GPU에 둔다. 전체 텍스처 메모리를 정해진 풀 크기 안에 유지한다.</p></div>
+<h3>구조</h3>
+<ul>
+<li><strong>쿡 포맷</strong>: BC1 / BC3 / BC4 / BC5 / BC7 (DX11 피처 레벨 11에서 BC7 사용 가능). 작은 mip 묶음(64px 이하, mip tail)은 한 블록, 그 위 mip은 각각 따로 읽을 수 있게 배치. 레거시 DTX는 쿠커가 변환하고, 레거시 맵은 지금처럼 DTX 전체 로드.</li>
+<li><strong>항상 상주</strong>: 참조된 텍스처는 mip tail만큼은 항상 있다. 그래서 절대 검은 텍스처가 안 나온다. 흐리게 시작해서 선명해진다.</li>
+<li><strong>필요 mip 계산 (CPU)</strong>: 쿡 때 메시 섹션마다 "UV 밀도"(월드 1 unit당 UV 변화량, UE4의 texel factor)를 저장한다. 매 프레임(또는 몇 프레임마다) 보이는 프리미티브의 화면 크기와 UV 밀도로 "화면 픽셀 1개 ≈ 텍셀 1개"가 되는 mip을 계산하고, 텍스처별로 최대값을 취한다.</li>
+<li><strong>풀</strong>: 예산(MB). 요청 우선순위 = (필요 mip − 현재 mip) × 화면 중요도. 예산을 넘으면 중요도 낮은 텍스처부터 mip을 내린다.</li>
+</ul>
+<h3>D3D11에서 mip 올리기/내리기</h3>
+<ol>
+<li>올리기: 워커가 새 mip 데이터를 읽어 <strong>mip이 더 많은 새 텍스처</strong>를 초기 데이터와 함께 생성. 기존 하위 mip은 메인에서 <code>CopySubresourceRegion</code>으로 GPU 복사(또는 디스크에서 다시 읽어 초기 데이터에 포함).</li>
+<li>마무리에서 텍스처 렌더 데이터의 SRV 포인터를 교체. 옛 텍스처는 Release(GPU가 쓰는 중이면 런타임이 해제를 미룬다).</li>
+<li>내리기: 작은 새 텍스처를 만들고 하위 mip만 GPU 복사 후 교체.</li>
+</ol>
+<div class="call warn"><p><strong>함정.</strong> ① 그리는 코드가 SRV 포인터를 프레임 넘어 캐시하면 교체가 안 보인다. 매 프레임 핸들을 통해 꺼낸다. ② 경계에서 올렸다 내렸다 반복(스래싱) → 히스테리시스와 최소 유지 시간. ③ 1인칭 무기·UI·HUD 텍스처는 스트리밍 제외 플래그. ④ 같은 텍스처를 쓰는 머티리얼이 여럿이면 최대 요구치. ⑤ 큐브맵·텍스처 배열(지형 레이어)은 별도 규칙(배열은 슬라이스 전체가 같은 mip 수).</p></div>
+<div class="call good"><p><strong>P1b 완료 기준</strong>: 텍스처 풀을 절반으로 줄여도 화면이 깨지지 않고 흐려지기만 함. 카메라를 빠르게 돌려도 프레임 히치 없음. 풀 사용량이 예산을 넘지 않음.</p></div>
+</section>
+
+<section id="p2"><h2><small>P2 / COLLISION WORLD</small>충돌 월드: 모든 지오메트리 충돌의 단일 창구</h2>
+<div class="phasebar"><span class="pill">선행: P0, P1</span><span class="pill">규모: 대</span><span class="pill o">요구사항: BSP · 지형 · 메시를 캐릭터가 이어서 밟는다</span></div>
+<div class="call"><p><strong>목표.</strong> 새 데이터 구조로 충돌 월드를 만든다. 지형·메시는 물론 <strong>퍼시스턴트 BSP도 로드할 때 삼각형 메시로 변환해서</strong> 같은 월드에 넣는다. 오픈월드 모드의 이동·레이캐스트는 이 월드 하나에 묻는다. 레거시 모드는 지금 코드 그대로다.</p></div>
+<h3>왜 기존 CMovingCylinder에 끼워 넣지 않나</h3>
+<p>기존 알고리즘은 BSP 노드 구조와 <code>WorldPoly</code>에 묶여 있다. 지형·메시 삼각형을 가짜 폴리곤으로 만들어 넣는 것도 가능하지만, 그러면 BSP의 한계(노드 기반 탐색, 볼록 폴리 전제)를 새 지오메트리에도 짊어지게 된다. 대신 <strong>BSP를 새 구조로 변환</strong>하면 충돌 코드는 한 종류만 남고, 지형·메시·BSP 경계에서 이어 밟는 문제가 원천적으로 사라진다.</p>
+<figure><svg viewBox="0 0 1000 320" role="img" aria-label="충돌 월드 구조">
+<rect x="10" y="40" width="200" height="160" rx="10" class="b1"/><text x="110" y="66" text-anchor="middle" class="stb">질의</text><text x="30" y="96" class="st">· Raycast</text><text x="30" y="122" class="st">· Sweep (캡슐·실린더·박스)</text><text x="30" y="148" class="st">· Overlap</text><text x="30" y="174" class="st">· GroundProbe</text>
+<rect x="260" y="40" width="230" height="74" rx="10" class="b0"/><text x="375" y="68" text-anchor="middle" class="stb">정적 브로드페이즈</text><text x="375" y="92" text-anchor="middle" class="sts">셀 그리드 → 셀마다 콜라이더 BVH</text>
+<rect x="260" y="126" width="230" height="74" rx="10" class="b0"/><text x="375" y="154" text-anchor="middle" class="stb">동적 콜라이더</text><text x="375" y="178" text-anchor="middle" class="sts">월드모델(문·엘리베이터) 트랜스폼 갱신</text>
+<rect x="540" y="20" width="200" height="48" rx="8" class="b0"/><text x="640" y="49" text-anchor="middle" class="st">BSP → 트라이메시</text>
+<rect x="540" y="78" width="200" height="48" rx="8" class="b0"/><text x="640" y="107" text-anchor="middle" class="st">하이트필드 타일 (P4)</text>
+<rect x="540" y="136" width="200" height="48" rx="8" class="b0"/><text x="640" y="165" text-anchor="middle" class="st">트라이메시 BVH (P3)</text>
+<rect x="540" y="194" width="200" height="48" rx="8" class="b0"/><text x="640" y="223" text-anchor="middle" class="st">단순 도형 (박스·캡슐·볼록)</text>
+<path d="M210,120 H258" class="ln" marker-end="url(#ar)"/><path d="M490,77 H538" class="ln" marker-end="url(#ar)"/><path d="M490,90 C515,90 515,102 538,102" class="ln" marker-end="url(#ar)"/><path d="M490,100 C520,100 520,160 538,160" class="ln" marker-end="url(#ar)"/><path d="M490,163 C520,163 520,218 538,218" class="ln" marker-end="url(#ar)"/>
+<rect x="260" y="256" width="480" height="44" rx="8" class="b3"/><text x="500" y="283" text-anchor="middle" class="st">레거시: LTObject끼리 AABB (WorldTree) — 그대로 사용</text>
+<rect x="790" y="96" width="200" height="140" rx="10" class="b4"/><text x="890" y="124" text-anchor="middle" class="stb">CollisionHit</text><text x="806" y="152" class="sts">위치 · 노멀 · 거리(TOI)</text><text x="806" y="174" class="sts">SurfaceId (표면 종류)</text><text x="806" y="196" class="sts">소유 오브젝트 (메인 월드/WM)</text><text x="806" y="218" class="sts">원본 HPOLY (BSP 출신만)</text>
+<path d="M740,140 H788" class="lna" marker-end="url(#ara)"/>
+</svg><figcaption>질의 하나가 브로드페이즈를 거쳐 콜라이더 종류에 상관없이 같은 형태의 결과를 낸다. 오브젝트끼리(AABB) 충돌은 요구사항대로 지금 코드를 그대로 쓴다.</figcaption></figure>
+
+<h3>2-1 콜라이더</h3>
+<div class="tablewrap"><table>
+<tr><th>종류</th><th>데이터</th><th>메모</th></tr>
+<tr><td>BSP 변환 트라이메시</td><td>퍼시스턴트 BSP의 물리 폴리곤을 로드 시 팬 삼각분할 → BVH. 삼각형마다 원본 HPOLY와 텍스처 플래그</td><td>블로커 폴리(플레이어만 막는 투명 벽)는 "플레이어 전용" 플래그로 같이 넣는다. 파티클 블로커는 안 넣음</td></tr>
+<tr><td>월드모델(문 등)</td><td>각자 BSP → 트라이메시, 트랜스폼 매 이동 갱신</td><td>동적 콜라이더 목록. 개수가 적어 리스트 또는 작은 BVH 리핏</td></tr>
+<tr><td>트라이메시 (메시)</td><td>쿡된 BVH(양자화 AABB 트리), 셀 원점 기준 로컬 좌표</td><td>삼각형 인접 정보로 내부 모서리 표시(아래 함정 참고)</td></tr>
+<tr><td>하이트필드 (지형)</td><td>타일별 uint16 높이 + 구멍 마스크 + 레이어 표면 ID</td><td>레이는 2D DDA, 스윕은 영역 안 삼각형만 즉석 생성</td></tr>
+<tr><td>단순 도형</td><td>박스, 구, 캡슐, 볼록 껍질</td><td>메시의 단순 충돌, 나무 줄기 등</td></tr>
+</table></div>
+
+<h3>2-2 질의 API와 결과</h3>
+<ul>
+<li><code>Raycast</code>, <code>Sweep(도형, 시작, 끝)</code>(가장 먼저 닿는 시점), <code>Overlap(도형)</code>, <code>GroundProbe(위치)</code>(높이·노멀·표면).</li>
+<li>결과 <code>CollisionHit</code>: 위치, 노멀, 거리/TOI, <strong>SurfaceId</strong>, 소유 LTObject(정적 지오메트리는 메인 월드 오브젝트, 문은 그 월드모델), BSP 출신이면 원본 HPOLY.</li>
+<li><strong>표면 종류</strong>: SurfaceId → NOLF2 <code>SurfaceType</code> 표. 지형은 레이어, 메시는 머티리얼, BSP는 텍스처 플래그에서 온다.</li>
+<li>SDK: <code>IntersectInfo</code>에 표면 종류 필드를 추가하고 레거시 경로도 HPOLY에서 채운다. 게임 <code>SurfaceFunctions.cpp</code> <code>GetSurfaceType</code>은 이 필드를 먼저 본다. 게임 쪽 수정은 이 정도로 끝난다(발소리, 총알 이펙트, 데칼이 지형·메시에서 그대로 동작).</li>
+</ul>
+
+<h3>2-3 새 이동 솔버 (Mover)</h3>
+<ul>
+<li>collide-and-slide: 스윕 → 첫 접촉에서 멈춤 → 접촉면을 따라 남은 이동을 미끄러뜨림, 최대 N회 반복.</li>
+<li>계단: 위로 스윕 → 앞으로 스윕 → 아래로 스윕. 계단 높이·경사 한계·지면 스냅 값은 <strong>레거시 이동에서 측정</strong>해서 맞춘다.</li>
+<li>서 있는 대상(<code>m_pStandingOn</code>): 정적 지오메트리면 메인 월드 오브젝트, 문·엘리베이터면 그 월드모델. 움직이는 바닥에 실려 가기도 지금과 같게.</li>
+<li>웅크리기(차원 변경): 새 크기로 Overlap 검사 후 실패하면 거부(<code>ChangeObjectDimensions</code>와 같은 의미).</li>
+<li>컨테이너(물, 사다리 볼륨)는 레거시 BSP 질의 그대로. 이동 솔버와 별개.</li>
+</ul>
+
+<h3>2-4 연결 지점 (오픈월드 모드일 때만)</h3>
+<ul>
+<li><code>shared/src/moveobject.cpp</code>: 월드 지오메트리와의 충돌 단계를 Mover로. 오브젝트끼리 AABB 단계는 그대로. <code>[Landscape]</code> 클램프 블록은 삭제.</li>
+<li><code>world/src/fullintersectline.cpp</code>: 충돌 월드 Raycast + WorldTree 오브젝트 결과 중 가까운 것. <code>[Landscape]</code> 덮어쓰기 블록 삭제.</li>
+<li><code>world/src/intersectsweptsphere.cpp</code>: 카메라 충돌 등 → 충돌 월드 Sweep.</li>
+<li>클라 예측 이동(<code>CMoveMgr</code>)은 엔진 물리 인터페이스로 MoveObject를 부르므로 자동으로 같은 경로.</li>
+</ul>
+
+<h3>2-5 검증: 섀도 모드</h3>
+<p>레거시 맵에서 새 솔버를 <strong>계산만 하고 결과는 버리는</strong> 섀도 모드로 같이 돌린다. 매 이동마다 레거시 결과와 새 결과의 위치 차이를 기록한다. P0 이동 리플레이로 같은 경로를 반복하며 차이가 거의 0이 될 때까지 계단·경사·모서리 파라미터를 맞춘다. 이게 끝나야 오픈월드 맵의 BSP 구간을 새 솔버로 맡길 수 있다.</p>
+<div class="call warn"><p><strong>P2 구현 유의점</strong></p><ol>
+<li><strong>터널링</strong>: 겹침 검사가 아니라 스윕으로. 빠른 물체는 거리만큼 쓸어본다.</li>
+<li><strong>삼각형 이음매 걸림(ghost collision)</strong>: 평평한 바닥의 삼각형 모서리에 캐릭터가 걸린다. 쿡 때 인접 정보로 "볼록/오목/평면" 모서리를 표시하고, 평면·오목 모서리의 접촉 노멀은 면 노멀로 바꾼다.</li>
+<li><strong>스킨 두께</strong>: 표면에서 아주 조금 떨어져 멈추게(접촉 후 재관통 방지). 값은 단위 확정 후.</li>
+<li><strong>정밀도</strong>: BVH는 셀 원점 기준 로컬 좌표로 저장하고, 질의를 로컬로 변환해서 계산.</li>
+<li><strong>BSP 변환</strong>: 퇴화 폴리(넓이 0), T 정점, 같은 평면 겹침. 변환 시 정리하고 로그.</li>
+<li><strong>예산</strong>: 프레임당 질의 수와 시간 카운터. AI가 레이캐스트를 많이 쏜다.</li>
+<li>충돌 데이터는 로드 후 불변. 로컬 플레이에서 서버·클라가 같은 에셋을 공유해도 안전하다. 동적 콜라이더 트랜스폼만 서버·클라 각자 소유.</li>
+</ol></div>
+<div class="call good"><p><strong>P2 완료 기준</strong></p><ul>
+<li>레거시 10맵 섀도 모드: 이동 리플레이 프레임의 99.9% 이상에서 위치 차이 ε 이하, 나머지는 원인 분류 완료</li>
+<li>레거시 모드 동작 변화 0 (리플레이 위치 로그 완전 일치)</li>
+<li>테스트 맵(퍼시스턴트 BSP + 테스트 메시 몇 개)을 오픈월드 모드로 실행: 계단·경사·문·엘리베이터 정상, 총알·발소리 표면 종류 정상</li></ul></div>
+</section>
+
+<section id="p3"><h2><small>P3 / STATIC MESH &amp; SCENE</small>스태틱 메시와 새 씬 렌더러</h2>
+<div class="phasebar"><span class="pill">선행: P1, P2</span><span class="pill">규모: 대</span><span class="pill">새 렌더 경로의 토대</span></div>
+<div class="call"><p><strong>목표.</strong> LOD가 있는 스태틱 메시 에셋, 그 메시를 LTObject 없이 수만 개 배치해서 그리는 씬 렌더러(인스턴싱), 충돌 연결, 야외 조명 기본을 만든다. 이후 지형·폴리지·HLOD가 전부 이 렌더러 위에 올라간다.</p></div>
+<h3>3-1 메시 에셋</h3>
+<ul>
+<li>내용: LOD 배열(각 LOD의 정점·인덱스 범위, 전환 화면 크기), 섹션(머티리얼, 인덱스 범위, UV 밀도), 바운드(박스+구), 충돌(단순 도형 목록 + 선택적 트라이메시), 섹션별 SurfaceId.</li>
+<li>정점: 위치 float3, 노멀·탄젠트 압축(10:10:10:2 또는 8비트 옥타헤드럴), UV0 half2, UV1·색은 선택.</li>
+<li>LOD 생성: 쿠커에서 자동 단순화(예: meshoptimizer, MIT) + 수동 LOD 덮어쓰기 허용.</li>
+<li>충돌 저작: UE4의 <code>UCX_</code> 접두사 규칙을 그대로 쓴다(볼록 충돌 메시). 없으면 박스 자동.</li>
+</ul>
+<h3>3-2 머티리얼 (새로)</h3>
+<p>레거시 렌더 스타일과 월드 셰이더 18종은 건드리지 않는다. 새 콘텐츠는 작은 머티리얼 시스템을 따로 둔다: 셰이더 템플릿(불투명 / 알파 테스트 / 양면 / 바람 / 지형) + 텍스처 슬롯 + 상수. 조명 모델은 새 콘텐츠용으로 단순 PBR(베이스·노멀·러프니스·메탈)을 권장한다(결정 항목).</p>
+<h3>3-3 씬 렌더러 구조</h3>
+<ul>
+<li><strong>프리미티브 등록</strong>: 콘텐츠가 렌더러에 직접 등록한다(<code>PrimitiveId</code>, 트랜스폼, 바운드, 메시, 플래그). LTObject를 거치지 않는다.</li>
+<li><strong>인스턴스 데이터</strong>: 큰 GPU StructuredBuffer 하나에 상주. 셀 활성화 때 구간을 할당해서 올리고, 비활성화 때 반납(구간 할당자). 매 프레임 다시 올리지 않는다.</li>
+<li><strong>버킷</strong>: (메시 LOD, 머티리얼) 조합마다 하나. 보이는 인스턴스 인덱스 목록 → <code>DrawIndexedInstanced</code> 한 번.</li>
+<li><strong>컬링 1차(이 단계)</strong>: CPU. 셀 → 클러스터 → 인스턴스 프러스텀 + 화면 크기로 LOD 선택. 디버그가 쉽다.</li>
+<li><strong>컬링 2차(P7)</strong>: 같은 버킷 구조 그대로 컴퓨트 셰이더로 옮기고 <code>DrawIndexedInstancedIndirect</code>. 그래서 처음부터 버킷 단위로 설계한다.</li>
+<li><strong>LOD 전환</strong>: 화면 크기 기준 + 히스테리시스, 선택적으로 디더 크로스페이드.</li>
+<li><strong>카메라 상대 렌더링</strong>: 트랜스폼에서 카메라 위치를 CPU에서(double로) 빼고 올린다. 멀리서 떨림 방지.</li>
+<li><strong>뷰가 여러 개</strong>: 나중의 그림자 캐스케이드·HLOD 굽기·리플렉션을 위해 컬링은 처음부터 "뷰 하나당 한 번" 구조로.</li>
+</ul>
+<div class="call warn"><p><strong>DX11 함정.</strong></p><ol>
+<li><strong><code>SV_InstanceID</code>는 <code>StartInstanceLocation</code>을 더하지 않는다.</strong> StartInstanceLocation은 인스턴스 단위 정점 버퍼에만 적용된다. StructuredBuffer에서 인스턴스를 읽을 때는 기준 오프셋을 상수 버퍼로 넘기거나, 인스턴스 인덱스를 담은 인스턴스 정점 버퍼를 쓴다.</li>
+<li>DX11에는 Multi-Draw-Indirect가 없다(벤더 확장 제외). 버킷마다 드로우 한 번이므로 버킷 수를 관리해야 한다: 메시 종류 × LOD × 머티리얼 조합이 폭발하지 않게 머티리얼 공유를 장려.</li>
+<li>바인드리스가 없다. 텍스처는 드로우마다 바인딩. 같은 종류 머티리얼은 Texture2DArray로 묶을 수 있게 포맷·크기 규칙을 둔다.</li>
+<li>비동기 컴퓨트 큐가 없다. 컴퓨트 컬링도 같은 큐에서 순서대로 돈다(비용을 측정해서 예산 관리).</li>
+</ol></div>
+<h3>3-4 조명: 야외 기본</h3>
+<ul>
+<li>새 콘텐츠: 태양(방향광) + 하늘 앰비언트(반구 또는 SH) + 기존 다이나믹 라이트(PS 계산 경로 재사용) + 기존 셰이더 포그.</li>
+<li><strong>레거시 모델(LTB 캐릭터)도 야외 조명이 필요하다.</strong> 지금 모델 조명은 BSP 라이트 그리드와 정적 라이트를 본다. 퍼시스턴트 BSP 영역 밖에서는 이 값이 없으므로 <code>d3d11_modellight</code>에 "야외 환경 조명(태양+앰비언트)" 경로를 추가하고, BSP 라이트 그리드 안이면 기존 값, 밖이면 야외 값, 경계는 블렌드.</li>
+<li>그림자(CSM)와 하늘은 이 계획의 범위 밖 "렌더 품질 트랙"으로 분리한다(<a href="#risk">X</a>). 다만 뷰 여러 개 구조(3-3) 덕에 나중에 붙일 자리는 있다.</li>
+</ul>
+<h3>3-5 기존 렌더 순서와의 합류</h3>
+<p>RenderScene 안 순서: 월드 BSP → <strong>씬 렌더러 불투명(메시)</strong> → 불투명 폴리그리드·볼륨 → 불투명 모델 → 반투명 목록 → NoZ 스프라이트. 반투명 메시는 <code>d3d11_translucentlist</code>에 새 타입으로 들어가 거리순 정렬에 참여한다. 깊이 버퍼는 공유.</p>
+<h3>3-6 테스트용 배치</h3>
+<p>파티션이 없으므로 "퍼시스턴트 메시 목록" 파일 하나를 월드 시작 때 전부 로드해서 검증한다. 이 목록 로더가 4.4의 콘텐츠 계약을 처음 구현하는 <code>StaticMeshSet</code>이 된다.</p>
+<div class="call good"><p><strong>P3 완료 기준</strong></p><ul>
+<li>메시 200종 × 인스턴스 1만 개: CPU 컬링 1ms 이하, 드로우콜은 버킷 수 수준</li>
+<li>캐릭터가 메시 위를 걷고, 계단 메시를 오르고, 총알이 메시에 맞아 올바른 표면 이펙트</li>
+<li>레거시 모델이 BSP 밖에서 검게 나오지 않음</li>
+<li>레거시 10맵 회귀 통과 (씬 렌더러가 비어 있으면 비용 0)</li></ul></div>
+</section>
+
+<section id="p4"><h2><small>P4 / LANDSCAPE</small>랜드스케이프: 지형 전용 렌더러와 하이트필드</h2>
+<div class="phasebar"><span class="pill">선행: P1, P2, P3</span><span class="pill">규모: 대</span><span class="pill">지금 landscape_mgr를 대체</span></div>
+<div class="call"><p><strong>목표.</strong> 타일로 나뉜 하이트필드 지형. 렌더는 CDLOD(거리 기반 연속 LOD), 충돌은 같은 높이 데이터의 하이트필드 콜라이더, 재질은 레이어 블렌딩. 처음부터 타일이 스트리밍 단위가 되게 만들되, 이 단계에서는 전부 로드 상태로 완성한다.</p></div>
+<h3>4-1 데이터 모델</h3>
+<div class="tablewrap"><table>
+<tr><th>데이터</th><th>형태</th><th>메모</th></tr>
+<tr><td>높이</td><td>타일별 uint16, 월드 공통 높이 스케일·오프셋</td><td>예: 타일 = 셀 크기(128m), 간격 1m → 129×129 샘플. 높이 범위 512m면 한 단계 약 0.8cm</td></tr>
+<tr><td>경계</td><td>이웃과 경계 샘플 공유 + 노멀 계산용 바깥 1줄</td><td>타일 경계 노멀 이음매 방지</td></tr>
+<tr><td>구멍</td><td>쿼드당 1비트</td><td>동굴·지하 입구. 렌더(clip)와 충돌 둘 다 반영</td></tr>
+<tr><td>레이어 가중치</td><td>RGBA8 텍스처 1~2장 = 타일당 최대 8레이어 (월드 레이어 팔레트는 최대 32 등으로 제한)</td><td>레이어 → 머티리얼 + SurfaceId</td></tr>
+<tr><td>노멀</td><td>쿡된 BC5 노멀맵</td><td>VS에서 높이 차분으로 계산하는 것보다 품질 좋음</td></tr>
+<tr><td>매크로 색</td><td>쿡된 저해상도 알베도</td><td>원거리에서 레이어 블렌딩 대신 사용</td></tr>
+<tr><td>원경 전체 지형</td><td>전체 월드 저해상도 하이트맵(예: 8~16m 간격), 항상 상주</td><td>로드 안 된 타일 너머를 그림 = 지형의 HLOD. 고해상도를 다운샘플해서 쿡 → 값이 일치</td></tr>
+</table></div>
+<h3>4-2 렌더: CDLOD</h3>
+<figure><svg viewBox="0 0 1000 300" role="img" aria-label="CDLOD 쿼드트리">
+<rect x="20" y="20" width="260" height="260" class="b0"/>
+<path d="M150,20 V280 M20,150 H280" class="ln"/>
+<path d="M85,150 V280 M20,215 H150" class="ln"/>
+<path d="M117.5,150 V215 M85,182.5 H150" class="ln"/>
+<path d="M101,182 V215 M85,198.5 H117.5" class="ln"/>
+<circle cx="104" cy="200" r="6" style="fill:var(--b)"/><text x="160" y="238" class="sts sto">카메라</text><text x="160" y="254" class="sts sto">(주변 칸 = LOD 0)</text><path d="M158,234 L112,204" class="lnb"/>
+<text x="215" y="90" text-anchor="middle" class="sts">LOD 3</text><text x="52" y="250" text-anchor="middle" class="sts">LOD 2</text><text x="20" y="295" class="sts">숫자 = LOD (0이 가장 촘촘)</text><text x="134" y="171" text-anchor="middle" class="sts">1</text>
+<text x="300" y="44" class="stb">카메라에 가까울수록 노드가 작다 (같은 패치 = 더 촘촘)</text>
+<rect x="320" y="70" width="130" height="130" class="b1"/>
+<path d="M336,70 V200 M352,70 V200 M368,70 V200 M385,70 V200 M401,70 V200 M417,70 V200 M433,70 V200 M320,86 H450 M320,102 H450 M320,118 H450 M320,135 H450 M320,151 H450 M320,167 H450 M320,183 H450" class="grid"/>
+<text x="385" y="222" text-anchor="middle" class="sts">공유 패치 메시 (예: 33×33)</text>
+<text x="480" y="90" class="st">① CPU가 쿼드트리를 내려가며 거리 범위·프러스텀으로 노드 선택</text>
+<text x="480" y="120" class="st">② 노드마다 (위치, 크기, LOD, 높이 페이지 슬라이스)를 인스턴스로</text>
+<text x="480" y="150" class="st">③ 패치 메시를 인스턴스 드로우 한 번에 전부</text>
+<text x="480" y="180" class="st">④ VS가 높이 텍스처에서 높이를 읽어 정점을 올림</text>
+<text x="480" y="210" class="st">⑤ LOD 경계 근처는 정점을 다음 LOD 위치로 서서히 모핑</text>
+<text x="480" y="240" class="sts">모핑 덕에 크랙도, 이웃 LOD 이음(stitching) 메시도 필요 없다</text>
+</svg><figcaption>CDLOD는 쿼드트리 노드마다 같은 격자 패치를 인스턴스로 그리고, 높이는 정점 셰이더가 텍스처에서 읽는다. 지형 전체가 드로우 몇 번이면 끝난다.</figcaption></figure>
+<ul>
+<li><strong>높이 페이지 풀</strong>: 타일 높이 텍스처는 고정 크기 <code>Texture2DArray</code> 슬라이스에 들어간다(페이지 테이블: 타일 → 슬라이스). 타일 로드 = 빈 슬라이스에 업로드, 언로드 = 슬라이스 반납. 텍스처를 새로 만들지 않으니 할당 단편화가 없다.</li>
+<li>VS 높이 읽기는 <code>Load</code>(또는 포인트 샘플)로 정확한 샘플 값. 충돌과 렌더 LOD0이 같은 값을 보게 한다.</li>
+<li>노드 선택은 처음에 CPU(노드 수백 개라 싸다). 필요해지면 컴퓨트로.</li>
+<li>재질: 가까이(예: 100m 안)는 레이어 블렌딩(레이어 텍스처는 <code>Texture2DArray</code>, 높이 기반 블렌드), 멀리는 매크로 색. 경사가 급한 곳 트라이플래너는 선택(비용 큼).</li>
+<li>원경: 같은 CDLOD 경로로 저해상도 전체 지형을 그린다. 고해상도 타일이 있는 영역은 고해상도, 없는 영역은 저해상도 페이지를 쓰도록 노드가 데이터 출처를 고른다.</li>
+</ul>
+<h3>4-3 충돌</h3>
+<ul>
+<li>CPU 사본(uint16)으로 하이트필드 콜라이더(P2)를 만든다. 렌더 LOD0과 같은 데이터라 "발이 뜨거나 묻히는" 문제가 가까이에서는 없다.</li>
+<li>구멍 쿼드는 충돌도 없음. 표면 종류는 충돌 지점의 가장 큰 가중치 레이어.</li>
+<li>게임용 SDK: 지형 높이·노멀·표면 질의(AI 배치, 스폰 위치 보정 등).</li>
+</ul>
+<h3>4-4 BSP와 공존</h3>
+<ul>
+<li>BSP 건물은 지형 위에 그대로 놓는다. 깊이 버퍼를 공유하므로 렌더는 자연스럽게 섞인다.</li>
+<li>지하·실내 입구는 지형 구멍으로. 지형이 BSP 실내를 뚫고 올라오지 않게 저작 규칙(평탄화 + 구멍)을 정한다.</li>
+<li>충돌은 둘 다 같은 충돌 월드라 경계에서 이어 밟는다(P2의 핵심 이득).</li>
+</ul>
+<h3>4-5 저작</h3>
+<p>처음에는 임포트: 16비트 RAW/PNG 하이트맵 + 레이어 가중치 이미지 → 쿠커가 타일로 자른다. 인엔진 스컬프트·페인트는 툴 트랙 T3(컴퓨트 셰이더 브러시)에서.</p>
+<h3>4-6 지금 landscape 코드 정리</h3>
+<p>오픈월드 모드에서 새 지형이 동작하면 다음을 제거한다: <code>moveobject.cpp</code>와 <code>fullintersectline.cpp</code>의 <code>[Landscape]</code> 블록, <code>servermgr.cpp</code>의 Destroy 호출, <code>GameServerShell.cpp</code>의 테스트 지형 생성, <code>engine_vars.cpp</code> <code>LandscapeY</code>, <code>landscape_mgr.*</code>. 레거시 맵 동작은 이 코드가 없던 원본과 같아진다.</p>
+<div class="call warn"><p><strong>P4 구현 유의점</strong></p><ol>
+<li>타일 경계: 샘플 공유 + 노멀용 바깥 줄. 안 하면 경계에 선이 보인다.</li>
+<li>원경 LOD가 낮으면 멀리 놓인 물체가 떠 보이거나 묻힌다 → 모핑 거리 조정, 그 거리의 작은 물체는 메시 LOD에서 먼저 사라지게.</li>
+<li>uint16 높이 범위·스케일은 월드마다 고정(바꾸면 전체 재쿡).</li>
+<li>레이어가 많은 타일은 PS 비용 폭증 → 타일당 레이어 상한을 쿡에서 강제(초과분은 가장 약한 레이어 병합).</li>
+<li>VS 텍스처 읽기 필터링 주의(선형 필터로 읽으면 충돌과 어긋남).</li>
+<li>구멍과 충돌, 구멍과 원경 저해상도(원경에서는 구멍 무시해도 됨, 대신 셀이 로드되면 정확).</li>
+</ol></div>
+<div class="call good"><p><strong>P4 완료 기준</strong></p><ul>
+<li>4km × 4km 테스트 지형(전부 로드): 지형 GPU 시간 2ms 이하, 드로우 몇 번 수준</li>
+<li>캐릭터가 BSP 바닥 → 지형 → 메시 → 다시 BSP로 끊김 없이 이동, 경사 한계·미끄러짐 정상</li>
+<li>총알·발소리가 지형 레이어(풀/흙/돌)에 맞는 표면</li>
+<li>지금 landscape 땜질 코드 제거 후 레거시 10맵 회귀 통과</li></ul></div>
+</section>
+
+<section id="p5"><h2><small>P5 / WORLD PARTITION</small>월드 파티션: 셀 스트리밍과 엔티티</h2>
+<div class="phasebar"><span class="pill">선행: P1~P4</span><span class="pill">규모: 특대</span><span class="pill o">서버·클라·세이브·네트워크가 전부 얽히는 단계</span></div>
+<div class="call"><p><strong>목표.</strong> 월드를 셀로 나누고, 스트리밍 소스 주변 셀만 로드·활성화한다. 게임 엔티티도 셀과 함께 스폰·디스폰되고 상태가 보존된다. 세이브·로드, 멀티플레이, 데디 서버까지 동작해야 끝이다.</p></div>
+
+<h3>5-1 데이터</h3>
+<div class="tablewrap"><table>
+<tr><th>파일</th><th>내용</th></tr>
+<tr><td>월드 매니페스트 (.owm)</td><td>월드 경계, 런타임 그리드 설정, 셀 표(좌표 → 패키지 위치·바운드·의존 에셋·콘텐츠 크기), 데이터 레이어 정의, 지형 설정(타일 크기, 높이 스케일, 레이어 팔레트), HLOD 노드 표, 표면 표</td></tr>
+<tr><td>셀 패키지</td><td>셀 하나 × 데이터 레이어 하나 = Pak 엔트리 하나. 스태틱 메시 인스턴스, 지형 타일 참조, 폴리지 인스턴스, 충돌 BVH, 엔티티 스폰 목록, 내비 타일, 사운드·라이트</td></tr>
+<tr><td>퍼시스턴트 BSP (.dat)</td><td>지금 그대로. 월드 속성, 시작 지점, 실내 BSP, 항상 있어야 하는 게임 오브젝트</td></tr>
+</table></div>
+
+<h3>5-2 런타임 그리드</h3>
+<ul>
+<li><strong>계층 그리드</strong>: 레벨 0 = 128m 셀, 레벨 k = 128m × 2<sup>k</sup>. 엔티티는 바운드가 셀 하나에 들어가는 가장 낮은 레벨에 들어간다. 큰 물체는 큰 셀 = 더 먼 로딩 범위. 셀 경계에 걸친 물체를 쪼개거나 중복할 필요가 없다.</li>
+<li>로딩 범위도 레벨마다 커진다(예: 레벨 0 = 256m, 레벨 1 = 512m ...). 그리드를 여러 개 둘 수 있다(메인, 큰 지형지물 전용 등).</li>
+<li><strong>항상 로드</strong>: 퍼시스턴트 BSP 내용 + "항상 로드" 플래그 엔티티.</li>
+<li><strong>데이터 레이어</strong>: 엔티티마다 레이어 비트. 런타임에 레이어를 켜고 끄면 해당 레이어 셀 패키지만 로드·언로드.</li>
+</ul>
+
+<h3>5-3 스트리밍 소스와 반경</h3>
+<figure><svg viewBox="0 0 1000 420" role="img" aria-label="스트리밍 반경">
+<path d="M20,30 V390 M50,30 V390 M80,30 V390 M110,30 V390 M140,30 V390 M170,30 V390 M200,30 V390 M230,30 V390 M260,30 V390 M290,30 V390 M320,30 V390 M350,30 V390 M380,30 V390 M20,30 H380 M20,60 H380 M20,90 H380 M20,120 H380 M20,150 H380 M20,180 H380 M20,210 H380 M20,240 H380 M20,270 H380 M20,300 H380 M20,330 H380 M20,360 H380 M20,390 H380" class="grid"/>
+<circle cx="200" cy="210" r="150" class="b3"/>
+<circle cx="228" cy="210" r="112" style="fill:var(--a);fill-opacity:.14;stroke:var(--a);stroke-width:1.5"/>
+<circle cx="200" cy="210" r="70" style="fill:var(--g);fill-opacity:.22;stroke:var(--g);stroke-width:1.6"/>
+<circle cx="200" cy="210" r="7" style="fill:var(--b)"/><path d="M207,210 H262" class="lnb" marker-end="url(#arb)"/><text x="232" y="202" class="sts sto">속도</text>
+<text x="24" y="50" class="sts">바깥 = HLOD</text>
+<rect x="420" y="40" width="22" height="16" rx="3" style="fill:var(--g);fill-opacity:.4"/><text x="452" y="53" class="st"><tspan class="stb">활성 반경</tspan>: 충돌 · 렌더 · 엔티티 전부 등록된 셀</text>
+<rect x="420" y="80" width="22" height="16" rx="3" style="fill:var(--a);fill-opacity:.3"/><text x="452" y="93" class="st"><tspan class="stb">로드 반경</tspan>: 에셋은 메모리에 있음, 아직 등록 안 함 (진행 방향으로 늘어남)</text>
+<rect x="420" y="120" width="22" height="16" rx="3" class="b3"/><text x="452" y="133" class="st"><tspan class="stb">언로드 반경</tspan>: 이보다 멀어져야 반납 (히스테리시스)</text>
+<circle cx="431" cy="168" r="7" style="fill:var(--b)"/><text x="452" y="173" class="st"><tspan class="stb">스트리밍 소스</tspan>: 클라 = 카메라, 서버 = 플레이어 전원 + 시네마틱·텔레포트 목적지</text>
+<text x="420" y="225" class="st">· 로드 반경 &gt; 활성 반경: 걸어가는 동안 미리 읽어둔다</text>
+<text x="420" y="255" class="st">· 언로드 반경 &gt; 로드 반경: 경계에서 왔다 갔다 해도 반납·재로드 반복 없음</text>
+<text x="420" y="285" class="st">· 속도 예측: t초 뒤 위치 쪽으로 로드 반경을 늘림 (차량)</text>
+<text x="420" y="315" class="st">· 우선순위: 거리 · 진행 방향 · 화면 안 여부로 매 프레임 재계산</text>
+<text x="420" y="345" class="st">· 반경은 그리드 레벨마다 다르다 (큰 셀일수록 멀리서 로드)</text>
+<text x="420" y="375" class="sts">숫자는 예시. 메모리 예산과 이동 속도를 측정해서 콘솔 변수로 조정</text>
+</svg><figcaption>세 반경의 차이가 히치와 스래싱을 막는다. 활성화(등록)는 메인 스레드 비용이 들기 때문에 로드와 분리한다.</figcaption></figure>
+
+<h3>5-4 셀 상태 머신과 시분할 활성화</h3>
+<figure><svg viewBox="0 0 1000 190" role="img" aria-label="셀 상태 머신">
+<rect x="10" y="60" width="150" height="56" rx="8" class="b0"/><text x="85" y="93" text-anchor="middle" class="st">언로드</text>
+<rect x="175" y="60" width="150" height="56" rx="8" class="b0"/><text x="250" y="84" text-anchor="middle" class="st">로딩</text><text x="250" y="104" text-anchor="middle" class="sts">에셋 비동기 요청</text>
+<rect x="340" y="60" width="150" height="56" rx="8" class="b0"/><text x="415" y="84" text-anchor="middle" class="st">로드됨</text><text x="415" y="104" text-anchor="middle" class="sts">메모리에만 있음</text>
+<rect x="505" y="60" width="150" height="56" rx="8" class="b1"/><text x="580" y="84" text-anchor="middle" class="st">활성화 중</text><text x="580" y="104" text-anchor="middle" class="sts">충돌 → 렌더 → 엔티티</text>
+<rect x="670" y="60" width="150" height="56" rx="8" class="b4"/><text x="745" y="93" text-anchor="middle" class="stb">활성</text>
+<rect x="835" y="60" width="150" height="56" rx="8" class="b1"/><text x="910" y="84" text-anchor="middle" class="st">비활성화 중</text><text x="910" y="104" text-anchor="middle" class="sts">엔티티 → 렌더 → 충돌</text>
+<path d="M160,88 H173" class="ln" marker-end="url(#ar)"/><path d="M325,88 H338" class="ln" marker-end="url(#ar)"/><path d="M490,88 H503" class="ln" marker-end="url(#ar)"/><path d="M655,88 H668" class="ln" marker-end="url(#ar)"/><path d="M820,88 H833" class="ln" marker-end="url(#ar)"/>
+<path d="M910,116 V150 H85 V118" class="ln" marker-end="url(#ar)"/><text x="500" y="170" text-anchor="middle" class="sts">완료 → 에셋 핸들 반납 (참조 0이면 캐시로) → 언로드</text>
+<path d="M415,60 C415,22 85,22 85,58" class="ln dash" marker-end="url(#ar)"/><text x="250" y="22" text-anchor="middle" class="sts">활성화 전에 반경 밖으로 나가면 등록 없이 반납</text>
+</svg><figcaption>"로드됨"과 "활성"을 나눈 것이 핵심이다. 로드는 백그라운드, 활성화는 메인 스레드에서 프레임 예산만큼만 진행한다.</figcaption></figure>
+<ul>
+<li>활성화 순서: <strong>충돌 → 렌더 → 엔티티</strong>. 엔티티가 스폰될 때 발밑 충돌이 이미 있어야 떨어지지 않는다. 비활성화는 역순.</li>
+<li>예산: 서버·클라 각각 프레임당 약 2ms(콘솔 변수). 콘텐츠는 작은 단위로 끊어 등록(예: 인스턴스 500개씩, 엔티티 몇 개씩).</li>
+<li>렌더 등록 완료는 이벤트로 알린다. HLOD가 이 이벤트로 교체 시점을 맞춘다(P6).</li>
+</ul>
+
+<h3>5-5 절대 안 떨어지게: 안전장치</h3>
+<ol>
+<li><strong>필수 집합</strong>: 각 소스 발밑 작은 반경의 셀 충돌. 매 프레임 확인한다.</li>
+<li>필수 셀 충돌이 아직이면 Critical로 올리고 <strong>그 충돌 에셋만</strong> <code>LoadSync</code>. 다른 요청은 그대로(원칙 2).</li>
+<li>그래도 준비 안 되는 극단적인 경우(먼 텔레포트, 느린 디스크): 그 플레이어의 이동·중력만 일시 정지 + 로딩 표시. 낙하보다 낫다.</li>
+<li>NPC·물리 오브젝트가 충돌 없는 셀에 있으면 휴면(업데이트 정지).</li>
+</ol>
+
+<h3>5-6 엔티티: NOLF2 게임 클래스를 그대로 쓴다</h3>
+<ul>
+<li>셀 엔티티 데이터는 <strong>.dat 오브젝트 섹션과 같은 형식</strong>(클래스 이름 + 속성 목록)으로 한다. 서버는 지금 <code>LoadObjects</code>와 같은 코드 경로로 <code>ObjectCreateStruct</code>와 속성을 만들어 오브젝트를 생성한다. 게임 쪽 클래스는 레벨에 배치된 것과 구분하지 못한다.</li>
+<li>InitialUpdate 이유는 월드 파일 배치와 같게. 세이브 복원은 지금의 세이브 경로와 같게.</li>
+<li><strong><code>OnAllObjectsCreated</code></strong>: 지금은 월드 시작 때(<code>DoRunWorld</code>) 한 번 모든 오브젝트에 부른다. 셀 스폰은 "그 셀 배치의 오브젝트를 다 만든 뒤 그 배치에만" 부른다. 그래서 같이 연결돼야 하는 엔티티는 같은 셀에 있어야 한다(5-7).</li>
+<li><strong>의존 에셋 선로드</strong>: 셀 의존 목록(모델, 텍스처, 사운드, 렌더 스타일)이 Ready가 된 뒤에만 스폰. 게임 코드가 런타임에 정하는 에셋(버트 파일로 정해지는 무기 모델 등)은 <strong>학습된 의존성</strong>으로 해결: 개발 빌드에서 엔티티 스폰 중 발생한 로드를 기록 → 다음 쿡에서 셀 의존 목록에 추가.</li>
+<li>ObjectID 사용량 카운터(65,535 한도). 경고 임계치를 넘으면 반경 축소.</li>
+<li>이름 유일성: NOLF2는 이름으로 대상을 찾고 메시지를 보낸다. 쿠커가 월드 전체 이름 유일을 검사한다.</li>
+</ul>
+
+<h3>5-7 셀을 건너는 참조</h3>
+<p>트리거가 문을 이름으로 가리키는데 문이 다른 셀에 있어 로드 안 됐다면 메시지가 사라진다. 그래서:</p>
+<ul>
+<li>쿠커가 속성 문자열에서 다른 엔티티 이름 참조(Target, 명령 문자열 등)를 찾아 <strong>참조 그래프</strong>를 만든다.</li>
+<li>연결된 묶음은 한 단위로 셀에 배정(묶음 바운드로 그리드 레벨 결정). 너무 크면 항상 로드로 올리고 경고. UE5도 하드 레퍼런스로 묶인 액터를 같은 셀에 넣는다.</li>
+<li>런타임에 로드 안 된 대상으로 메시지가 가면 개발 빌드에서 경고. 출시 전 0건이 목표.</li>
+</ul>
+
+<h3>5-8 상태 보존과 세이브·로드</h3>
+<div class="tablewrap"><table>
+<tr><th>엔티티 종류</th><th>셀 비활성화 때</th><th>다시 활성화 때</th></tr>
+<tr><td>상태 없는 배치물</td><td>디스폰</td><td>새로 스폰</td></tr>
+<tr><td>상태 있는 배치물 (문, 스위치, 상자)</td><td>게임 Save로 메모리 블롭 저장 → 디스폰</td><td>스폰 → 블롭 Load</td></tr>
+<tr><td>파괴·획득된 배치물</td><td>"삭제됨" 기록</td><td>스폰 안 함</td></tr>
+<tr><td>런타임 생성물 (시체, 떨어진 무기)</td><td>클래스 플래그로: 있는 셀에 귀속해 저장 / 삭제</td><td>귀속 셀이 활성화될 때 복원</td></tr>
+<tr><td>NPC</td><td>휴면 → 블롭 저장 → 디스폰 (중요 NPC는 항상 로드)</td><td>복원</td></tr>
+</table></div>
+<p>엔티티마다 쿡 때 GUID를 준다. <strong>EntityStateStore</strong>는 GUID → 상태(삭제됨 / 블롭)를 들고 있다.</p>
+<ul>
+<li><strong>세이브</strong> = 지금 NOLF2 세이브(살아있는 오브젝트 전부, GUID 포함) + 스토어(언로드된 엔티티 상태만) + 스트리밍 상태(활성 데이터 레이어). 살아있는 엔티티는 스토어에 없다(이중 저장 금지).</li>
+<li><strong>로드</strong> = 기존 오브젝트 복원 → 스토어 복원 → 플레이어 주변 필수 셀을 로딩 화면에서 배리어 → 이후 셀 스폰 때 GUID가 이미 살아있거나 삭제됨이면 건너뜀.</li>
+<li>세이브 순간에 활성화 중인 셀은 활성화를 마친 뒤 저장(짧은 대기).</li>
+</ul>
+
+<h3>5-9 서버 · 클라 · 네트워크</h3>
+<ul>
+<li><strong>관련성</strong>: <code>ShouldSendToClient</code>에 "공간 엔티티이고 그 클라 관련 반경 밖이면 보내지 않음"을 추가(히스테리시스). 관련 반경 ≤ 클라 활성 반경. 반경 밖으로 나간 오브젝트를 클라에서 지우는 경로는 지금 프로토콜에 없으면 오브젝트 제거 메시지를 재사용해 추가한다(구현 전 확인).</li>
+<li>클라에 엔티티가 셀 충돌보다 먼저 도착하면 클라 쪽에서 숨김 + 물리 대기.</li>
+<li><strong>위치 압축</strong>: 오픈월드 모드에서 <code>CompWorldPos</code>의 extents = 매니페스트 경계. 해상도가 모자라면 비트 확장(P0 결정).</li>
+<li><strong>WorldTree</strong>: 오픈월드 모드에서 루트 = 매니페스트 경계, 균일 깊이 레이아웃을 런타임 생성(잎 노드 약 64m). 지금은 .dat에서 읽는 것만 있으므로 생성 함수를 추가한다. 서버 트리·클라 트리 둘 다.</li>
+<li><strong>데디 서버</strong>(<code>server.dll</code>): 헤드리스 Core + 파티션 + 충돌 + 엔티티. 렌더 데이터는 로드하지 않는다.</li>
+<li>플레이어들이 서로 멀리 있으면 서버는 각자 주변을 다 로드한다. 서버 메모리가 플레이어 수에 비례하므로 서버 소스 수 상한과 반경 축소 정책을 둔다.</li>
+</ul>
+
+<h3>5-10 AI</h3>
+<ul>
+<li>NOLF2 AI는 AIVolume·AINode 그래프(<code>AIPathMgr</code>, <code>AIVolumeMgr</code> 계열)로 길을 찾는다. 월드 시작 때 전체 그래프를 준비하는 구조라 볼륨을 런타임에 넣고 빼는 설계가 아니다(구현 전 상세 확인).</li>
+<li><strong>1단계(권장)</strong>: AI가 돌아다니는 구역은 퍼시스턴트 BSP나 항상 로드되는 "AI 구역"에 둔다. 셀 엔티티 NPC는 활성 셀 안에서만 행동하고 경계를 넘어 추격하지 않는다.</li>
+<li><strong>2단계(장기, 결정 필요)</strong>: 야외는 타일 내비메시(Recast/Detour, zlib 라이선스). 셀마다 내비 타일을 쿡하고, 활성화 때 붙이고 비활성화 때 뗀다. AI 길찾기에 "볼륨 그래프 / 내비메시" 두 경로를 잇는 게임 코드 작업이 필요하다.</li>
+</ul>
+
+<h3>5-11 소스 · 쿡 · 디버그</h3>
+<ul>
+<li>소스: 배치물당 텍스트 파일 하나(OFPA 방식) + 지형 타일 파일 + 폴리지 페인트 레이어 파일. <strong>셀 정보는 소스에 없다</strong>. 셀 크기를 바꿔도 재쿡만 하면 된다.</li>
+<li>쿡: 소스 → 셀 배정(바운드, 참조 묶음) → 셀 패키지 + 의존 목록 + HLOD 입력 → Pak + 매니페스트. 셀별 입력 해시로 증분.</li>
+<li>디버그: 셀 그리드 오버레이(상태 색), 소스·반경 표시, 셀별 메모리·활성화 시간, 스트리밍 정지, 강제 로드/언로드, 텔레포트 테스트, ObjectID 사용량, 관련성 표시.</li>
+</ul>
+
+<div class="call warn"><p><strong>P5 구현 유의점</strong></p><ol>
+<li>셀 경계에 걸친 큰 물체 → 계층 그리드 레벨로 올린다. 쪼개거나 중복하지 않는다.</li>
+<li>참조로 묶인 엔티티 → 같은 셀(5-7).</li>
+<li>빠른 이동(차량) → 속도 예측 + 반경 확대 + 최후 수단 블로킹(5-5).</li>
+<li>비활성화 중인 셀로 굴러들어가는 엔티티(시체, 상자) → 셀 귀속을 매 프레임이 아니라 비활성화 시점에 결정.</li>
+<li>활성화 순서는 충돌 → 렌더 → 엔티티, 비활성화는 역순.</li>
+<li>서버 관련 반경 ≤ 클라 활성 반경. 반대면 클라가 바닥 없는 곳에 엔티티를 받는다.</li>
+<li>ObjectID 고갈 → 계측, 경고, 반경 축소.</li>
+<li>세이브 중 스트리밍 → 진행 중 활성화는 끝내고 저장.</li>
+<li>데이터 레이어 토글 → 셀 활성화와 같은 시분할로. 한 프레임에 레이어 전체를 바꾸지 않는다.</li>
+<li>텔레포트 → 소스를 목적지에 먼저 추가 → 페이드아웃 동안 필수 집합 배리어 → 이동 → 페이드인.</li>
+<li>경계 왕복 → 히스테리시스 + 셀 최소 유지 시간.</li>
+<li>메모리 예산 초과 → 반경 축소가 자동으로 일어나고 로그를 남긴다.</li>
+<li>게임 코드의 이름 검색 실패 처리 → 개발 빌드 경고.</li>
+<li>레벨 전환(<code>exitlevel</code>) → 파티션 종료는 기존 <code>DoEndWorld</code> 흐름 안에서, 모든 핸들 반납 후.</li>
+</ol></div>
+<div class="call good"><p><strong>P5 완료 기준</strong></p><ul>
+<li>4km × 4km 테스트 월드(지형 + 메시 2만 + 엔티티 500): 전력 질주로 10분 횡단, 33ms 넘는 프레임 0회, 게임 중 동기 로드 0회</li>
+<li>같은 경로 3바퀴 후 메모리 ±5% 이내</li>
+<li>월드 세 지점에서 세이브·로드, 문 열림·픽업 획득 상태 유지</li>
+<li>멀티: 클라 2개가 월드 반대편에서 각각 정상, 데디 서버 정상</li>
+<li>레거시 10맵 회귀 통과</li></ul></div>
+</section>
+
+<section id="p6"><h2><small>P6 / HLOD</small>HLOD: 로드 안 된 곳을 대신 보여주는 프록시</h2>
+<div class="phasebar"><span class="pill">선행: P3, P4, P5</span><span class="pill">규모: 대</span><span class="pill">원래 목록의 2번 + 4번</span></div>
+<div class="call"><p><strong>목표.</strong> 셀 콘텐츠를 오프라인에서 단순한 프록시로 구워두고, 셀이 활성이 아닐 때 그 프록시를 보여준다. 구멍, 이중 표시, 눈에 띄는 팝이 없어야 한다.</p></div>
+<figure><svg viewBox="0 0 1000 300" role="img" aria-label="HLOD 계층">
+<g><rect x="20" y="40" width="160" height="160" class="b0"/><path d="M60,40 V200 M100,40 V200 M140,40 V200 M20,80 H180 M20,120 H180 M20,160 H180" class="ln"/></g>
+<text x="100" y="222" text-anchor="middle" class="stb">HLOD0</text><text x="100" y="242" text-anchor="middle" class="sts">셀마다 1개 (병합 + 단순화)</text>
+<path d="M190,120 H250" class="ln" marker-end="url(#ar)"/><text x="220" y="110" text-anchor="middle" class="sts">더 멀리</text>
+<g><rect x="260" y="40" width="160" height="160" class="b1"/><path d="M300,40 V200 M340,40 V200 M380,40 V200 M260,80 H420 M260,120 H420 M260,160 H420" class="grid"/></g>
+<text x="340" y="222" text-anchor="middle" class="stb">HLOD1</text><text x="340" y="242" text-anchor="middle" class="sts">4×4 셀 묶음 하나</text>
+<path d="M430,120 H490" class="ln" marker-end="url(#ar)"/><text x="460" y="110" text-anchor="middle" class="sts">더 멀리</text>
+<g><rect x="500" y="40" width="160" height="160" class="b4"/></g>
+<text x="580" y="222" text-anchor="middle" class="stb">HLOD2</text><text x="580" y="242" text-anchor="middle" class="sts">16×16 셀 묶음, 항상 상주</text>
+<text x="690" y="60" class="stb">층 종류</text>
+<text x="690" y="88" class="st">· 인스턴스형: 반복 메시를 최저 LOD</text><text x="704" y="106" class="st">인스턴스로 (병합 안 함)</text>
+<text x="690" y="134" class="st">· 병합·단순화형: 나머지를 하나로</text><text x="704" y="152" class="st">병합 → 단순화 → 아틀라스 굽기</text>
+<text x="690" y="180" class="st">· 근사형 (P9): 복셀 외곽 껍데기</text>
+<text x="690" y="208" class="st">· 지형: 원경 전체 지형이 담당 (P4)</text>
+<rect x="20" y="262" width="240" height="26" rx="5" class="b4"/><text x="140" y="280" text-anchor="middle" class="sts">실제 콘텐츠 (활성 반경 안)</text>
+<rect x="260" y="262" width="240" height="26" rx="5" class="b0"/><text x="380" y="280" text-anchor="middle" class="sts">HLOD0</text>
+<rect x="500" y="262" width="240" height="26" rx="5" class="b1"/><text x="620" y="280" text-anchor="middle" class="sts">HLOD1</text>
+<rect x="740" y="262" width="240" height="26" rx="5" class="b0"/><text x="860" y="280" text-anchor="middle" class="sts">HLOD2 (월드 끝까지)</text>
+</svg><figcaption>카메라에서 멀어질수록 더 큰 묶음의 더 단순한 프록시가 맡는다. 아래 띠는 거리에 따른 담당. HLOD 노드 자체도 큰 셀 그리드로 스트리밍되고, 최상위만 항상 상주한다.</figcaption></figure>
+<h3>6-1 굽기 (쿠커)</h3>
+<ul>
+<li>병합·단순화형: 셀의 스태틱 메시(인스턴스형으로 빠진 것 제외)를 하나로 병합 → 목표 화면 크기에 맞는 삼각형 수로 단순화 → 머티리얼을 아틀라스(베이스·노멀·러프니스)로 굽는다. 굽기는 쿠커가 <strong>우리 DX11 렌더러로 오프라인 렌더</strong>(render to texture)한다. 셰이더가 같으니 색이 맞는다.</li>
+<li>인스턴스형: 반복 메시(바위, 나무)는 병합하면 메모리가 폭발하므로 최저 LOD 인스턴스 목록으로 둔다. 나무는 P8 임포스터로.</li>
+<li>증분: 노드가 덮는 셀들의 입력 해시가 같으면 다시 굽지 않는다. 굽기는 병렬.</li>
+<li>제외: 동적·파괴 가능 콘텐츠, 데이터 레이어로 바뀌는 콘텐츠(필요하면 레이어별 HLOD), 엔티티.</li>
+</ul>
+<h3>6-2 런타임 교체: 셀 마스크 방식</h3>
+<p>HLOD1 하나가 16개 셀을 덮는데 그중 일부만 활성이면 어떻게 할까. 해법은 <strong>셀 상태 마스크 텍스처</strong>다.</p>
+<ol>
+<li>월드 XZ 셀 그리드당 텍셀 하나인 작은 R8 텍스처(예: 32km 월드에 128m 셀이면 256×256). 값 = 그 셀의 "실제 콘텐츠 공개도" 0~1.</li>
+<li>셀 렌더 등록 완료 이벤트(5-4)가 오면 그 셀 값을 0 → 1로 약 0.3초 동안 올린다. 비활성화는 반대로 1 → 0으로 내린 뒤 렌더 해제.</li>
+<li>HLOD 픽셀 셰이더: 자기 픽셀의 월드 위치로 마스크를 읽고, 디더 값이 공개도보다 작으면 <code>clip</code>. 실제 콘텐츠는 반대 디더로 <code>clip</code>. 같은 픽셀에서 둘 중 하나만 보이고, 중간값이면 디더 크로스페이드가 된다.</li>
+<li>그래서 부모 HLOD를 숨기려고 자식이 전부 준비될 때까지 기다릴 필요가 없다. 구멍도, 이중 표시도 없다.</li>
+</ol>
+<p>HLOD 노드 표시 조건은 단순해진다: "거리 범위 안이고, 덮는 셀 중 하나라도 공개도 1이 아니면 그린다". 비용은 픽셀당 텍스처 읽기 하나와 <code>clip</code>(HLOD는 멀어서 픽셀 수가 적다).</p>
+<div class="call warn"><p><strong>P6 구현 유의점</strong></p><ol>
+<li>알파 테스트 메시(잎, 철망)는 병합 아틀라스에서 깨진다 → 인스턴스형이나 임포스터로 보낸다.</li>
+<li>조명 차이로 교체 순간이 보인다 → HLOD도 같은 조명 셰이더 + 구운 노멀. 포그도 같게.</li>
+<li>노드별 삼각형·텍스처 예산을 쿡에서 강제. HLOD가 실제 콘텐츠보다 무거우면 의미가 없다.</li>
+<li>HLOD에는 충돌이 없다(도달 불가 거리 전제). 먼 거리 레이캐스트(저격)는 원경 지형까지만 맞는다는 제한을 게임 디자인과 공유.</li>
+<li>실제 콘텐츠 셰이더도 마스크를 읽어야 크로스페이드가 된다. 처음에는 HLOD만 clip(즉시 교체)으로 시작해도 된다.</li>
+</ol></div>
+<div class="call good"><p><strong>P6 완료 기준</strong></p><ul>
+<li>언덕 위에서 360도 돌며 이동: 구멍 0, 이중 표시 0 (디버그 색 모드로 확인)</li>
+<li>원경 드로우콜이 정한 상한 이하, HLOD 메모리 예산 이하</li>
+<li>교체 순간 스크린샷 차이가 기준 이하</li></ul></div>
+</section>
+
+<section id="p7"><h2><small>P7 / OCCLUSION</small>오클루전 컬링: 2패스 HZB + CPU 리드백 하이브리드</h2>
+<div class="phasebar"><span class="pill">선행: P3 (프로토타입은 병렬 가능)</span><span class="pill">규모: 중</span></div>
+<div class="call"><p><strong>목표.</strong> 언덕·건물 뒤에 가려진 메시·폴리지·HLOD를 그리지 않는다. 새 콘텐츠는 GPU에서(컴퓨트), 레거시 오브젝트와 셀 단위 판단은 CPU에서. 예전 정리 문서 <a href="dx11_hzb.html">DX11 HZB 컬링 정리</a>, <a href="CPU_Software_Occlusion_Culling_Research.html">CPU 소프트웨어 오클루전</a>과 이어진다.</p></div>
+<figure><svg viewBox="0 0 1000 190" role="img" aria-label="2패스 오클루전">
+<rect x="10" y="40" width="180" height="76" rx="9" class="b0"/><text x="100" y="68" text-anchor="middle" class="stb">① 지난 프레임에</text><text x="100" y="90" text-anchor="middle" class="st">보였던 것 그리기</text>
+<rect x="208" y="40" width="180" height="76" rx="9" class="b1"/><text x="298" y="68" text-anchor="middle" class="stb">② HZB 생성</text><text x="298" y="90" text-anchor="middle" class="st">깊이 → max mip (CS)</text>
+<rect x="406" y="40" width="180" height="76" rx="9" class="b1"/><text x="496" y="68" text-anchor="middle" class="stb">③ 나머지 후보 검사</text><text x="496" y="90" text-anchor="middle" class="st">HZB 테스트 (CS)</text>
+<rect x="604" y="40" width="180" height="76" rx="9" class="b0"/><text x="694" y="68" text-anchor="middle" class="stb">④ 새로 보인 것</text><text x="694" y="90" text-anchor="middle" class="st">그리기 (Indirect)</text>
+<rect x="802" y="40" width="186" height="76" rx="9" class="b4"/><text x="895" y="68" text-anchor="middle" class="stb">⑤ 가시성 비트 저장</text><text x="895" y="90" text-anchor="middle" class="st">다음 프레임 ①로</text>
+<path d="M190,78 H206" class="ln" marker-end="url(#ar)"/><path d="M388,78 H404" class="ln" marker-end="url(#ar)"/><path d="M586,78 H602" class="ln" marker-end="url(#ar)"/><path d="M784,78 H800" class="ln" marker-end="url(#ar)"/>
+<path d="M895,116 V150 H100 V118" class="ln dash" marker-end="url(#ar)"/><text x="500" y="170" text-anchor="middle" class="sts">지난 프레임 결과를 그대로 믿지 않고, 이번 프레임 깊이로 다시 확인하므로 급회전에도 튀어나오는 물체가 없다</text>
+</svg><figcaption>1패스 HZB(지난 프레임 깊이만 사용)는 카메라를 빨리 돌리면 한 프레임 늦게 나타나는 물체가 생긴다. 2패스는 그 문제가 없다.</figcaption></figure>
+<h3>7-1 GPU 경로 (새 콘텐츠)</h3>
+<ul>
+<li>P3의 버킷 구조 그대로: 컴퓨트 셰이더가 인스턴스마다 프러스텀 + HZB + LOD를 판단해서, 버킷별 보이는 인스턴스 목록(RWStructuredBuffer, CPU가 버킷별 최대 구간을 미리 할당)에 인덱스를 쓰고 <code>InterlockedAdd</code>로 개수를 센다.</li>
+<li>개수는 <code>D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS</code> 버퍼에 들어가고 <code>DrawIndexedInstancedIndirect</code>로 그린다. CPU 리드백 없음.</li>
+<li>HZB: 깊이(0 = 가까움, 1 = 멂 기준)에서 max 다운샘플 mip 체인. 나중에 reversed-Z로 바꾸면 min으로.</li>
+<li>차폐물: 지형(가장 큰 차폐물), BSP, 큰 메시, HLOD. 알파 테스트 폴리지와 반투명은 차폐물이 아니다.</li>
+</ul>
+<h3>7-2 CPU 경로 (레거시 오브젝트 · 셀 · HLOD 노드)</h3>
+<ul>
+<li>HZB의 작은 mip(예: 폭 256)을 스테이징 텍스처 링으로 1~2프레임 늦게 읽는다(대기 없음).</li>
+<li>CPU에서 바운드를 화면에 투영해 검사. 지연만큼 바운드를 카메라 이동량으로 키워서 보수적으로.</li>
+<li>대상: LTB 모델, 월드모델, 셀 렌더 등록 우선순위, HLOD 노드. 레거시 월드 RenderBlock도 같은 방식으로 컬링할 수 있다(선택).</li>
+</ul>
+<div class="call warn"><p><strong>P7 구현 유의점</strong></p><ol>
+<li>깊이를 SRV로 읽기 전에 DSV 바인딩을 해제(DX11 읽기·쓰기 동시 바인딩 경고/무시).</li>
+<li>MSAA를 쓰면 깊이 리졸브(샘플 max) 후 HZB.</li>
+<li>바운드가 near 평면을 넘으면 무조건 보임 처리.</li>
+<li>HZB mip 선택: 투영 사각형이 2×2 텍셀 이하로 덮이는 mip. 화면 크기가 2의 거듭제곱이 아니면 mip0 크기 결정 규칙을 명확히.</li>
+<li>카메라 컷·텔레포트 직후는 지난 프레임 가시성이 무의미 → ①이 비어도 ③이 다 잡으므로 정확성은 유지(비용만 한 프레임 증가).</li>
+<li>컴퓨트 비용도 같은 큐에서 돈다(DX11에 비동기 컴퓨트 없음) → GPU 타이머 쿼리로 예산 관리.</li>
+</ol></div>
+<div class="call good"><p><strong>P7 완료 기준</strong>: 언덕 뒤 마을 같은 밀집 장면에서 GPU 시간 감소를 수치로 확인, 급회전 시 늦게 나타나는 물체 0, 레거시 맵 화면 변화 0.</p></div>
+</section>
+
+<section id="p8"><h2><small>P8 / FOLIAGE</small>폴리지: 배치 폴리지와 절차 풀</h2>
+<div class="phasebar"><span class="pill">선행: P4, P5, P7</span><span class="pill">규모: 대</span></div>
+<div class="call"><p><strong>목표.</strong> 나무·바위 같은 배치 폴리지 수십만 개와, 지형 레이어를 따라 런타임에 생성되는 풀 수십만 포기를 그린다. 충돌은 필요한 것(나무 줄기)만.</p></div>
+<h3>8-1 배치 폴리지 (나무, 바위, 덤불)</h3>
+<ul>
+<li>저장: 셀별 타입 표 + 인스턴스 배열(셀 로컬 위치 16비트×3 양자화, yaw 또는 압축 회전, 8비트 스케일). LTObject 아님.</li>
+<li>클러스터(64~256개, 바운드) → P7 GPU 컬링 구조 그대로(프러스텀 + HZB + LOD).</li>
+<li>LOD 전환은 디더, 원거리는 <strong>임포스터</strong>(옥타헤드럴 임포스터, 쿠커가 구움).</li>
+<li>충돌: 타입별 단순 도형(줄기 캡슐 등)만 셀 단위로 충돌 월드에 등록. 덤불·풀은 충돌 없음. 표면 ID 있음.</li>
+<li>HLOD: 인스턴스형 HLOD 또는 임포스터.</li>
+</ul>
+<h3>8-2 절차 풀 (지형 레이어 기반)</h3>
+<ul>
+<li>지형 레이어마다 풀 타입·밀도·크기 규칙.</li>
+<li>카메라 주변 링(예: 60m)을 작은 패치(예: 8m)로 나누고, <strong>새로 링에 들어온 패치만</strong> 컴퓨트 셰이더가 가중치맵·높이맵을 읽어 인스턴스를 생성한다. 시드 = 패치 좌표라 언제 생성해도 같은 결과.</li>
+<li>결과는 패치 슬롯 풀(고정 크기 버퍼)에 쓰고 <code>DrawInstancedIndirect</code>. 저장 없음, 충돌 없음, 서버는 모른다.</li>
+<li>거리 페이드, 품질 옵션에 따른 밀도 스케일, VS 바람(정점색 가중치).</li>
+</ul>
+<div class="call warn"><p><strong>P8 구현 유의점</strong></p><ol>
+<li>알파 테스트 오버드로우가 GPU를 잡아먹는다 → 카드 몇 장보다 삼각형을 조금 더 쓴 메시. 알파 테스트는 깊이 프리패스 없이 쓰지 않는다.</li>
+<li>밀도 옵션은 풀에만. 충돌 있는 배치 폴리지는 옵션과 무관하게 같아야 한다(멀티에서 서버와 다르면 안 됨).</li>
+<li>서버는 배치 폴리지 충돌 데이터만 로드한다.</li>
+<li>인스턴스 메모리: 압축 포맷 유지, GPU에서 풀어 쓴다.</li>
+<li>레거시 맵의 <code>VolumeEffect</code> ScatterFX 풀은 그대로 둔다(레거시 맵용).</li>
+<li>그림자는 렌더 품질 트랙에서. 폴리지 그림자는 비용이 커서 거리 제한을 처음부터 생각해둔다.</li>
+</ol></div>
+<div class="call good"><p><strong>P8 완료 기준</strong>: 월드 전체 나무 50만 그루, 화면 안 나무 수만 + 풀 수십만 포기에서 목표 프레임 유지, 이동 중 히치 0, 나무 줄기 충돌 정상.</p></div>
+</section>
+
+<section id="p9"><h2><small>P9 / BEYOND</small>고도화 목록</h2>
+<p>P8까지 끝나면 회사에서 쓸 수 있는 오픈월드 엔진의 뼈대는 다 있다. 아래는 필요한 것부터 골라서 하는 목록이다.</p>
+<div class="tablewrap"><table>
+<tr><th>항목</th><th>내용</th><th>언제</th></tr>
+<tr><td>메시 LOD 스트리밍</td><td>낮은 LOD만 먼저 로드, 높은 LOD는 화면 크기가 필요할 때. 원래 요구사항에서 "나중"으로 둔 것</td><td>메시 메모리가 예산을 압박할 때</td></tr>
+<tr><td>x64 전환</td><td>P0 평가 결과에 따라 앞당길 수 있음</td><td>결정 D1</td></tr>
+<tr><td>가상 텍스처 (지형)</td><td>지형 재질을 페이지로 구워 캐시. DX11.2 Tiled Resources 또는 소프트웨어 VT</td><td>지형 레이어 비용이 문제일 때</td></tr>
+<tr><td>원점 리베이싱 / double</td><td>월드가 P0 상한을 넘을 때만</td><td>월드 크기 결정에 따라</td></tr>
+<tr><td>BSP 실내 프리팹</td><td>DEdit로 만든 실내를 셀 콘텐츠로 스트리밍</td><td>실내가 많은 월드라면</td></tr>
+<tr><td>내비메시</td><td>Recast/Detour 타일 (5-10 2단계)</td><td>야외 AI가 필요할 때</td></tr>
+<tr><td>렌더 품질 트랙</td><td>CSM 그림자, 하늘·대기, 낮밤</td><td>병행 가능 (결정 D6)</td></tr>
+<tr><td>HLOD 근사형, 고급 임포스터</td><td>키트배시 지형지물</td><td>HLOD 품질이 부족할 때</td></tr>
+<tr><td>정리</td><td>죽은 로더 스레드 코드, landscape 잔재 삭제</td><td>언제든</td></tr>
+</table></div>
+</section>
+
+<section id="tools"><h2><small>T / TOOLS</small>툴 트랙: 만들 수 없으면 엔진도 소용없다</h2>
+<p>DEdit은 MFC 기반 BSP 브러시 편집기다. 거대 월드를 띄우고 지형을 깎고 나무를 칠하는 용도로 만들어진 도구가 아니다. 그래서 툴을 세 갈래로 나눈다.</p>
+<div class="tablewrap"><table>
+<tr><th>툴</th><th>하는 일</th><th>시작 시점</th></tr>
+<tr><td>T1 쿠커 (CLI)</td><td>소스 → Pak + 매니페스트. 셀 배정, 참조 묶음, 의존 목록, 검증(이름 유일, 레이어 상한, 셀별 메모리 예산), 증분 쿡. 빌드 머신에서 돌 수 있게</td><td>P0~P1</td></tr>
+<tr><td>T2 임포터</td><td>메시 FBX/glTF(ufbx·cgltf, MIT), 텍스처 → BCn(DirectXTex, MIT), 하이트맵 RAW16/PNG16, 레이어 가중치 이미지</td><td>P3~P4</td></tr>
+<tr><td>T3 OW 에디터 (인엔진)</td><td>게임 실행 파일 안의 에디터 모드(Dear ImGui, MIT). 배치 기즈모, 지형 스컬프트·페인트(컴퓨트 브러시), 폴리지 페인트, 셀·HLOD·레이어 시각화. 저장 = 소스 텍스트 파일. 에디터도 카메라 주변 셀만 로드(스트리밍 그대로)</td><td>P4~P5</td></tr>
+<tr><td>T4 DEdit</td><td>퍼시스턴트 BSP, 실내, 게임 오브젝트 배치(지금처럼). 선택: 지형을 참고 메시로 보여주는 플러그인(정렬용)</td><td>지금 그대로</td></tr>
+<tr><td>T5 HLOD 빌더</td><td>쿠커 안의 굽기 단계. 우리 렌더러로 아틀라스 렌더</td><td>P6</td></tr>
+</table></div>
+<p><strong>인엔진 에디터를 권하는 이유</strong>: 렌더·충돌·스트리밍이 실제 게임과 같은 코드라 보이는 대로 나온다. 에디터를 따로 만들면 렌더러·스트리밍을 두 벌 유지해야 한다. 외부 도구(World Machine, Houdini, Blender)는 임포트 경로(T2)로 받는다.</p>
+<p class="note">외부 라이브러리(meshoptimizer, LZ4, zstd, Recast/Detour, Dear ImGui, ufbx, cgltf, DirectXTex)는 모두 허용적 라이선스로 알려져 있지만, 회사 도입 전에 법무 검토 목록에 올린다.</p>
+</section>
+
+<section id="rules"><h2><small>R / RULES</small>공통 규칙</h2>
+<div class="cards">
+<div class="card"><h4>스레드</h4><p>게임 코드와 엔진 전역 구조(오브젝트, WorldTree, SharedTexture 목록, 모델 매니저)는 메인 스레드만. 워커는 불변 데이터나 자기 소유 데이터만. 스레드 사이는 완료 큐로만 통신. 락을 잡고 기다리지 않는다.</p></div>
+<div class="card"><h4>메모리</h4><p>카테고리별 예산, 고정 블록 풀, 큰 연속 할당 금지. 새 코드는 64비트 클린(파일 포맷에 포인터 없음, 명시 폭 정수, 오프셋 참조).</p></div>
+<div class="card"><h4>좌표</h4><p>월드는 원점 중심. 새 렌더 콘텐츠는 카메라 상대. 충돌·인스턴스 데이터는 셀 로컬 좌표로 저장.</p></div>
+<div class="card"><h4>데이터</h4><p>쿡 포맷은 버전 헤더, 정렬, 오프셋 참조. 소스는 텍스트(머지 가능). 포맷이 바뀌면 재쿡으로 해결, 런타임 하위 호환 코드는 두지 않는다.</p></div>
+<div class="card"><h4>레거시 보호</h4><p>새 코드는 오픈월드 모드 가드 안. 레거시 경로의 동작 변화는 기능이 아니라 버그다. 회귀 게이트 통과 전 머지 금지.</p></div>
+<div class="card"><h4>실패 처리</h4><p>에셋 실패는 대체물 + 로그, 크래시 금지. 예산 초과는 품질 저하(흐린 mip, 반경 축소) + 로그.</p></div>
+<div class="card"><h4>튜닝</h4><p>모든 예산·반경·거리는 콘솔 변수. 기본값은 측정 후 확정해서 DECISIONS.md에 근거와 함께 기록.</p></div>
+<div class="card"><h4>문서</h4><p>단계마다 결정은 <code>_port/DECISIONS.md</code>, 세션 끝은 HANDOFF. DEdit·엔진 빌드 수정은 기존 규칙대로 빌드 문서에.</p></div>
+</div>
+</section>
+
+<section id="risk"><h2><small>X / RISKS &amp; DECISIONS</small>리스크와 결정할 것</h2>
+<h3>리스크</h3>
+<div class="tablewrap"><table>
+<tr><th>리스크</th><th>영향</th><th>대응</th></tr>
+<tr><td>32비트 주소 공간</td><td>메모리 부족, 단편화로 인한 크래시</td><td>P0에서 LAA + 예산 + 풀, x64 평가(D1)</td></tr>
+<tr><td>콘텐츠 제작 도구 부재</td><td>엔진은 있는데 월드를 못 만듦</td><td>툴 트랙을 P1부터 병행, 초기엔 임포트로</td></tr>
+<tr><td>게임 코드의 BSP 전제 (HPOLY, 컨테이너, AIVolume, OnAllObjectsCreated)</td><td>오픈월드에서 게임 기능 오작동</td><td>표면 필드(P2), 컨테이너는 레거시 유지, 셀 배치 단위 OnAllObjectsCreated(P5), AI 정책(D4)</td></tr>
+<tr><td>그림자·하늘 없음</td><td>야외 비주얼이 밋밋함</td><td>렌더 품질 트랙 분리(D6). 뷰 여러 개 구조로 자리만 마련</td></tr>
+<tr><td>새 이동 솔버의 조작감 차이</td><td>"원래 게임이랑 느낌이 다르다"</td><td>섀도 모드 비교로 파라미터 맞춤(P2)</td></tr>
+<tr><td>멀티플레이 관련성·ID</td><td>대규모 멀티에서 대역폭·ID 고갈</td><td>P5 관련성 + 카운터, 멀티 범위 결정(D5)</td></tr>
+<tr><td>쿡 시간</td><td>작업 반복이 느려짐</td><td>증분 쿡, HLOD 병렬 굽기</td></tr>
+<tr><td>단위·정밀도</td><td>먼 곳에서 떨림, 충돌 오차</td><td>P0 결정, 셀 로컬 좌표, 카메라 상대 렌더</td></tr>
+</table></div>
+<h3>사용자가 정해야 할 것 (권장안 포함)</h3>
+<div class="tablewrap"><table>
+<tr><th>#</th><th>결정</th><th>권장</th></tr>
+<tr><td>D1</td><td>x64 전환 시점</td><td>P0에서 걸림돌 목록화 → P5 시작 전에 결정. 그 전까지 새 코드는 64비트 클린</td></tr>
+<tr><td>D2</td><td>월드 최대 크기와 단위</td><td>원점 중심, 상한은 P0 정밀도 측정 + P2 물리 허용 오차로 확정</td></tr>
+<tr><td>D3</td><td>툴 방향</td><td>인엔진 에디터(ImGui) + 외부 DCC 임포트. DEdit은 BSP 전용</td></tr>
+<tr><td>D4</td><td>AI 범위</td><td>초기엔 퍼시스턴트·항상 로드 구역만, 장기는 Recast 타일 내비메시</td></tr>
+<tr><td>D5</td><td>멀티플레이 범위</td><td>싱글 + 로컬 서버 먼저 완성, 멀티 관련성은 P5 후반에 같은 구조로</td></tr>
+<tr><td>D6</td><td>새 콘텐츠 조명 모델과 렌더 품질 트랙</td><td>단순 PBR, CSM·하늘은 P5와 병행하는 별도 트랙</td></tr>
+<tr><td>D7</td><td>외부 라이브러리 도입 범위</td><td>위 목록을 법무 검토 후 확정</td></tr>
+</table></div>
+</section>
+
+<section id="check"><h2><small>✓ / CHECKLIST</small>마일스톤 체크리스트</h2>
+<p class="note">체크 상태는 이 브라우저에 저장된다.</p>
+<div class="check">
+<h4>P0 기반 공사</h4>
+<label><input type="checkbox" data-id="p0a">회귀 게이트 (10맵 + 이동 리플레이) 한 번에 실행</label>
+<label><input type="checkbox" data-id="p0b">프로파일러 + 히치 감지기 + 통계 오버레이</label>
+<label><input type="checkbox" data-id="p0c">Job 시스템 (steal on wait 포함)</label>
+<label><input type="checkbox" data-id="p0d">IO 스레드 + ReadAt + rez 디렉터리 표 + Pak 포맷</label>
+<label><input type="checkbox" data-id="p0e">숫자 결정 표 (단위, 정밀도, 위치 비트, ID, 셀 크기, 메모리) + LAA</label>
+<label><input type="checkbox" data-id="p0f">오픈월드 모드 스위치 + 모듈 뼈대 + SDK 인터페이스 방식</label>
+<h4>P1 에셋 매니저</h4>
+<label><input type="checkbox" data-id="p1a">레지스트리 · 레코드 · 핸들 · 요청 · 우선순위 큐</label>
+<label><input type="checkbox" data-id="p1b">LoadSync (자기 것만) + 스트레스 그래프</label>
+<label><input type="checkbox" data-id="p1c">예산 · 캐시 · 퇴출 · 대체물</label>
+<label><input type="checkbox" data-id="p1d">레거시 어댑터 (DTX, LTB, 사운드, 렌더 스타일)</label>
+<label><input type="checkbox" data-id="p1e">로딩 화면 메인 스레드 배리어</label>
+<label><input type="checkbox" data-id="p1f">텍스처 스트리밍 (mip 단위, 풀)</label>
+<h4>P2 충돌 월드</h4>
+<label><input type="checkbox" data-id="p2a">콜라이더 (BSP 변환, 트라이메시, 단순 도형) + 브로드페이즈</label>
+<label><input type="checkbox" data-id="p2b">질의 API + CollisionHit + 표면 필드 (게임 SurfaceFunctions 연결)</label>
+<label><input type="checkbox" data-id="p2c">Mover (슬라이드, 계단, 경사, 서 있는 대상)</label>
+<label><input type="checkbox" data-id="p2d">섀도 모드 비교 99.9% 일치</label>
+<h4>P3 스태틱 메시 · 씬 렌더러</h4>
+<label><input type="checkbox" data-id="p3a">메시 에셋 + 쿠커 + LOD 생성 + UCX 충돌</label>
+<label><input type="checkbox" data-id="p3b">씬 렌더러 (프리미티브, 인스턴스 버퍼, 버킷, CPU 컬링, 카메라 상대)</label>
+<label><input type="checkbox" data-id="p3c">새 머티리얼 + 야외 조명 + 레거시 모델 야외 조명</label>
+<label><input type="checkbox" data-id="p3d">1만 인스턴스 기준 통과</label>
+<h4>P4 랜드스케이프</h4>
+<label><input type="checkbox" data-id="p4a">타일 데이터 + 임포트</label>
+<label><input type="checkbox" data-id="p4b">CDLOD 렌더 + 높이 페이지 풀 + 레이어/매크로 재질 + 원경 지형</label>
+<label><input type="checkbox" data-id="p4c">하이트필드 충돌 + 표면</label>
+<label><input type="checkbox" data-id="p4d">landscape_mgr 땜질 코드 제거</label>
+<h4>P5 월드 파티션</h4>
+<label><input type="checkbox" data-id="p5a">매니페스트 + 셀 패키지 + 계층 그리드 + 데이터 레이어</label>
+<label><input type="checkbox" data-id="p5b">스트리밍 소스 + 반경 + 상태 머신 + 시분할 활성화 + 안전장치</label>
+<label><input type="checkbox" data-id="p5c">엔티티 스폰 (기존 경로) + 학습된 의존성 + 참조 묶음</label>
+<label><input type="checkbox" data-id="p5d">상태 보존 + 세이브·로드</label>
+<label><input type="checkbox" data-id="p5e">관련성 + 위치 압축 + WorldTree 레이아웃 + 데디 서버</label>
+<label><input type="checkbox" data-id="p5f">4km 횡단 기준 통과</label>
+<h4>P6 ~ P8</h4>
+<label><input type="checkbox" data-id="p6a">HLOD 굽기 + 셀 마스크 교체</label>
+<label><input type="checkbox" data-id="p7a">2패스 HZB (GPU) + CPU 리드백</label>
+<label><input type="checkbox" data-id="p8a">배치 폴리지 + 임포스터 + 줄기 충돌</label>
+<label><input type="checkbox" data-id="p8b">절차 풀</label>
+</div>
+</section>
+
+<section id="touch"><h2><small>A / TOUCHPOINTS</small>부록: 기존 코드 접점 지도</h2>
+<p>새 시스템이 기존 코드와 만나는 곳 전부. 여기 없는 기존 파일은 건드리지 않는 것이 목표다.</p>
+<div class="tablewrap"><table>
+<tr><th>파일</th><th>단계</th><th>바꿀 것</th></tr>
+<tr><td><code>kernel/src/sys/win/client.cpp</code></td><td>P1, P5</td><td>메인 루프에 AssetMgr Tick, 파티션 업데이트 위치</td></tr>
+<tr><td><code>kernel/src/sys/win/render.cpp</code></td><td>P1</td><td><code>r_LoadSystemTexture</code> / <code>r_GetTextureData</code> → AssetMgr 어댑터</td></tr>
+<tr><td><code>client/src/clientmgr.cpp</code></td><td>P1</td><td><code>LoadModel</code> / <code>LoadModelData</code> 바이트 프리페치</td></tr>
+<tr><td><code>client/src/clientshell.cpp</code></td><td>P1, P5</td><td><code>DoLoadWorld</code>: 텍스처 비동기 + 배리어, 매니페스트 로드·클라 파티션 시작. <code>CloseWorlds</code>에서 정리</td></tr>
+<tr><td><code>server/src/servermgr.cpp</code></td><td>P1, P4, P5</td><td><code>DoStartWorld</code>: 모드 키 감지·서버 파티션. <code>DoEndWorld</code>: 정리. <code>CacheModelFile</code>: 프리페치 전제. landscape Destroy 제거. 셀 엔티티 스폰(LoadObjects 코드 재사용)</td></tr>
+<tr><td><code>server/src/s_client.cpp</code></td><td>P5</td><td><code>ShouldSendToClient</code> 관련성</td></tr>
+<tr><td><code>shared/src/moveobject.cpp</code></td><td>P2, P4</td><td>오픈월드 모드 Mover 연결, <code>[Landscape]</code> 블록 제거</td></tr>
+<tr><td><code>world/src/fullintersectline.cpp</code></td><td>P2, P4</td><td>충돌 월드 Raycast 합류, <code>[Landscape]</code> 블록 제거</td></tr>
+<tr><td><code>world/src/intersectsweptsphere.cpp</code></td><td>P2</td><td>충돌 월드 Sweep 합류</td></tr>
+<tr><td><code>world/src/world_tree.*</code></td><td>P5</td><td>균일 레이아웃 생성 함수</td></tr>
+<tr><td><code>world/src/world_shared_bsp.*</code>, <code>shared/src/compress.cpp</code>, <code>shared/src/packetdefs.h</code></td><td>P5</td><td>오픈월드 extents, 위치 비트</td></tr>
+<tr><td><code>world/src/landscape_mgr.*</code>, <code>shared/src/engine_vars.cpp</code></td><td>P4</td><td>삭제 / <code>LandscapeY</code> 삭제, 새 콘솔 변수</td></tr>
+<tr><td><code>sdk/inc/</code> (<code>ltbasedefs.h</code> IntersectInfo 등)</td><td>P2, P5</td><td>표면 필드, ILTAssetMgr, ILTWorldStreaming</td></tr>
+<tr><td><code>render_b11/src/d3d11_device.cpp</code></td><td>P1</td><td><code>createFlags</code> 유지 규칙 주석</td></tr>
+<tr><td><code>render_b11/src/d3d11_init.cpp</code></td><td>P1, P1b</td><td><code>d3d11_BindTexture</code>: 워커 생성 결과 수용, SRV 교체</td></tr>
+<tr><td><code>render_b11/src/d3d11_renderworld.*</code>, <code>d3d11_worldrender.*</code></td><td>P3</td><td>씬 렌더러 호출 지점 (월드 BSP 다음)</td></tr>
+<tr><td><code>render_b11/src/d3d11_translucentlist.*</code></td><td>P3</td><td>반투명 메시 타입 추가</td></tr>
+<tr><td><code>render_b11/src/d3d11_modellight.*</code></td><td>P3</td><td>야외 환경 조명 경로</td></tr>
+<tr><td><code>Game/Shared/SurfaceFunctions.cpp</code></td><td>P2</td><td>표면 필드 우선 사용</td></tr>
+<tr><td><code>Game/ObjectDLL/ObjectShared/GameServerShell.cpp</code></td><td>P4, P5</td><td>테스트 지형 제거, 세이브·로드에 스트리밍 상태</td></tr>
+<tr><td>게임 <code>LoadingScreen</code></td><td>P1</td><td>메인 스레드에서 그리며 배리어 대기</td></tr>
+<tr><td><code>client/src/cloaderthread.*</code>, <code>server/src/sloaderthread.*</code></td><td>P9</td><td>삭제 (죽은 코드)</td></tr>
+<tr><td><code>winbuild/lithtech/EXE_Lithtech.vcxproj</code>, <code>winbuild/server/DLL_Server.vcxproj</code></td><td>P0</td><td>새 정적 lib 링크, LAA 플래그</td></tr>
+</table></div>
+<div class="footer">주피터 오픈월드 확장 설계서 · 구현 전 설계 문서 · 기준 소스: <code>D:\LithTech\Jupiter_DX11</code> (태그 DX11_PORTING_FINISHED 이후) · 2026-12-12</div>
+</section>
+</main></div>
+<script>
+(function(){var k='owplan-check-v1',s={};try{s=JSON.parse(localStorage.getItem(k)||'{}')}catch(e){}
+document.querySelectorAll('.check input').forEach(function(c){var id=c.getAttribute('data-id');if(s[id])c.checked=true;c.addEventListener('change',function(){s[id]=c.checked;try{localStorage.setItem(k,JSON.stringify(s))}catch(e){}})});})();
+</script>
+</body></html>
