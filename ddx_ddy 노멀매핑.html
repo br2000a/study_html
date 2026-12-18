@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ddx/ddy 노멀매핑</title>
+<meta name="claude:search" content="버텍스 탄젠트 없이 ddx/ddy(화면 공간 미분)만으로 노멀매핑하는 원리를 그림과 인터랙티브 데모로 설명하는 해설 페이지. 2×2 픽셀 쿼드를 흉내 낸 소프트웨어 래스터라이저에서 픽셀을 골라 ddx(p), ddy(p), ddx(uv), ddy(uv)와 T, B를 보고, UV와 표면 삼각형, 크로스곱 역행렬을 끌어서 만져 본다. 주황 제목 띠와 흰 바탕, HLSL/GLSL 코드. Cotangent frame, normal mapping without precomputed tangents.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+KR:wght@400;600;800;900&family=Sofia+Sans+Condensed:wght@800&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#151210,#f3ede9);--mute:light-dark(#5f5954,#ab9f98);
+--line:light-dark(#e5e1db,#35291f);--plate:light-dark(#f4f1ec,#1d1512);--hi:light-dark(#fff0ea,#2b1711);
+--ver:#ff4a1c;--on:#140c09;
+--t:light-dark(#f2400f,#ff6a42);--b:light-dark(#0f9a4a,#41d683);--n:light-dark(#2160ff,#7ea6ff);
+--hd:"Sofia Sans Condensed","Noto Sans KR",system-ui,sans-serif;
+--bd:"Instrument Sans","Noto Sans KR",system-ui,sans-serif;
+--mono:"JetBrains Mono",ui-monospace,Consolas,"Noto Sans KR",monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.7 var(--bd);overflow-x:clip;word-break:keep-all;overflow-wrap:break-word}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+pre,.scroll{overflow-x:auto}
+code{font-family:var(--mono);font-size:.9em;background:var(--plate);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+pre code{background:none;padding:0}
+h1,h2,h3{font-family:var(--hd);font-weight:800;line-height:1.1;margin:0 0 .5em;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,52px);max-width:15em;margin:0}
+h2{font-size:clamp(28px,3.6vw,44px);max-width:20em}
+h3{font-size:22px;line-height:1.25}
+p{margin:0 0 1em}
+a{color:inherit}
+
+.top{background:var(--ver);color:var(--on)}
+.top nav{display:flex;gap:4px 22px;white-space:nowrap;margin:-10px 0 clamp(18px,3vw,34px);font-weight:600;font-size:15px}
+.top nav a{text-decoration:none;padding:10px 0;flex:none;border-bottom:2px solid transparent}
+.top nav a:hover{border-color:var(--on)}
+.lead{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px 48px;align-items:end;margin-top:20px}
+.lead p{margin:0;font-size:17px;max-width:36em}
+.eq{margin:0;padding:18px 22px;background:var(--on);color:#fff;border-radius:4px;font:600 clamp(16px,2vw,23px)/1.55 var(--mono);white-space:pre;overflow-x:auto}
+.eq span{display:block;font:400 14px/1.5 var(--bd);color:#ffb39c;margin-top:8px;white-space:normal}
+@media(max-width:780px){.lead{grid-template-columns:minmax(0,1fr)}}
+
+.demo .wrap{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px 36px;align-items:start}
+@media(max-width:940px){.demo .wrap{grid-template-columns:minmax(0,1fr)}}
+canvas{display:block;width:100%;border-radius:4px;background:var(--plate)}
+#hero{cursor:grab;touch-action:pan-y}
+#hero:active{cursor:grabbing}
+.ctl{display:grid;gap:8px;margin-top:14px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.row>.lb{font-size:14px;color:var(--mute);width:5.2em;flex:none}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 15px/1.15 var(--bd);min-height:44px;padding:8px 15px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:999px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.rg{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute);min-height:44px}
+.rg input{width:clamp(110px,15vw,170px)}
+.rg output{font:14px var(--mono);color:var(--ink);min-width:3.2em}
+input[type=range]{accent-color:var(--ver);height:28px;margin:0}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--ver);margin:0}
+:focus-visible{outline:3px solid var(--ver);outline-offset:2px}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+aside p{font-size:15.5px}
+.ro{font:14px/1.45 var(--mono);margin:10px 0 14px}
+.ro>div{display:grid;grid-template-columns:8.6em minmax(0,1fr);gap:2px 10px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.ro b{font:600 14px/1.45 var(--bd)}
+.ro span{white-space:pre-wrap}
+.ro .hl{background:var(--hi)}
+.where{font-size:15px;font-weight:600;margin:0}
+.note{font-size:15px;color:var(--mute)}
+
+.sec{border-top:1.5px solid var(--ink)}
+.txt{max-width:46em}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 48px}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
+pre.m{font:15px/1.6 var(--mono);background:var(--plate);padding:14px 18px;border-radius:4px;margin:0 0 1em}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:28px 0}
+.cmp>div{padding:22px 24px;border:1.5px solid var(--ink)}
+.cmp>div+div{background:var(--ver);color:var(--on);border-color:var(--ver)}
+.cmp pre.m{background:transparent;padding:0;margin:12px 0}
+.cmp p{margin:0;font-size:15.5px}
+@media(max-width:720px){.cmp{grid-template-columns:minmax(0,1fr)}}
+ul.why{padding-left:1.2em;margin:0}
+ul.why li{margin-bottom:.6em}
+figure{margin:26px 0}
+figcaption{font-size:15px;color:var(--mute);margin-top:8px;max-width:52em}
+.wd{margin-top:26px}
+.under{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;margin-top:10px;align-items:start}
+@media(max-width:820px){.under{grid-template-columns:minmax(0,1fr)}}
+.code{margin:0 0 26px}
+.code .hd{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
+.code .hd b{font-size:15px}
+.code pre{font:14px/1.6 var(--mono);background:var(--plate);padding:18px 20px;border-radius:4px;margin:0}
+.traps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 40px}
+.traps li{padding:16px 0 18px;border-top:1.5px solid var(--ink)}
+.traps b{display:block;font:800 21px/1.25 var(--hd);margin-bottom:4px}
+footer{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+footer p{max-width:60em}
+</style>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<nav class="scroll" aria-label="섹션">
+<a href="#demo">데모</a><a href="#tangent">탄젠트의 정체</a><a href="#pixel">ddx = 픽셀 변</a><a href="#solve">푸는 법</a><a href="#cot">왜 코탄젠트</a><a href="#code">코드</a><a href="#traps">함정</a>
+</nav>
+<h1>ddx/ddy는 픽셀 한 칸짜리 삼각형의 두 변이다</h1>
+<div class="lead">
+<p>버텍스 탄젠트 구할 때 쓰던 공식 기억나? 삼각형 두 변이랑 UV 차이로 2×2 연립방정식 푸는 거. 거기에 삼각형 변 대신 ddx(p), ddy(p)를 넣으면 끝이야. 이웃 픽셀은 같은 삼각형 평면 위에 있으니까 근사도 아니고 정확한 값이야. 나머지는 전부 이 두 줄을 깔끔하게 푸는 요령이고.</p>
+<pre class="eq">ddx(p) = T·ddx(u) + B·ddx(v)
+ddy(p) = T·ddy(u) + B·ddy(v)<span>T = ∂p/∂u, B = ∂p/∂v. 모르는 벡터 2개, 식 2개.</span></pre>
+</div>
+</div>
+</header>
+
+<section class="band demo" id="demo">
+<div class="wrap">
+<div class="stage">
+<canvas id="hero" tabindex="0" role="img" aria-label="노멀맵을 입힌 사각형 바닥을 2×2 픽셀 쿼드 단위로 렌더링한 화면. 고른 픽셀의 쿼드와 T, B, N 화살표가 겹쳐 그려진다."></canvas>
+<p class="hint">캔버스 드래그 = 카메라 회전 · 마우스 올리기나 탭 = 픽셀 고르기 · 방향키 = 한 칸씩 이동</p>
+<div class="ctl">
+<div class="row"><span class="lb">UV 매핑</span><div class="seg" id="hpre">
+<button data-v="base">기본</button><button data-v="rot">90° 회전</button><button data-v="mir">미러</button><button data-v="skew">기울임</button><button data-v="str">늘림</button><button data-v="twist">삼각형마다 다름</button>
+</div></div>
+<div class="row"><span class="lb">TBN 계산</span><div class="seg" id="hmode">
+<button data-v="ok">올바르게</button><button data-v="nosign">D 부호 무시</button><button data-v="fix">UV 무시 (고정 축)</button>
+</div></div>
+<div class="row">
+<label class="rg">픽셀 크기 <input type="range" id="hpx" min="3" max="20" step="1"><output id="hpxo"></output></label>
+<label class="rg">카메라 좌우 <input type="range" id="hyaw" min="-180" max="180" step="1"></label>
+<label class="rg">카메라 높이 <input type="range" id="hpitch" min="14" max="85" step="1"></label>
+</div>
+</div>
+</div>
+<aside>
+<h3>고른 픽셀의 2×2 쿼드</h3>
+<p>GPU처럼 픽셀을 2×2 쿼드로 묶어 ddx/ddy를 뽑고, 그걸로 TBN을 만들어 노멀맵을 입히는 작은 소프트웨어 래스터라이저야. 픽셀 크기를 키우면 쿼드가 보여.</p>
+<p class="where" id="hwhere"></p>
+<div class="ro">
+<div><b>ddx(p)</b><span id="r1"></span></div>
+<div><b>ddy(p)</b><span id="r2"></span></div>
+<div><b>ddx(uv)</b><span id="r3"></span></div>
+<div><b>ddy(uv)</b><span id="r4"></span></div>
+<div class="hl"><b>T = ∂p/∂u</b><span id="r5"></span></div>
+<div class="hl"><b>B = ∂p/∂v</b><span id="r6"></span></div>
+<div><b>D = N·(dp₁×dp₂)</b><span id="r7"></span></div>
+</div>
+<canvas id="uvin" role="img" aria-label="고른 쿼드 네 픽셀의 UV 위치와 ddx(uv), ddy(uv) 화살표를 노멀맵 텍셀 색 위에 확대해 그린 그림"></canvas>
+<p class="note" style="margin-top:10px">표면 위에서 마우스를 움직여 봐. ddx(p)랑 ddx(uv)는 원근 때문에 픽셀마다 계속 바뀌는데, 둘의 비율인 T, B는 같은 삼각형 안에선 끝자리까지 그대로야. 데모의 장면과 노멀맵(돔 모양 범프, 칸마다 L자 표시)은 설명용으로 만든 거야.</p>
+</aside>
+</div>
+</section>
+
+<section class="band sec" id="tangent">
+<div class="wrap">
+<h2>탄젠트 = UV에서 한 칸 갈 때 표면에서 가는 방향</h2>
+<div class="cols">
+<div class="txt">
+<p>노멀맵의 x, y는 텍스처 기준 방향이야. x는 u가 커지는 쪽, y는 v가 커지는 쪽. 그러니까 월드로 옮기려면 두 개만 알면 돼. <b>T = ∂p/∂u</b>는 u만 늘렸을 때 표면 위 위치가 움직이는 벡터, <b>B = ∂p/∂v</b>는 v만 늘렸을 때.</p>
+<p>삼각형 하나 안에서 위치는 UV의 1차 함수야. 그래서 삼각형 위 아무 두 점 사이의 변위가 한 줄로 다 설명돼.</p>
+<pre class="m">Δp = T·Δu + B·Δv</pre>
+<p>모르는 게 벡터 두 개(T, B)니까 식 두 개면 풀려. 버텍스 탄젠트는 그 두 식을 삼각형의 두 변에서 가져온 거야.</p>
+</div>
+<div class="txt">
+<pre class="m">E₁ = T·Δu₁ + B·Δv₁
+E₂ = T·Δu₂ + B·Δv₂
+
+det = Δu₁·Δv₂ − Δu₂·Δv₁
+T   = (E₁·Δv₂ − E₂·Δv₁) / det
+B   = (E₂·Δu₁ − E₁·Δu₂) / det</pre>
+<p>그냥 2×2 역행렬 공식이야. det가 음수면 UV가 뒤집힌(미러) 삼각형이고, 그때 B가 알아서 반대쪽을 가리켜. 버텍스 탄젠트에서 tangent.w = −1로 따로 저장하던 바로 그 정보야.</p>
+</div>
+</div>
+<div class="wd">
+<canvas id="wa" role="img" aria-label="왼쪽은 UV 공간의 삼각형, 오른쪽은 표면 위 삼각형. 점을 끌면 u, v 등고선과 T, B 화살표가 따라 바뀐다."></canvas>
+<div class="ctl">
+<div class="row"><span class="lb">UV 프리셋</span><div class="seg" id="apre">
+<button data-v="base">기본</button><button data-v="rot">90° 회전</button><button data-v="mir">미러</button><button data-v="skew">기울임</button><button data-v="str">늘림</button>
+</div></div>
+<label class="chk"><input type="checkbox" id="acot"> ∇u, ∇v도 같이 보기 (점선, 방향 비교용으로 길이는 T, B에 맞춤)</label>
+</div>
+<div class="under">
+<p class="note">점을 끌어봐. 주황 가는 선은 u가 일정한 선(u 등고선), 초록은 v가 일정한 선이야. T는 초록 선을 따라가고(v는 고정, u만 증가), B는 주황 선을 따라가. 회색 F는 텍스처가 표면에 어떻게 붙었는지 보여주는 표시고.</p>
+<div class="ro" style="margin:0">
+<div><b>Δuv₁ → E₁</b><span id="a1"></span></div>
+<div><b>Δuv₂ → E₂</b><span id="a2"></span></div>
+<div><b>det</b><span id="a3"></span></div>
+<div class="hl"><b>T = ∂p/∂u</b><span id="a4"></span></div>
+<div class="hl"><b>B = ∂p/∂v</b><span id="a5"></span></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band sec" id="pixel">
+<div class="wrap">
+<h2>픽셀 셰이더엔 삼각형이 없다. 대신 ddx/ddy가 변을 준다</h2>
+<div class="txt">
+<p>픽셀 셰이더는 꼭짓점 세 개를 몰라. 근데 GPU는 픽셀을 2×2 쿼드로 묶어서 같이 돌리고, <code>ddx(x)</code>는 오른쪽 이웃의 x − 내 x, <code>ddy(x)</code>는 아래 이웃의 x − 내 x를 그냥 빼서 줘 (GL의 <code>dFdy</code>는 위쪽 이웃). 그러니까 <code>ddx(p)</code>는 “화면에서 한 칸 옆으로 가면 표면 위에서 어디로 가나”라는 벡터고, <code>ddx(uv)</code>는 그때 UV가 변하는 양이야. 이게 곧 삼각형의 변 하나랑 그 변의 Δuv야.</p>
+</div>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 760 236" role="img" aria-label="2×2 쿼드의 이웃 픽셀 세 개가 표면 위 작은 삼각형 하나와 UV 위 작은 삼각형 하나에 대응한다" style="min-width:620px;width:100%;height:auto;display:block">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<g font-size="13" fill="currentColor" font-family="Instrument Sans, Noto Sans KR, sans-serif">
+<text x="30" y="26" font-weight="600">화면: 2×2 쿼드</text>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<rect x="30" y="44" width="70" height="70"/><rect x="100" y="44" width="70" height="70"/><rect x="30" y="114" width="70" height="70"/><rect x="100" y="114" width="70" height="70"/>
+</g>
+<circle cx="65" cy="79" r="4.5"/><circle cx="135" cy="79" r="4.5"/><circle cx="65" cy="149" r="4.5"/><circle cx="135" cy="149" r="4.5" opacity=".35"/>
+<line x1="70" y1="79" x2="127" y2="79" stroke="currentColor" stroke-width="2" marker-end="url(#ah)"/>
+<line x1="65" y1="84" x2="65" y2="141" stroke="currentColor" stroke-width="2" marker-end="url(#ah)"/>
+<text x="99" y="70" text-anchor="middle">ddx</text>
+<text x="73" y="120">ddy</text>
+<text x="100" y="208" text-anchor="middle">옆 칸 − 나, 아래 칸 − 나</text>
+<line x1="186" y1="114" x2="246" y2="114" stroke="currentColor" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="216" y="104" text-anchor="middle">같은 평면</text>
+<text x="262" y="26" font-weight="600">표면 위: 위치 p</text>
+<polygon points="262,208 500,184 412,48" fill="#ff4a1c" fill-opacity=".1" stroke="currentColor" stroke-width="1.5"/>
+<polygon points="372,146 422,136 380,184" fill="#ff4a1c"/>
+<line x1="372" y1="146" x2="417" y2="137" stroke="currentColor" stroke-width="2" marker-end="url(#ah)"/>
+<line x1="372" y1="146" x2="379" y2="178" stroke="currentColor" stroke-width="2" marker-end="url(#ah)"/>
+<text x="428" y="134">ddx(p)</text>
+<text x="300" y="176">ddy(p)</text>
+<text x="352" y="140" text-anchor="end">p</text>
+<line x1="512" y1="114" x2="548" y2="114" stroke="currentColor" stroke-width="1.5" marker-end="url(#ah)"/>
+<text x="530" y="104" text-anchor="middle">UV로</text>
+<text x="562" y="26" font-weight="600">텍스처: uv</text>
+<g stroke="currentColor" fill="none"><rect x="562" y="44" width="170" height="170" stroke-width="1.5"/><path d="M604.5,44V214M647,44V214M689.5,44V214M562,86.5H732M562,129H732M562,171.5H732" stroke-width=".6" opacity=".5"/></g>
+<polygon points="612,150 660,138 618,190" fill="#ff4a1c"/>
+<line x1="612" y1="150" x2="655" y2="139" stroke="currentColor" stroke-width="2" marker-end="url(#ah)"/>
+<line x1="612" y1="150" x2="617" y2="184" stroke="currentColor" stroke-width="2" marker-end="url(#ah)"/>
+<text x="664" y="134">ddx(uv)</text>
+<text x="626" y="206">ddy(uv)</text>
+</g>
+</svg>
+</div>
+<figcaption>같은 쿼드의 이웃 픽셀 세 개는 같은 삼각형 평면 위에 있어. 그래서 표면 위 초미니 삼각형 하나와 그 UV가 공짜로 생겨: 위치 변 두 개 ddx(p), ddy(p), UV 변 두 개 ddx(uv), ddy(uv).</figcaption>
+</figure>
+<div class="cmp">
+<div>
+<h3>버텍스 탄젠트 (전처리)</h3>
+<pre class="m">E₁ = p₁ − p₀    Δuv₁ = uv₁ − uv₀
+E₂ = p₂ − p₀    Δuv₂ = uv₂ − uv₀
+
+E₁ = T·Δu₁ + B·Δv₁
+E₂ = T·Δu₂ + B·Δv₂</pre>
+<p>삼각형의 진짜 변. 메시 로딩할 때 한 번 풀어서 버텍스에 저장.</p>
+</div>
+<div>
+<h3>픽셀 셰이더 (ddx/ddy)</h3>
+<pre class="m">dp₁ = ddx(p)    duv₁ = ddx(uv)
+dp₂ = ddy(p)    duv₂ = ddy(uv)
+
+dp₁ = T·du₁ + B·dv₁
+dp₂ = T·du₂ + B·dv₂</pre>
+<p>픽셀 한 칸짜리 변. 매 픽셀 공짜로 생김. 식은 글자 하나 안 바뀜.</p>
+</div>
+</div>
+<div class="cols">
+<div class="txt">
+<h3>근사가 아니라 정확한 이유</h3>
+<ul class="why">
+<li>삼각형 안에서 p와 uv는 둘 다 원근 보정 보간이라 평면 위에서 선형이야. 그래서 p는 uv의 1차(아핀) 함수고, 아무 두 점 차이든 Δp = T·Δu + B·Δv가 딱 맞아. 미분이 아니라 유한 차분인데도 오차가 0이고, 픽셀이 커도 상관없어. coarse든 fine이든 마찬가지.</li>
+<li>쿼드가 삼각형 밖으로 삐져나가도 그 레인(헬퍼 레인)은 같은 삼각형의 평면과 UV를 외삽한 값이라 식이 그대로 맞아.</li>
+</ul>
+</div>
+<div class="txt">
+<h3>ddx(p)는 변하는데 T, B는 안 변한다</h3>
+<p>원근 때문에 멀리 있는 픽셀일수록 ddx(p)가 길어져. 근데 ddx(uv)도 같은 비율로 커지니까, 둘의 비율인 T, B는 삼각형 안에서 상수야. 맨 위 데모에서 마우스를 움직이면서 숫자로 확인해 봐.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band sec" id="solve">
+<div class="wrap">
+<h2>푸는 법은 두 가지: UV 쪽을 뒤집거나, 위치 쪽을 뒤집거나</h2>
+<p class="txt">두 식을 행렬로 쓰면 이래. 열 벡터를 옆으로 붙인 거야.</p>
+<pre class="m">[dp₁ dp₂] = [T B] · M          M = | du₁  du₂ |
+                                   | dv₁  dv₂ |</pre>
+<div class="cols" style="margin-top:20px">
+<div class="txt">
+<h3>풀이 1. M을 뒤집는다 → 진짜 탄젠트 ∂p/∂u</h3>
+<p>[T B] = [dp₁ dp₂]·M⁻¹. 버텍스에서 하던 거랑 똑같고 결과도 같아. UV 행렬식으로 나누니까 ddy가 위쪽이든 아래쪽이든(dp₂, duv₂가 같이 뒤집히니까) 결과가 안 변해. 대신 마지막에 N 기준으로 직교화는 따로 해야 해.</p>
+<pre class="m"><code>float3 dp1 = ddx(p),   dp2 = ddy(p);
+float2 duv1 = ddx(uv), duv2 = ddy(uv);
+float  det = duv1.x*duv2.y - duv2.x*duv1.y;
+float3 T = (dp1*duv2.y - dp2*duv1.y) / det; // ∂p/∂u
+float3 B = (dp2*duv1.x - dp1*duv2.x) / det; // ∂p/∂v
+// 이후 N 기준 그람-슈미트 + 정규화</code></pre>
+</div>
+<div class="txt">
+<h3>풀이 2. 위치 쪽을 뒤집는다 → 기울기 ∇u (Schüler)</h3>
+<p>질문을 뒤집는 거야. “u를 1 늘리면 어디로 가나”(∂p/∂u) 대신 “어느 쪽으로 가야 u가 늘어나나”, 즉 u의 기울기 ∇u를 구해. 조건은 세 줄:</p>
+<pre class="m">∇u·dp₁ = du₁
+∇u·dp₂ = du₂
+∇u·N   = 0</pre>
+<p>행이 dp₁, dp₂, N인 3×3 연립방정식이야. 3×3 역행렬은 크로스곱으로 바로 나오지 (열 = 크로스곱 / 행렬식):</p>
+<pre class="m">D  = dp₁·(dp₂×N)
+∇u = ( du₁·(dp₂×N) + du₂·(N×dp₁) ) / D
+∇v = ( dv₁·(dp₂×N) + dv₂·(N×dp₁) ) / D</pre>
+<p>코드의 <code>dp2perp = cross(dp2, N)</code>, <code>dp1perp = cross(N, dp1)</code>이 바로 이거야. N을 세 번째 식으로 넣었으니 결과는 항상 N에 수직이라, 보간된 버텍스 노멀이 면 노멀이랑 살짝 달라도 알아서 맞춰져.</p>
+</div>
+</div>
+<div class="wd">
+<canvas id="wc" role="img" aria-label="표면 평면 위의 dp1, dp2와 그에 수직인 크로스곱 벡터, 그리고 u 등고선과 기울기 ∇u. 화살표 끝을 끌어 바꿀 수 있다."></canvas>
+<div class="ctl">
+<div class="row">
+<label class="rg">du₁ = ddx(u) <input type="range" id="cdu1" min="-1" max="1" step="0.01"><output id="cdu1o"></output></label>
+<label class="rg">du₂ = ddy(u) <input type="range" id="cdu2" min="-1" max="1" step="0.01"><output id="cdu2o"></output></label>
+</div>
+</div>
+<div class="under">
+<p class="note">dp₁, dp₂ 끝을 끌어봐. N은 화면 밖으로 나오는 방향이야. 점선 dp₂×N은 dp₂에 수직이라 dp₂ 성분은 못 보는 자야: dp₂랑 내적하면 0, dp₁이랑 내적하면 평행사변형 넓이 D. 이 자 두 개를 du₁, du₂로 섞으면 ∇u가 나오고, ∇u는 주황 등고선(u가 일정한 선)에 수직이야. dp₁ 끝은 정확히 u = du₁ 선 위에, dp₂ 끝은 u = du₂ 선 위에 걸려.</p>
+<div class="ro" style="margin:0">
+<div><b>dp₁·(dp₂×N)</b><span id="c1"></span></div>
+<div><b>dp₂·(dp₂×N)</b><span id="c2"></span></div>
+<div><b>dp₂·(N×dp₁)</b><span id="c3"></span></div>
+<div><b>dp₁·(N×dp₁)</b><span id="c4"></span></div>
+<div class="hl"><b>∇u</b><span id="c5"></span></div>
+<div><b>검산</b><span id="c6"></span></div>
+</div>
+</div>
+</div>
+<p class="txt" style="margin-top:22px">Schüler 코드는 /D를 안 해. 어차피 마지막에 정규화할 거니까. 그런데 그러면 D의 <b>부호</b>가 T, B에 그대로 남아. 아래 함정 2번이 이거고, 맨 위 데모의 “D 부호 무시”가 그 결과야.</p>
+</div>
+</section>
+
+<section class="band sec" id="cot">
+<div class="wrap">
+<h2>노멀맵 xy엔 ∂p/∂u 말고 ∇u를 곱하는 게 맞다</h2>
+<div class="cols">
+<div class="txt">
+<p>UV에 전단이 없으면 ∂p/∂u와 ∇u는 방향이 같고 크기만 역수 관계야. 정규화하면 똑같으니 보통은 차이를 못 느껴. 기울어진 UV에서만 갈라져: ∂p/∂u는 v 등고선을 따라가고, ∇u는 u 등고선에 수직이야.</p>
+<p><button id="gocot" type="button">위 UV 그림에서 “기울임”으로 비교하기</button></p>
+<p>어느 쪽이 맞냐면, 노멀맵이 높이맵 h(u, v)에서 나왔다고 생각해 봐. 표면 위 높이의 기울기는 체인룰로 ∇h = h_u·∇u + h_v·∇v고, 노멀은 N − ∇h 쪽이야. 탄젠트 공간 노멀은 대략 (−h_u, −h_v, 1)이니까 결국 x, y에 곱해야 하는 축이 처음부터 ∇u, ∇v였던 거지.</p>
+</div>
+<div class="txt">
+<pre class="m">n ∝ N − ∇h
+∇h = h_u·∇u + h_v·∇v      (체인룰)
+노멀맵 ≈ (−h_u, −h_v, 1)
+⇒ n = x·∇u + y·∇v + z·N
+
+[∇u ∇v] = [∂p/∂u ∂p/∂v]⁻ᵀ</pre>
+<p>마지막 줄이 핵심이야. 노멀 변환에 역전치 행렬 쓰는 거랑 같은 이유고, 그래서 이 프레임 이름이 cotangent frame이야.</p>
+<p>크기 얘기: ∇u의 길이는 “UV 1당 월드 길이”의 역수라 텍스처 스케일 따라 막 변해. Schüler는 max(|T|, |B|)로 나눠서 전체 스케일은 지우고 T:B 비율만 남겼어. 한쪽으로 늘어난 텍스처면 그 방향 범프가 완만해지는 게 물리적으로 맞거든.</p>
+<p class="note">실전 메모: 노멀맵을 MikkTSpace 같은 정규직교 탄젠트 기준으로 구웠다면 엄밀한 정답은 그 베이커 프레임이야. 위 얘기는 수학적으로 일관된 쪽 얘기고.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band sec" id="code">
+<div class="wrap">
+<h2>붙여 쓰는 코드</h2>
+<p class="txt">p는 N이랑 같은 공간이면 월드든 뷰든 상관없어. 상수만큼 차이 나는 값은 미분하면 똑같으니까, 카메라 기준 위치(−V)를 넣는 게 정밀도에도 좋아. 원본 대비 바뀐 건 D 부호를 살리는 한 줄뿐이야.</p>
+<div class="code">
+<div class="hd"><b>HLSL</b><button type="button" data-copy="#hlsl">복사</button></div>
+<pre id="hlsl"><code>// N  : 보간된 버텍스 노멀 (정규화, p와 같은 공간)
+// p  : 위치 (월드든 뷰든 N과 같은 공간. 카메라 기준 위치 추천)
+// uv : 노멀맵 UV
+float3x3 CotangentFrame(float3 N, float3 p, float2 uv)
+{
+    // 픽셀 한 칸짜리 '변' 두 개: 위치 쪽, UV 쪽
+    float3 dp1  = ddx(p);
+    float3 dp2  = ddy(p);
+    float2 duv1 = ddx(uv);
+    float2 duv2 = ddy(uv);
+
+    // [dp1; dp2; N] 역행렬의 앞 두 열 × D  (3×3 역행렬 = 크로스곱 / det)
+    float3 dp2perp = cross(dp2, N);
+    float3 dp1perp = cross(N, dp1);
+
+    // T = ∇u·D,  B = ∇v·D
+    float3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    float3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+
+    // /D는 생략하지만 부호는 살린다. D = dot(dp1, dp2perp)
+    float s = dot(dp1, dp2perp) &lt; 0.0 ? -1.0 : 1.0;
+
+    // 스케일 불변: 긴 쪽 기준 정규화 (UV가 늘어난 비율은 유지)
+    float invmax = s * rsqrt(max(max(dot(T, T), dot(B, B)), 1e-30));
+    return float3x3(T * invmax, B * invmax, N);   // 행 = T, B, N
+}
+
+// nTS: 노멀맵에서 읽은 탄젠트 공간 노멀 (-1..1)
+float3 PerturbNormal(float3 N, float3 p, float2 uv, float3 nTS)
+{
+    float3x3 TBN = CotangentFrame(normalize(N), p, uv);
+    return normalize(mul(nTS, TBN));   // = nTS.x*T + nTS.y*B + nTS.z*N
+}</code></pre>
+</div>
+<div class="code">
+<div class="hd"><b>GLSL</b><button type="button" data-copy="#glsl">복사</button></div>
+<pre id="glsl"><code>// Christian Schüler, "Followup: Normal Mapping Without Precomputed Tangents"
+// + D 부호 보정 한 줄
+mat3 cotangent_frame(vec3 N, vec3 p, vec2 uv)
+{
+    vec3 dp1  = dFdx(p);
+    vec3 dp2  = dFdy(p);
+    vec2 duv1 = dFdx(uv);
+    vec2 duv2 = dFdy(uv);
+
+    vec3 dp2perp = cross(dp2, N);
+    vec3 dp1perp = cross(N, dp1);
+    vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+
+    float s = dot(dp1, dp2perp) &lt; 0.0 ? -1.0 : 1.0;
+    float invmax = s * inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-30));
+    return mat3(T * invmax, B * invmax, N);       // 열 = T, B, N
+}
+
+// V = 표면에서 눈 쪽 벡터. 위치 대신 -V를 넣어도 미분값은 같다
+vec3 perturb_normal(vec3 N, vec3 V, vec2 uv, vec3 nTS)
+{
+    mat3 TBN = cotangent_frame(normalize(N), -V, uv);
+    return normalize(TBN * nTS);
+}</code></pre>
+</div>
+</div>
+</section>
+
+<section class="band sec" id="traps">
+<div class="wrap">
+<h2>실전 함정 7개</h2>
+<ul class="traps">
+<li><b>분기 안에서 ddx 금지</b>쿼드 4레인이 같이 돌아야 값이 의미가 있어. 갈라지는 if나 discard 안쪽에서 부르면 결과가 정의되지 않아. 프레임은 셰이더 위쪽, 분기 바깥에서 미리 구해 둬.</li>
+<li><b>D 부호</b>크로스곱 버전은 /D를 빼서 D의 부호가 남아. GL(dFdy 위쪽)에 오른손 좌표계면 양수지만, ddy가 아래쪽인 D3D에 오른손 좌표계를 쓰거나 렌더타깃을 y로 뒤집는 식이면 음수가 돼. 그러면 T, B가 같이 뒤집혀서 범프가 파여 보여. 부호 한 줄 곱하면 어떤 컨벤션이든 안전해.</li>
+<li><b>삼각형마다 상수</b>T, B가 면 단위라 삼각형 경계에서 살짝 끊겨. N은 보간된 버텍스 노멀이라 매끈하고, 크로스곱이 결과를 N에 수직으로 맞춰주니까 보통은 티가 안 나. 저폴리 곡면에 센 노멀맵이면 보일 수 있어.</li>
+<li><b>베이크한 프레임과 다름</b>하드서피스 베이크는 보통 버텍스별로 평균 내고 직교화한 MikkTSpace 프레임 기준이야. 픽셀 단위로 똑같이 재현해야 하면 버텍스 탄젠트(MikkTSpace)를 써. 디테일 노멀, 타일링, 데칼, 트라이플래너, 프로시저럴이나 복셀 메시엔 ddx 방식이 딱이고.</li>
+<li><b>UV 퇴화</b>삼각형 UV가 한 점이나 한 줄로 뭉개지면 T, B가 0이 돼서 정규화에서 NaN이 나와. 위 코드처럼 분모에 아주 작은 값을 max로 걸어 둬.</li>
+<li><b>정밀도</b>월드 좌표가 크면 이웃 픽셀 위치 차이가 float 오차에 묻혀. 카메라 기준 위치(−V)를 넣으면 해결돼.</li>
+<li><b>그린 채널 컨벤션</b>DX(Y−)/GL(Y+) 노멀맵 컨벤션 맞추는 건 버텍스 탄젠트 때랑 똑같아. B = ∇v는 메시의 실제 v 방향을 따라가니까, 텍스처가 그 v 방향 기준으로 구워졌는지만 맞추면 돼.</li>
+</ul>
+</div>
+</section>
+
+<footer class="band">
+<div class="wrap">
+<p>참고: Christian Schüler, “Followup: Normal Mapping Without Precomputed Tangents” (2013), <a href="http://www.thetenthplanet.de/archives/1180">thetenthplanet.de/archives/1180</a>. 높이맵 기울기 쪽으로 더 일반화한 건 Morten Mikkelsen, “Bump Mapping Unparametrized Surfaces on the GPU” (2010).</p>
+</div>
+</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const nrm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l]};
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const f=(x,d=3)=>{const r=Math.abs(x)<.5*10**-d?0:x;return (r<0?'−':' ')+Math.abs(r).toFixed(d)};
+const fv=(v,d=3)=>'('+v.map(x=>f(x,d)).join(', ')+')';
+const fe=x=>(x<0?'−':'')+Math.abs(x).toExponential(2).replace('e-','e−');
+const FONT='"Instrument Sans","Noto Sans KR",sans-serif',DARK='#151210';
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- colours & drawing helpers ---------- */
+const probe=document.createElement('i');probe.hidden=true;document.body.append(probe);
+const C={};
+function readColors(){for(const k of['bg','ink','mute','line','plate','t','b','n','ver']){probe.style.color=`var(--${k})`;C[k]=getComputedStyle(probe).color}}
+function rgbOf(s){const m=(s.match(/[\d.]+/g)||['0','0','0']).map(Number);return s.startsWith('color(')?m.slice(0,3).map(x=>Math.round(x*255)):m.slice(0,3)}
+function withA(c,a){const v=rgbOf(c);return `rgba(${v[0]},${v[1]},${v[2]},${a})`}
+function fit(cv,h){const dpr=Math.min(window.devicePixelRatio||1,2),w=cv.clientWidth||300;
+ cv.style.height=h+'px';cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+ const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);return {g,w,h}}
+function label(g,txt,x,y,color,o={}){const {align='left',size=14,weight=600,halo=C.bg}=o;
+ g.font=`${weight} ${size}px ${FONT}`;g.textAlign=align;g.textBaseline='middle';
+ if(halo){g.lineWidth=4;g.lineJoin='round';g.strokeStyle=halo;g.strokeText(txt,x,y)}
+ g.fillStyle=color;g.fillText(txt,x,y)}
+function arrow(g,x0,y0,x1,y1,color,w=2.5,dash=null,halo=null){
+ const dx=x1-x0,dy=y1-y0,L=Math.hypot(dx,dy);if(L<2)return;
+ const ux=dx/L,uy=dy/L,hl=Math.min(7+w*2.2,L*.45),hw=hl*.5;
+ const draw=(col,lw)=>{g.strokeStyle=g.fillStyle=col;g.lineWidth=lw;g.lineCap='round';g.lineJoin='round';
+  g.setLineDash(dash||[]);g.beginPath();g.moveTo(x0,y0);g.lineTo(x1-ux*hl*.7,y1-uy*hl*.7);g.stroke();g.setLineDash([]);
+  g.beginPath();g.moveTo(x1,y1);g.lineTo(x1-ux*hl-uy*hw,y1-uy*hl+ux*hw);g.lineTo(x1-ux*hl+uy*hw,y1-uy*hl-ux*hw);g.closePath();g.fill();
+  if(lw>w)g.stroke()};
+ g.save();if(halo)draw(halo,w+3);draw(color,w);g.restore()}
+function arrowL(g,x0,y0,x1,y1,color,txt,w=2.5,dash=null,off=14,halo=null){
+ arrow(g,x0,y0,x1,y1,color,w,dash,halo);if(!txt)return;
+ const dx=x1-x0,dy=y1-y0,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;
+ label(g,txt,x1+ux*off,y1+uy*off,color,{align:Math.abs(ux)<.4?'center':ux>0?'left':'right',halo:halo||C.bg})}
+function poly(g,pts){g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath()}
+const cent=p=>[(p[0][0]+p[1][0]+p[2][0])/3,(p[0][1]+p[1][1]+p[2][1])/3];
+function set(id,t){const e=document.getElementById(id);if(e)e.textContent=t}
+
+/* ---------- hero: software rasterizer with 2x2 quads ---------- */
+const VERTS=[[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,1]],TRIS=[[0,1,2],[0,2,3]];
+const PRE={base:[[0,3],[3,3],[3,0],[0,0]],rot:[[3,3],[3,0],[0,0],[0,3]],mir:[[3,3],[0,3],[0,0],[3,0]],
+ skew:[[2,3],[5,3],[3,0],[0,0]],str:[[0,1.5],[5,1.5],[5,0],[0,0]],twist:[[0,3],[3,3],[4.4,1.3],[0,0]]};
+const LIGHT=nrm([-.55,.7,-.45]),NUP=[0,1,0],LANES=['왼쪽 위','오른쪽 위','왼쪽 아래','오른쪽 아래'];
+const HT='#ff4a1c',HB='#0b8f43',HN='#1f5cff';
+const H={yaw:24,pitch:36,s:8,pre:'base',mode:'ok',pick:null,info:null};
+const hc=$('#hero'),hu=$('#uvin'),cache=document.createElement('canvas');
+let HG=null,K=null,NX=0,NY=0,TR=[];
+
+function cam(W,Hh){const y=H.yaw*Math.PI/180,p=H.pitch*Math.PI/180,d=2.6;
+ const eye=[d*Math.cos(p)*Math.sin(y),d*Math.sin(p),d*Math.cos(p)*Math.cos(y)];
+ const fw=nrm(mul(eye,-1)),r=nrm(cross(fw,[0,1,0])),u=cross(r,fw),ty=Math.tan(24*Math.PI/180);
+ return {eye,fw,r,u,ty,tx:ty*W/Hh,W,H:Hh}}
+function ray(x,y){const nx=x/K.W*2-1,ny=1-y/K.H*2;return add(K.fw,add(mul(K.r,nx*K.tx),mul(K.u,ny*K.ty)))}
+function hit(x,y){const d=ray(x,y);if(d[1]>-1e-6)return null;return add(K.eye,mul(d,-K.eye[1]/d[1]))}
+function proj(q){const rel=sub(q,K.eye),z=dot(rel,K.fw);if(z<.05)return null;
+ return [(dot(rel,K.r)/(z*K.tx)+1)/2*K.W,(1-dot(rel,K.u)/(z*K.ty))/2*K.H]}
+function makeTris(){const uv=PRE[H.pre];return TRIS.map(([a,b,c],i)=>{const A=VERTS[a],B=VERTS[b],Cc=VERTS[c];
+ const e1x=B[0]-A[0],e1z=B[2]-A[2],e2x=Cc[0]-A[0],e2z=Cc[2]-A[2];
+ return {i,A,e1x,e1z,e2x,e2z,det:e1x*e2z-e2x*e1z,ua:uv[a],ub:uv[b],uc:uv[c]}})}
+function bary(t,p){const px=p[0]-t.A[0],pz=p[2]-t.A[2],w1=(px*t.e2z-t.e2x*pz)/t.det,w2=(t.e1x*pz-px*t.e1z)/t.det;return [1-w1-w2,w1,w2]}
+const inside=b=>b[0]>=-1e-9&&b[1]>=-1e-9&&b[2]>=-1e-9;
+const uvAt=(t,b)=>[b[0]*t.ua[0]+b[1]*t.ub[0]+b[2]*t.uc[0],b[0]*t.ua[1]+b[1]*t.ub[1]+b[2]*t.uc[1]];
+function nmap(u,v){const cx=u-Math.floor(u)-.5,cy=v-Math.floor(v)-.5,r=Math.hypot(cx,cy),R=.38;
+ if(r>=R||r<1e-6)return [0,0,1];
+ const k=-.95*Math.sin(Math.PI*r/R)/r,hx=k*cx,hy=k*cy,l=Math.hypot(hx,hy,1);return [-hx/l,-hy/l,1/l]}
+function albedo(u,v){const a=u-Math.floor(u),b=v-Math.floor(v);
+ return ((a>.07&&a<.15&&b>.07&&b<.33)||(b>.07&&b<.15&&a>.07&&a<.25))?[1,.29,.11]:[.92,.9,.87]}
+function frame(ps,uvs){
+ const dp1=sub(ps[1],ps[0]),dp2=sub(ps[2],ps[0]);
+ const du1=uvs[1][0]-uvs[0][0],dv1=uvs[1][1]-uvs[0][1],du2=uvs[2][0]-uvs[0][0],dv2=uvs[2][1]-uvs[0][1];
+ const N=NUP,a=cross(dp2,N),b=cross(N,dp1),D=dot(dp1,a);
+ let T,B;
+ if(H.mode==='fix'){T=[1,0,0];B=[0,0,-1]}
+ else{T=add(mul(a,du1),mul(b,du2));B=add(mul(a,dv1),mul(b,dv2));
+  const s=(H.mode==='ok'&&D<0?-1:1)/Math.sqrt(Math.max(dot(T,T),dot(B,B),1e-30));T=mul(T,s);B=mul(B,s)}
+ return {T,B,N,dp1,dp2,du1,dv1,du2,dv2,D}}
+function shade(D,k,p,uv,F){
+ const t=nmap(uv[0],uv[1]),n=nrm(add(add(mul(F.T,t[0]),mul(F.B,t[1])),mul(F.N,t[2])));
+ const V=nrm(sub(K.eye,p)),h=nrm(add(LIGHT,V)),df=Math.max(0,dot(n,LIGHT)),sp=Math.max(0,dot(n,h))**60*.45;
+ const al=albedo(uv[0],uv[1]),l=.18+.82*df;
+ for(let c=0;c<3;c++)D[k*4+c]=clamp((al[c]*l+sp)*255,0,255)}
+function heroRender(){
+ const W=hc.clientWidth||600,Hh=Math.round(clamp(W*.64,280,600));
+ HG=fit(hc,Hh);
+ const s=H.s;NX=2*Math.ceil(W/(2*s));NY=2*Math.ceil(Hh/(2*s));
+ K=cam(NX*s,NY*s);TR=makeTris();
+ cache.width=NX;cache.height=NY;
+ const cg=cache.getContext('2d'),img=cg.createImageData(NX,NY),D=img.data,bg=rgbOf(C.plate);
+ for(let k=0;k<NX*NY;k++){D[k*4]=bg[0];D[k*4+1]=bg[1];D[k*4+2]=bg[2];D[k*4+3]=255}
+ const P=new Array(NX*NY);
+ for(let j=0;j<NY;j++)for(let i=0;i<NX;i++)P[j*NX+i]=hit((i+.5)*s,(j+.5)*s);
+ for(let qj=0;qj<NY;qj+=2)for(let qi=0;qi<NX;qi+=2){
+  const id=[qj*NX+qi,qj*NX+qi+1,(qj+1)*NX+qi,(qj+1)*NX+qi+1],ps=id.map(k=>P[k]);
+  if(ps.some(p=>!p))continue;
+  for(const t of TR){
+   const bs=ps.map(p=>bary(t,p)),cov=bs.map(inside);if(!cov.some(Boolean))continue;
+   const uvs=bs.map(b=>uvAt(t,b)),F=frame(ps,uvs);   // 헬퍼 레인 포함 4개 모두로 미분
+   for(let k=0;k<4;k++)if(cov[k])shade(D,id[k],ps[k],uvs[k],F)}}
+ cg.putImageData(img,0,0);
+ if(!H.pick){const q=proj([.3,0,.25]);if(q)H.pick=q}}
+function pickInfo(){
+ if(!H.pick||!K)return null;
+ const s=H.s,i=clamp(Math.floor(H.pick[0]/s),0,NX-1),j=clamp(Math.floor(H.pick[1]/s),0,NY-1);
+ const qi=i-(i%2),qj=j-(j%2),lane=(i-qi)+2*(j-qj),base={i,j,qi,qj,lane,miss:true};
+ const ps=[[qi,qj],[qi+1,qj],[qi,qj+1],[qi+1,qj+1]].map(([a,b])=>hit((a+.5)*s,(b+.5)*s));
+ if(ps.some(p=>!p))return base;
+ const t=TR.find(tr=>inside(bary(tr,ps[lane])));if(!t)return base;
+ const uvs=ps.map(p=>uvAt(t,bary(t,p))),F=frame(ps,uvs),det=F.du1*F.dv2-F.du2*F.dv1;
+ const Tt=mul(sub(mul(F.dp1,F.dv2),mul(F.dp2,F.dv1)),1/det),Bt=mul(sub(mul(F.dp2,F.du1),mul(F.dp1,F.du2)),1/det);
+ return {i,j,qi,qj,lane,tri:t.i,p:ps[lane],uvs,F,Tt,Bt,miss:false}}
+function heroOverlay(){
+ if(!HG)return;const {g,w,h}=HG,s=H.s;
+ g.clearRect(0,0,w,h);g.imageSmoothingEnabled=false;g.drawImage(cache,0,0,NX*s,NY*s);
+ if(s>=6){g.lineWidth=1;
+  g.strokeStyle=withA(C.ink,.06);g.beginPath();
+  for(let i=1;i<NX;i+=2){g.moveTo(i*s+.5,0);g.lineTo(i*s+.5,h)}for(let j=1;j<NY;j+=2){g.moveTo(0,j*s+.5);g.lineTo(w,j*s+.5)}g.stroke();
+  g.strokeStyle=withA(C.ink,.16);g.beginPath();
+  for(let i=0;i<=NX;i+=2){g.moveTo(i*s+.5,0);g.lineTo(i*s+.5,h)}for(let j=0;j<=NY;j+=2){g.moveTo(0,j*s+.5);g.lineTo(w,j*s+.5)}g.stroke()}
+ const pv=VERTS.map(proj);
+ if(pv.every(Boolean)){g.strokeStyle=withA(DARK,.5);g.lineWidth=1.5;g.beginPath();
+  [[0,1],[1,2],[2,3],[3,0],[0,2]].forEach(([a,b])=>{g.moveTo(pv[a][0],pv[a][1]);g.lineTo(pv[b][0],pv[b][1])});g.stroke()}
+ const I=H.info;if(!I)return;
+ g.fillStyle='rgba(20,12,9,.3)';g.fillRect(I.i*s,I.j*s,s,s);
+ g.lineWidth=5;g.strokeStyle='#fff';g.strokeRect(I.qi*s,I.qj*s,2*s,2*s);
+ g.lineWidth=2.5;g.strokeStyle=DARK;g.strokeRect(I.qi*s,I.qj*s,2*s,2*s);
+ if(I.miss)return;
+ if(s>=8){const cx=(I.qi+.5)*s,cy=(I.qj+.5)*s;
+  arrow(g,cx,cy,cx+s,cy,DARK,2,null,'#fff');arrow(g,cx,cy,cx,cy+s,DARK,2,null,'#fff')}
+ const o=proj(I.p);if(!o)return;
+ for(const [v,col,t] of [[I.F.N,HN,'N'],[I.F.B,HB,'B'],[I.F.T,HT,'T']]){
+  const e=proj(add(I.p,mul(v,.32)));if(e)arrowL(g,o[0],o[1],e[0],e[1],col,t,3.5,null,12,'#fff')}}
+function readout(){
+ const I=H.info,ids=['r1','r2','r3','r4','r5','r6','r7'];
+ if(!I){set('hwhere','');return}
+ if(I.miss){set('hwhere',`픽셀 (${I.i}, ${I.j}) · 쿼드 안 ${LANES[I.lane]} · 삼각형 밖이라 셰이딩 안 함`);ids.forEach(k=>set(k,'—'));return}
+ set('hwhere',`픽셀 (${I.i}, ${I.j}) · 쿼드 안 ${LANES[I.lane]} · 삼각형 ${I.tri+1}`);
+ const F=I.F;
+ set('r1',fv(F.dp1,4));set('r2',fv(F.dp2,4));set('r3',fv([F.du1,F.dv1],4));set('r4',fv([F.du2,F.dv2],4));
+ set('r5',fv(I.Tt,3));set('r6',fv(I.Bt,3));
+ set('r7',fe(F.D)+(F.D<0?'  음수: ddy가 아래쪽 + 오른손 좌표계라서. 부호 보정 필요':'  양수'))}
+function inset(){
+ const I=H.info,{g,w,h}=fit(hu,190);
+ g.fillStyle=C.plate;g.fillRect(0,0,w,h);
+ if(!I||I.miss){label(g,'표면 위 픽셀을 골라봐',w/2,h/2,C.mute,{align:'center',halo:null});return}
+ const u=I.uvs,l1=Math.hypot(u[1][0]-u[0][0],u[1][1]-u[0][1]),l2=Math.hypot(u[2][0]-u[0][0],u[2][1]-u[0][1]);
+ const span=clamp(Math.max(l1,l2)*9,.3,3),sc=h/span,cu=(u[0][0]+u[3][0])/2,cv=(u[0][1]+u[3][1])/2;
+ const X=a=>w/2+(a-cu)*sc,Y=b=>h/2-(b-cv)*sc;
+ const iw=Math.ceil(w/2),ih=Math.ceil(h/2),oc=document.createElement('canvas');oc.width=iw;oc.height=ih;
+ const og=oc.getContext('2d'),im=og.createImageData(iw,ih);
+ for(let y=0;y<ih;y++)for(let x=0;x<iw;x++){const n=nmap(cu+(x*2+1-w/2)/sc,cv-(y*2+1-h/2)/sc),k=(y*iw+x)*4;
+  im.data[k]=(n[0]*.5+.5)*255;im.data[k+1]=(n[1]*.5+.5)*255;im.data[k+2]=(n[2]*.5+.5)*255;im.data[k+3]=255}
+ og.putImageData(im,0,0);g.imageSmoothingEnabled=true;g.drawImage(oc,0,0,iw*2,ih*2);
+ const t=TR[I.tri];g.strokeStyle='rgba(20,12,9,.55)';g.lineWidth=1.5;
+ poly(g,[t.ua,t.ub,t.uc].map(q=>[X(q[0]),Y(q[1])]));g.stroke();
+ g.fillStyle='rgba(20,12,9,.2)';poly(g,[0,1,3,2].map(k=>[X(u[k][0]),Y(u[k][1])]));g.fill();
+ const o=[X(u[0][0]),Y(u[0][1])];
+ arrowL(g,o[0],o[1],X(u[1][0]),Y(u[1][1]),DARK,'ddx(uv)',2.5,null,12,'#fff');
+ arrowL(g,o[0],o[1],X(u[2][0]),Y(u[2][1]),DARK,'ddy(uv)',2.5,null,12,'#fff');
+ label(g,'UV 공간 확대 (노멀맵 텍셀 색) · u→ v↑',10,14,DARK,{size:13,halo:'#fff'})}
+
+/* ---------- widget A: UV <-> surface ---------- */
+const APRE={base:[[.12,.12],[.88,.12],[.12,.88]],rot:[[.88,.12],[.88,.88],[.12,.12]],mir:[[.88,.12],[.12,.12],[.88,.88]],
+ skew:[[.12,.12],[.88,.12],[.62,.88]],str:[[.12,.12],[.88,.12],[.12,.42]]};
+const A={uv:[[.12,.14],[.88,.22],[.26,.88]],p:[[-.85,-.7],[.9,-.45],[-.4,.88]],cot:false,pre:null,drag:null};
+const ac=$('#wa');let AM=null;
+function mk(r,lo,hi){const pad=36,size=Math.min(r.w,r.h)-pad*2,sc=size/(hi-lo),ox=r.x+(r.w-size)/2,oy=r.y+(r.h-size)/2+8;
+ return {to:q=>[ox+(q[0]-lo)*sc,oy+size-(q[1]-lo)*sc],from:(x,y)=>[lo+(x-ox)/sc,lo+(oy+size-y)/sc]}}
+function iso(g,m,tf,clip,us,vs){
+ const ua=Math.min(...us),ub=Math.max(...us),va=Math.min(...vs),vb=Math.max(...vs);
+ g.save();poly(g,clip);g.clip();g.lineWidth=1.2;
+ g.strokeStyle=withA(C.t,.55);g.beginPath();
+ for(let k=Math.ceil(ua*10);k<=Math.floor(ub*10);k++){const a=m.to(tf(k/10,va-.2)),b=m.to(tf(k/10,vb+.2));g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1])}g.stroke();
+ g.strokeStyle=withA(C.b,.55);g.beginPath();
+ for(let k=Math.ceil(va*10);k<=Math.floor(vb*10);k++){const a=m.to(tf(ua-.2,k/10)),b=m.to(tf(ub+.2,k/10));g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1])}g.stroke();
+ g.restore()}
+function edgeLab(g,a,b,c,txt){const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;let nx=-(b[1]-a[1]),ny=b[0]-a[0];const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;
+ if((mx-c[0])*nx+(my-c[1])*ny<0){nx=-nx;ny=-ny}label(g,txt,mx+nx*16,my+ny*16,C.ink,{align:'center'})}
+function handle(g,s,c,txt){g.fillStyle=C.bg;g.strokeStyle=C.ink;g.lineWidth=2;g.beginPath();g.arc(s[0],s[1],7,0,7);g.fill();g.stroke();
+ if(txt){let dx=s[0]-c[0],dy=s[1]-c[1];const l=Math.hypot(dx,dy)||1;label(g,txt,s[0]+dx/l*20,s[1]+dy/l*20,C.mute,{align:'center',size:13})}}
+function aDraw(){
+ const W=ac.clientWidth||600,side=W>=640,ph=Math.round(side?Math.min(W/2,440):Math.min(W,420)),Hh=side?ph:ph*2;
+ const {g}=fit(ac,Hh);
+ const R=side?[{x:0,y:0,w:W/2,h:ph},{x:W/2,y:0,w:W/2,h:ph}]:[{x:0,y:0,w:W,h:ph},{x:0,y:ph,w:W,h:ph}];
+ AM=[mk(R[0],-.15,1.15),mk(R[1],-1.25,1.25)];const [m0,m1]=AM;
+ g.fillStyle=C.plate;g.fillRect(0,0,W,Hh);
+ g.strokeStyle=C.line;g.lineWidth=2;g.beginPath();if(side){g.moveTo(W/2,0);g.lineTo(W/2,Hh)}else{g.moveTo(0,ph);g.lineTo(W,ph)}g.stroke();
+ label(g,'UV 공간 (텍스처)',R[0].x+14,R[0].y+20,C.mute,{halo:null});
+ label(g,'표면 (삼각형 평면)',R[1].x+14,R[1].y+20,C.mute,{halo:null});
+ const q0=m0.to([0,0]),q1=m0.to([1,1]);
+ g.strokeStyle=withA(C.ink,.3);g.lineWidth=1;g.setLineDash([4,4]);g.strokeRect(q0[0],q1[1],q1[0]-q0[0],q0[1]-q1[1]);g.setLineDash([]);
+ label(g,'(0,0)',q0[0],q0[1]+14,C.mute,{align:'center',size:13,weight:400,halo:null});
+ label(g,'(1,1)',q1[0],q1[1]-12,C.mute,{align:'center',size:13,weight:400,halo:null});
+ const [u0,u1,u2]=A.uv,[p0,p1,p2]=A.p;
+ const d1=[u1[0]-u0[0],u1[1]-u0[1]],d2=[u2[0]-u0[0],u2[1]-u0[1]],E1=[p1[0]-p0[0],p1[1]-p0[1]],E2=[p2[0]-p0[0],p2[1]-p0[1]];
+ const det=d1[0]*d2[1]-d2[0]*d1[1],ok=Math.abs(det)>1e-4;
+ const T=ok?[(E1[0]*d2[1]-E2[0]*d1[1])/det,(E1[1]*d2[1]-E2[1]*d1[1])/det]:[0,0];
+ const B=ok?[(E2[0]*d1[0]-E1[0]*d2[0])/det,(E2[1]*d1[0]-E1[1]*d2[0])/det]:[0,0];
+ const map=(u,v)=>[p0[0]+T[0]*(u-u0[0])+B[0]*(v-u0[1]),p0[1]+T[1]*(u-u0[0])+B[1]*(v-u0[1])],idm=(u,v)=>[u,v];
+ const S0=A.uv.map(m0.to),S1=A.p.map(m1.to),c0=cent(S0),c1=cent(S1),us=A.uv.map(q=>q[0]),vs=A.uv.map(q=>q[1]);
+ for(const S of[S0,S1]){g.fillStyle=C.bg;poly(g,S);g.fill()}
+ iso(g,m0,idm,S0,us,vs);if(ok)iso(g,m1,map,S1,us,vs);
+ g.strokeStyle=C.ink;g.lineWidth=1.5;for(const S of[S0,S1]){g.beginPath();g.moveTo(S[1][0],S[1][1]);g.lineTo(S[2][0],S[2][1]);g.stroke()}
+ for(const S of[S0,S1]){arrow(g,S[0][0],S[0][1],S[1][0],S[1][1],C.ink,2.5);arrow(g,S[0][0],S[0][1],S[2][0],S[2][1],C.ink,2.5)}
+ edgeLab(g,S0[0],S0[1],c0,'Δuv₁');edgeLab(g,S0[0],S0[2],c0,'Δuv₂');edgeLab(g,S1[0],S1[1],c1,'E₁');edgeLab(g,S1[0],S1[2],c1,'E₂');
+ const k=clamp(Math.sqrt(Math.abs(det))/.75,.45,1),cu=(u0[0]+u1[0]+u2[0])/3,cv=(u0[1]+u1[1]+u2[1])/3;
+ const FG=[[[-.2,-.12],[-.2,.12],[-.07,.12]],[[-.2,0],[-.1,0]]];
+ g.strokeStyle=withA(C.ink,.42);g.lineWidth=4;g.lineCap='round';g.lineJoin='round';
+ for(const [m,tf] of (ok?[[m0,idm],[m1,map]]:[[m0,idm]]))for(const pl of FG){g.beginPath();pl.forEach((o,i)=>{const s=m.to(tf(cu+o[0]*k,cv+o[1]*k));i?g.lineTo(s[0],s[1]):g.moveTo(s[0],s[1])});g.stroke()}
+ const L=.2*k,o0=m0.to([cu,cv]),eu=m0.to([cu+L,cv]),ev=m0.to([cu,cv+L]);
+ arrowL(g,o0[0],o0[1],eu[0],eu[1],C.t,'u',3);arrowL(g,o0[0],o0[1],ev[0],ev[1],C.b,'v',3);
+ if(ok){const pc=map(cu,cv),o1=m1.to(pc),eT=m1.to(map(cu+L,cv)),eB=m1.to(map(cu,cv+L));
+  if(A.cot){const dJ=T[0]*B[1]-B[0]*T[1],gu=[B[1]/dJ,-B[0]/dJ],gv=[-T[1]/dJ,T[0]/dJ];
+   const lt=Math.hypot(T[0],T[1])*L,lb=Math.hypot(B[0],B[1])*L,nu=Math.hypot(gu[0],gu[1]),nv=Math.hypot(gv[0],gv[1]);
+   const a=m1.to([pc[0]+gu[0]/nu*lt,pc[1]+gu[1]/nu*lt]),b=m1.to([pc[0]+gv[0]/nv*lb,pc[1]+gv[1]/nv*lb]);
+   arrowL(g,o1[0],o1[1],a[0],a[1],C.t,'∇u',2.5,[6,5],34);arrowL(g,o1[0],o1[1],b[0],b[1],C.b,'∇v',2.5,[6,5],34)}
+  arrowL(g,o1[0],o1[1],eT[0],eT[1],C.t,'T',3.5);arrowL(g,o1[0],o1[1],eB[0],eB[1],C.b,'B',3.5)}
+ ['uv₀','uv₁','uv₂'].forEach((t,i)=>handle(g,S0[i],c0,t));['p₀','p₁','p₂'].forEach((t,i)=>handle(g,S1[i],c1,t));
+ if(!ok)label(g,'UV가 한 줄로 뭉개짐: det = 0이라 못 풂',R[1].x+R[1].w/2,R[1].y+R[1].h/2,C.t,{align:'center'});
+ set('a1',fv(d1,2)+' → '+fv(E1,2));set('a2',fv(d2,2)+' → '+fv(E2,2));
+ set('a3',f(det,3).trim()+(det<0?'  음수 = 미러 UV':''));set('a4',ok?fv(T,3):'—');set('a5',ok?fv(B,3):'—')}
+
+/* ---------- widget C: cross-product inverse ---------- */
+const W3={d1:[1.25,.3],d2:[.35,1.05],du1:.7,du2:.25,drag:null};
+const wc=$('#wc');let CM=null;
+function rightMark(g,O,a,b){const la=Math.hypot(a[0],a[1]),lb=Math.hypot(b[0],b[1]);if(la<1e-6||lb<1e-6)return;
+ const ua=[a[0]/la*10,-a[1]/la*10],ub=[b[0]/lb*10,-b[1]/lb*10];
+ g.strokeStyle=C.mute;g.lineWidth=1.2;g.beginPath();g.moveTo(O[0]+ua[0],O[1]+ua[1]);g.lineTo(O[0]+ua[0]+ub[0],O[1]+ua[1]+ub[1]);g.lineTo(O[0]+ub[0],O[1]+ub[1]);g.stroke()}
+function cDraw(){
+ const W=wc.clientWidth||600,Hh=Math.round(clamp(W*.52,300,430)),{g}=fit(wc,Hh);
+ g.fillStyle=C.plate;g.fillRect(0,0,W,Hh);
+ const sc=Math.min(W/4.4,Hh/2.9),ox=W*.42,oy=Hh*.64;
+ CM={to:q=>[ox+q[0]*sc,oy-q[1]*sc],from:(x,y)=>[(x-ox)/sc,(oy-y)/sc]};
+ const {d1,d2,du1,du2}=W3,p2=[d2[1],-d2[0]],p1=[-d1[1],d1[0]],D=d1[0]*d2[1]-d1[1]*d2[0];
+ const ok=Math.abs(D)>1e-4,gu=ok?[(du1*p2[0]+du2*p1[0])/D,(du1*p2[1]+du2*p1[1])/D]:[0,0],gl=Math.hypot(gu[0],gu[1]);
+ const O=CM.to([0,0]),dt=(a,b)=>a[0]*b[0]+a[1]*b[1];
+ if(ok&&gl>1e-6){const n=[gu[0]/gl,gu[1]/gl],tg=[-n[1],n[0]];
+  const ln=(c,col,lw,dash)=>{const b=[n[0]*c/gl,n[1]*c/gl],a=CM.to([b[0]-tg[0]*20,b[1]-tg[1]*20]),e=CM.to([b[0]+tg[0]*20,b[1]+tg[1]*20]);
+   g.save();g.strokeStyle=col;g.lineWidth=lw;if(dash)g.setLineDash(dash);g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(e[0],e[1]);g.stroke();g.restore()};
+  for(let k=-40;k<=40;k++)ln(k*.25,withA(C.t,.18),1);
+  ln(du1,withA(C.t,.8),1.6,[6,5]);ln(du2,withA(C.t,.8),1.6,[6,5])}
+ const P=[[0,0],d1,[d1[0]+d2[0],d1[1]+d2[1]],d2].map(CM.to);g.fillStyle=withA(C.ink,.07);poly(g,P);g.fill();
+ const pc=CM.to([(d1[0]+d2[0])/2,(d1[1]+d2[1])/2]);label(g,'넓이 D = '+f(D,2).trim(),pc[0],pc[1],C.mute,{align:'center',size:13});
+ rightMark(g,O,d2,p2);rightMark(g,O,d1,p1);
+ const P2=CM.to(p2),P1=CM.to(p1),D1=CM.to(d1),D2=CM.to(d2);
+ arrowL(g,O[0],O[1],P2[0],P2[1],C.mute,'dp₂×N',2,[5,5]);arrowL(g,O[0],O[1],P1[0],P1[1],C.mute,'N×dp₁',2,[5,5]);
+ arrowL(g,O[0],O[1],D1[0],D1[1],C.ink,'dp₁ = ddx(p)',3);arrowL(g,O[0],O[1],D2[0],D2[1],C.ink,'dp₂ = ddy(p)',3);
+ if(ok){const G=CM.to(gu);arrowL(g,O[0],O[1],G[0],G[1],C.t,'∇u',3.5)}
+ g.strokeStyle=C.n;g.lineWidth=2;g.beginPath();g.arc(O[0],O[1],9,0,7);g.stroke();g.fillStyle=C.n;g.beginPath();g.arc(O[0],O[1],2.5,0,7);g.fill();
+ label(g,'N (화면 밖)',O[0]-14,O[1]+20,C.n,{align:'right',size:13});
+ handle(g,D1,O,'');handle(g,D2,O,'');
+ set('c1',f(dt(d1,p2))+'  = D');set('c2',f(dt(d2,p2))+'  수직이라 0');set('c3',f(dt(d2,p1))+'  = D');set('c4',f(dt(d1,p1))+'  수직이라 0');
+ set('c5',ok?fv(gu,3)+'  = (du₁·dp₂×N + du₂·N×dp₁)/D':'D = 0이라 못 풂');
+ set('c6',ok?`∇u·dp₁ =${f(dt(gu,d1))} (du₁),  ∇u·dp₂ =${f(dt(gu,d2))} (du₂)`:'—')}
+
+/* ---------- scheduling ---------- */
+const need=new Set();let raf=0;
+function req(...k){k.forEach(x=>need.add(x));if(!raf)raf=requestAnimationFrame(flush)}
+function flush(){raf=0;const n=new Set(need);need.clear();
+ if(n.has('h'))heroRender();
+ if(n.has('h')||n.has('p')){H.info=pickInfo();heroOverlay();readout();inset()}
+ if(n.has('a'))aDraw();if(n.has('c'))cDraw()}
+function syncUI(){
+ $$('#hpre button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===H.pre));
+ $$('#hmode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===H.mode));
+ $$('#apre button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===A.pre));
+ $('#hpx').value=H.s;set('hpxo',H.s+'px');$('#hyaw').value=Math.round(H.yaw);$('#hpitch').value=Math.round(H.pitch);
+ $('#acot').checked=A.cot;$('#cdu1').value=W3.du1;$('#cdu2').value=W3.du2;set('cdu1o',f(W3.du1,2));set('cdu2o',f(W3.du2,2))}
+const local=(cv,e)=>{const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
+
+/* hero input */
+let pd=null;
+hc.addEventListener('pointerdown',e=>{pd={x:e.clientX,y:e.clientY,yaw:H.yaw,pitch:H.pitch,moved:false};try{hc.setPointerCapture(e.pointerId)}catch{}});
+hc.addEventListener('pointermove',e=>{
+ if(pd){const dx=e.clientX-pd.x,dy=e.clientY-pd.y;if(!pd.moved&&Math.hypot(dx,dy)>5)pd.moved=true;
+  if(pd.moved){H.yaw=((pd.yaw-dx*.4+180)%360+360)%360-180;H.pitch=clamp(pd.pitch+dy*.3,14,85);syncUI();req('h')}}
+ else if(e.pointerType==='mouse'){H.pick=local(hc,e);req('p')}});
+hc.addEventListener('pointerup',e=>{if(pd&&!pd.moved){H.pick=local(hc,e);req('p')}pd=null});
+hc.addEventListener('pointercancel',()=>{pd=null});
+hc.addEventListener('keydown',e=>{const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+ if(!m||!H.pick)return;e.preventDefault();H.pick=[H.pick[0]+m[0]*H.s,H.pick[1]+m[1]*H.s];req('p')});
+$$('#hpre button').forEach(b=>b.addEventListener('click',()=>{H.pre=b.dataset.v;syncUI();req('h')}));
+$$('#hmode button').forEach(b=>b.addEventListener('click',()=>{H.mode=b.dataset.v;syncUI();req('h')}));
+$('#hpx').addEventListener('input',e=>{H.s=+e.target.value;set('hpxo',H.s+'px');req('h')});
+$('#hyaw').addEventListener('input',e=>{H.yaw=+e.target.value;req('h')});
+$('#hpitch').addEventListener('input',e=>{H.pitch=+e.target.value;req('h')});
+
+/* widget A input */
+function aHit(x,y){if(!AM)return null;let best=null,bd=24;
+ [A.uv,A.p].forEach((arr,pn)=>arr.forEach((q,k)=>{const s=AM[pn].to(q),d=Math.hypot(s[0]-x,s[1]-y);if(d<bd){bd=d;best={pn,k}}}));return best}
+ac.addEventListener('pointerdown',e=>{const [x,y]=local(ac,e),h=aHit(x,y);if(!h)return;A.drag=h;try{ac.setPointerCapture(e.pointerId)}catch{}});
+ac.addEventListener('pointermove',e=>{const [x,y]=local(ac,e);
+ if(A.drag){const q=AM[A.drag.pn].from(x,y),lim=A.drag.pn?1.2:1.1,lo=A.drag.pn?-1.2:-.1;
+  (A.drag.pn?A.p:A.uv)[A.drag.k]=[clamp(q[0],lo,lim),clamp(q[1],lo,lim)];if(!A.drag.pn)A.pre=null;syncUI();req('a')}
+ else ac.style.cursor=aHit(x,y)?'grab':'default'});
+for(const ev of['pointerup','pointercancel'])ac.addEventListener(ev,()=>{A.drag=null});
+ac.addEventListener('touchstart',e=>{const t=e.touches[0],[x,y]=local(ac,t);if(aHit(x,y))e.preventDefault()},{passive:false});
+$$('#apre button').forEach(b=>b.addEventListener('click',()=>{A.pre=b.dataset.v;A.uv=APRE[A.pre].map(q=>q.slice());syncUI();req('a')}));
+$('#acot').addEventListener('change',e=>{A.cot=e.target.checked;req('a')});
+$('#gocot').addEventListener('click',()=>{A.pre='skew';A.uv=APRE.skew.map(q=>q.slice());A.cot=true;syncUI();req('a');
+ $('#tangent').scrollIntoView({behavior:reduce?'auto':'smooth'})});
+
+/* widget C input */
+function cHit(x,y){if(!CM)return null;let best=null,bd=26;
+ ['d1','d2'].forEach(k=>{const s=CM.to(W3[k]),d=Math.hypot(s[0]-x,s[1]-y);if(d<bd){bd=d;best=k}});return best}
+wc.addEventListener('pointerdown',e=>{const [x,y]=local(wc,e),h=cHit(x,y);if(!h)return;W3.drag=h;try{wc.setPointerCapture(e.pointerId)}catch{}});
+wc.addEventListener('pointermove',e=>{const [x,y]=local(wc,e);
+ if(W3.drag){const q=CM.from(x,y);W3[W3.drag]=[clamp(q[0],-2,2.4),clamp(q[1],-1.6,1.6)];req('c')}
+ else wc.style.cursor=cHit(x,y)?'grab':'default'});
+for(const ev of['pointerup','pointercancel'])wc.addEventListener(ev,()=>{W3.drag=null});
+wc.addEventListener('touchstart',e=>{const t=e.touches[0],[x,y]=local(wc,t);if(cHit(x,y))e.preventDefault()},{passive:false});
+$('#cdu1').addEventListener('input',e=>{W3.du1=+e.target.value;set('cdu1o',f(W3.du1,2));req('c')});
+$('#cdu2').addEventListener('input',e=>{W3.du2=+e.target.value;set('cdu2o',f(W3.du2,2));req('c')});
+
+/* copy buttons */
+$$('[data-copy]').forEach(b=>b.addEventListener('click',async()=>{const el=$(b.dataset.copy);
+ try{await navigator.clipboard.writeText(el.textContent);b.textContent='복사됨'}
+ catch{const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);b.textContent='선택됨, Ctrl+C'}
+ setTimeout(()=>{b.textContent='복사'},1800)}));
+
+/* resize & theme */
+const lastW=new Map();
+const sizeObs=new ResizeObserver(es=>{for(const e of es){const w=Math.round(e.contentRect.width);if(lastW.get(e.target)===w)continue;lastW.set(e.target,w);
+ req(e.target===hc?'h':e.target===ac?'a':'c')}});
+[hc,ac,wc].forEach(c=>sizeObs.observe(c));
+const themeObs=new MutationObserver(()=>{readColors();req('h','a','c')});
+themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{readColors();req('h','a','c')});
+if(document.fonts)document.fonts.ready.then(()=>req('h','a','c'));
+
+/* boot (+ keep state across republish) */
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({H:{yaw:H.yaw,pitch:H.pitch,s:H.s,pre:H.pre,mode:H.mode,pick:H.pick},A:{uv:A.uv,p:A.p,cot:A.cot,pre:A.pre},W3:{d1:W3.d1,d2:W3.d2,du1:W3.du1,du2:W3.du2}}));
+function start(d){
+ if(d&&d.H)Object.assign(H,d.H);if(d&&d.A)Object.assign(A,d.A);if(d&&d.W3)Object.assign(W3,d.W3);
+ readColors();syncUI();req('h','a','c')}
+if(hot&&hot.ready)hot.ready(start);else start(hot?.data??{});
+}
+</script>
+</body>
+</html>

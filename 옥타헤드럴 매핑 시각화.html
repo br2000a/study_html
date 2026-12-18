@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>옥타헤드럴 매핑 시각화</title>
+<meta name="claude:search" content="옥타헤드럴(octahedral) 매핑을 그림으로 풀어 주는 인터랙티브 해설 페이지. 구가 팔면체로 바뀌고 아래 반쪽이 꽃잎처럼 펼쳐져 정사각형 텍스처 한 장이 되는 과정을 슬라이더로 돌려 보고, 위경도 맵과 극점·이음매를 비교하고, 임포스터 아틀라스가 이 매핑으로 카메라 방향을 고르는 모습을 드래그해 본다. 짙은 남색 바탕에 하늘색과 분홍 강조, 그래픽스 강의 노트 같은 느낌.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&family=Noto+Sans+KR:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--alt:#0d2c4b;--deep:#061a2e;--ink:#fff;--mute:#bccbe0;--sky:#8fd3ff;--pink:#ff5c8a;--rule:rgba(143,211,255,.2)}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hanken Grotesk","Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.alt{background:var(--alt)}
+.w{max-width:1240px;margin-inline:auto}
+h1,h2{font-weight:300;line-height:1.05;margin:0}
+h1{font-size:clamp(38px,5.2vw,52px)}
+h2{font-size:clamp(28px,3.6vw,42px);margin-bottom:16px}
+h3{font-size:20px;font-weight:600;line-height:1.3;margin:0 0 8px}
+p{margin:0 0 12px;max-width:68ch}
+b{font-weight:600;color:var(--sky)}
+a{color:var(--sky)}
+ul{padding-left:20px;margin:0}li{margin-bottom:10px;max-width:72ch}
+code,pre{font-family:ui-monospace,"Cascadia Code",Consolas,monospace}
+code{font-size:.92em;background:rgba(143,211,255,.12);padding:1px 6px;border-radius:5px;overflow-wrap:anywhere}
+.mute{color:var(--mute)}.small{font-size:14px}
+.lead{font-size:18px;color:var(--mute);max-width:62ch;margin:14px 0 6px}
+.lead b{color:var(--ink)}
+.stage{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(16px,3vw,40px);margin-top:20px;align-items:start}
+.v3{position:relative;height:min(72vh,640px);min-height:340px;border-radius:18px;background:radial-gradient(closest-side,#174575,#0a2540 80%);touch-action:none;cursor:grab}
+.v3:active{cursor:grabbing}
+.v3 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ov{pointer-events:none}
+.tag{position:absolute;left:16px;bottom:8px;margin:0;font-size:13px;color:var(--mute);pointer-events:none}
+.nogl{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;margin:0;max-width:none;color:var(--mute)}
+.side{display:grid;gap:12px}
+.map{width:100%;max-width:440px;aspect-ratio:1;touch-action:none;cursor:crosshair}
+.map canvas{width:100%;height:100%;display:block;border-radius:6px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--rule);background:transparent;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--sky)}
+button[aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:var(--bg)}
+:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--pink);margin:0;display:block}
+select{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;background:var(--deep);color:var(--ink);border:1px solid var(--rule)}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:-6px}
+.lbl{font-size:14px;color:var(--mute)}
+.stg{margin:0;font-size:15px;min-height:3.2em}
+.ro{margin:0;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums;min-height:3em}
+.qa{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,40px);border-top:1px solid var(--rule);padding-top:22px;margin-top:30px}
+.qa h3{color:var(--sky)}.qa p{margin:0}
+nav.scroll{display:flex;gap:4px;white-space:nowrap;padding:8px max(5vw,16px);background:var(--deep);border-block:1px solid var(--rule)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;padding:10px 14px;border-radius:999px;font-size:15px}
+nav.scroll a:hover{background:rgba(143,211,255,.14)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,3vw,40px);margin-top:22px}
+.step svg{width:100%;max-width:240px;height:auto;display:block;margin-bottom:12px}
+.step .n{display:block;color:var(--pink);font-weight:600;margin-bottom:6px}
+.f{display:block;font-size:14px;background:var(--deep);padding:10px 12px;border-radius:10px;margin-top:8px}
+.result{margin-top:28px;padding:18px 22px;border-radius:14px;background:var(--deep);font-size:17px}
+.result p{margin:0;max-width:none}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,44px);align-items:start;margin-top:26px}
+.tile{width:100%;max-width:520px;aspect-ratio:1;display:block;border-radius:6px}
+.spheres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+figure{margin:0;text-align:center}
+.spheres canvas{width:100%;max-width:300px;aspect-ratio:1;display:block;margin:0 auto;touch-action:none;cursor:grab}
+figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin:36px 0 30px;border-top:1px solid var(--rule);padding-top:22px}
+.figs strong{display:block;font-size:clamp(38px,4.6vw,52px);font-weight:300;line-height:1;color:var(--sky);margin-bottom:8px}
+.figs span{color:var(--mute);font-size:15px}
+.tw{overflow-x:auto;margin:14px 0 30px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--mute)}
+td:last-child,th:last-child{color:var(--sky)}
+td:first-child{color:var(--mute)}
+.imp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,44px);align-items:start;margin:26px 0}
+#atl{width:100%;max-width:520px;aspect-ratio:1;display:block;touch-action:none;cursor:crosshair;border-radius:6px}
+.views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:10px}
+.views canvas{width:100%;aspect-ratio:1;display:block;border-radius:14px;background:radial-gradient(closest-side,#1a4a7c,#0d2c4b);touch-action:none;cursor:grab}
+.imp .row{margin-top:10px}
+.use{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:6px 32px;padding:18px 0;border-top:1px solid var(--rule)}
+.use strong{font-size:24px;font-weight:300;line-height:1.2;color:var(--sky)}
+.use p{margin:0}
+.code{position:relative;margin-top:16px}
+pre{background:var(--deep);border:1px solid var(--rule);border-radius:14px;padding:18px 20px;font-size:14px;line-height:1.55;overflow-x:auto;margin:0}
+#cp{position:absolute;top:10px;right:10px;background:var(--bg)}
+footer{background:var(--deep)}
+footer li{margin-bottom:6px}
+@media(max-width:820px){.stage,.qa,.steps,.two,.imp{grid-template-columns:minmax(0,1fr)}.v3{height:min(92vw,520px)}}
+@media(max-width:600px){.figs{grid-template-columns:minmax(0,1fr)}.use{grid-template-columns:minmax(0,1fr)}}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="w">
+  <h1>옥타헤드럴 매핑</h1>
+  <p class="lead">구 위의 모든 <b>방향</b>을 정사각형 텍스처 <b>한 장</b>에 빈틈없이 넣는 방법이야. 구를 팔면체로 바꾸고, 아래쪽 반을 꽃잎처럼 바깥으로 펼치면 끝.</p>
+  <p class="small mute">이름 메모: ‘옥텟하이드라’ 말고 octahedral(옥타헤드럴) = ‘정팔면체의’.</p>
+
+  <div class="stage">
+    <div class="v3" id="v3">
+      <canvas id="gl" aria-label="구가 팔면체를 거쳐 정사각형으로 펼쳐지는 3D 뷰"></canvas>
+      <canvas id="ov"></canvas>
+      <p class="tag">드래그해서 돌려보기</p>
+      <p class="nogl" id="nogl" hidden>이 브라우저에선 WebGL2가 꺼져 있어서 3D가 안 나와. 오른쪽 2D 지도랑 아래 데모는 그대로 돌아가.</p>
+    </div>
+    <div class="side">
+      <div class="map"><canvas id="map" aria-label="옥타 맵 2D 텍스처"></canvas></div>
+      <p class="small mute" style="margin:0">이 정사각형이 펼친 결과물(옥타 맵)이야. 위에 마우스나 손가락을 올리면 그 점이 3D 어디에 붙는지 분홍 점이 따라가.</p>
+      <div>
+        <label for="t" class="lbl">펼치기</label>
+        <input type="range" id="t" min="0" max="200" value="0">
+        <div class="ticks"><span>구</span><span>팔면체</span><span>정사각형</span></div>
+      </div>
+      <div class="row">
+        <button id="play" aria-pressed="true">자동 재생</button>
+        <button id="tf" aria-pressed="true">면 색깔</button>
+        <button id="tp" aria-pressed="false">행성</button>
+      </div>
+      <p id="stg" class="stg"></p>
+      <p id="ro" class="ro"></p>
+    </div>
+  </div>
+
+  <div class="qa">
+    <div><h3>그래서 뭔데?</h3><p>방향(구 위의 점) ↔ 정사각형 uv를 오가는 함수 한 쌍이야. 팔면체를 거쳐서 접었다 폈다 하는 게 전부고, 계산도 abs랑 덧셈 몇 번이면 돼.</p></div>
+    <div><h3>언리얼 임포스터 그거?</h3><p>맞아, 같은 수학이야. 임포스터는 ‘어느 방향에서 찍은 사진인지’를 아틀라스 칸에 줄 세울 때 이걸 써. <a href="#impostor">직접 돌려보기</a></p></div>
+    <div><h3>구에 씌우면 왜 이음매가 없어?</h3><p>구 전체가 사각형 한 장에 끊김 없이 들어가고, 하나 남은 테두리도 자기 자신과 거울처럼 붙어 있거든. <a href="#seam">이유 보기</a></p></div>
+  </div>
+</div>
+</header>
+
+<nav class="scroll" aria-label="목차">
+  <a href="#steps">3단계</a><a href="#seam">이음매</a><a href="#impostor">임포스터</a><a href="#uses">쓰임새</a><a href="#code">코드</a>
+</nav>
+
+<section id="steps" class="band alt">
+<div class="w">
+  <h2>펼치는 법은 딱 3단계</h2>
+  <p class="mute">위 3D 슬라이더의 ‘구 → 팔면체’가 1단계, ‘팔면체 → 정사각형’이 2·3단계야.</p>
+  <div class="steps">
+    <div class="step">
+      <svg viewBox="0 0 220 200" role="img" aria-label="구와 팔면체의 단면. 각 방향이 원에서 마름모로 당겨진다">
+        <circle cx="110" cy="100" r="74" fill="none" stroke="#8fd3ff" stroke-width="2.5"/>
+        <path d="M184 100L110 26L36 100L110 174Z" fill="rgba(255,255,255,.06)" stroke="#fff" stroke-width="2"/>
+        <g stroke="rgba(255,255,255,.28)" stroke-width="1.2">
+          <path d="M110 100L170.6 57.6M110 100L122.8 27.1M110 100L49.4 57.6M110 100L40.5 125.3M110 100L90.8 171.5"/>
+        </g>
+        <g stroke="#ff5c8a" stroke-width="3" stroke-linecap="round">
+          <path d="M170.6 57.6L153.5 69.5M122.8 27.1L121.1 37.1M49.4 57.6L66.5 69.5M40.5 125.3L55.7 119.7M90.8 171.5L94.4 158.4"/>
+        </g>
+        <g fill="#ff5c8a"><circle cx="153.5" cy="69.5" r="4"/><circle cx="121.1" cy="37.1" r="4"/><circle cx="66.5" cy="69.5" r="4"/><circle cx="55.7" cy="119.7" r="4"/><circle cx="94.4" cy="158.4" r="4"/></g>
+        <text x="176" y="30" fill="#8fd3ff" font-size="15">구</text>
+        <text x="116" y="124" fill="#fff" font-size="12">팔면체</text>
+      </svg>
+      <span class="n">1단계 · 구 → 팔면체</span>
+      <p>방향 n을 |x|+|y|+|z|로 나눠. 보통 길이(L2) 대신 ‘L1 길이’로 정규화하는 거라, 점이 둥근 구에서 뾰족한 팔면체 표면으로 쭉 당겨져(그림의 분홍 점). 팔면체는 평평한 삼각형 8장이라 펴기 쉬워.</p>
+      <code class="f">p = n / (|nx| + |ny| + |nz|)</code>
+    </div>
+    <div class="step">
+      <svg viewBox="0 0 220 220" role="img" aria-label="위 반쪽 4장이 정사각형 가운데 마름모가 된 그림">
+        <rect x="20" y="20" width="180" height="180" fill="none" stroke="rgba(255,255,255,.35)" stroke-dasharray="5 5"/>
+        <path d="M110 110L200 110L110 20Z" fill="#8fd3ff"/><path d="M110 110L110 20L20 110Z" fill="#4d9be6"/>
+        <path d="M110 110L20 110L110 200Z" fill="#c3b5ff"/><path d="M110 110L110 200L200 110Z" fill="#e2f3ff"/>
+        <path d="M200 110L110 20L20 110L110 200ZM20 110H200M110 20V200" fill="none" stroke="#0a2540" stroke-width="2"/>
+        <g font-size="13" font-weight="600" fill="#0a2540" text-anchor="middle"><text x="140" y="85">위1</text><text x="80" y="85">위2</text><text x="80" y="145">위3</text><text x="140" y="145">위4</text></g>
+        <g font-size="12" fill="rgba(255,255,255,.55)" text-anchor="middle"><text x="44" y="42">빈칸</text><text x="176" y="42">빈칸</text><text x="44" y="190">빈칸</text><text x="176" y="190">빈칸</text></g>
+      </svg>
+      <span class="n">2단계 · 위 반쪽 → 마름모</span>
+      <p>z ≥ 0인 위쪽 4장은 위에서 눌러 납작하게. 즉 (x, y)만 남기고 z는 버려. 버려도 돼, |x|+|y|+|z| = 1이니까 나중에 z = 1 − |x| − |y|로 살아나. 정사각형 귀퉁이 4개가 비어.</p>
+      <code class="f">uv = p.xy</code>
+    </div>
+    <div class="step">
+      <svg viewBox="0 0 220 220" role="img" aria-label="아래 반쪽 4장이 정사각형의 네 귀퉁이를 채운 그림">
+        <g opacity=".35"><path d="M110 110L200 110L110 20Z" fill="#8fd3ff"/><path d="M110 110L110 20L20 110Z" fill="#4d9be6"/><path d="M110 110L20 110L110 200Z" fill="#c3b5ff"/><path d="M110 110L110 200L200 110Z" fill="#e2f3ff"/></g>
+        <path d="M200 110L110 20H200Z" fill="#ff5c8a"/><path d="M110 20L20 110V20Z" fill="#ff8f6b"/>
+        <path d="M20 110L110 200H20Z" fill="#ffc75f"/><path d="M110 200L200 110V200Z" fill="#d4508a"/>
+        <path d="M200 110L110 20L20 110L110 200Z" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="6 4"/>
+        <g font-size="13" font-weight="600" fill="#0a2540" text-anchor="middle"><text x="170" y="55">아래1</text><text x="50" y="55">아래2</text><text x="50" y="175">아래3</text><text x="170" y="175">아래4</text></g>
+      </svg>
+      <span class="n">3단계 · 아래 반쪽 → 네 귀퉁이</span>
+      <p>z &lt; 0인 아래쪽 4장은 마름모 변(= 적도, 흰 점선)을 경첩 삼아 바깥으로 펼쳐. 그러면 빈 귀퉁이 4개에 딱 맞게 들어가. 아래1은 위1 바로 바깥, 이런 식이야.</p>
+      <code class="f">uv = ((1 − |y|)·sign x, (1 − |x|)·sign y)</code>
+    </div>
+  </div>
+  <div class="result"><p><b>결과:</b> 구 전체가 [−1, 1]² 정사각형 한 장에 들어가고, 방향 하나를 숫자 두 개(u, v)로 표현해. 되돌릴 땐 z = 1 − |u| − |v|로 세우고, z가 음수면 3단계 식을 한 번 더 적용(이 식은 자기 자신이 역함수야)한 다음 normalize.</p></div>
+</div>
+</section>
+
+<section id="seam" class="band">
+<div class="w">
+  <h2>구에 씌워도 이음매가 안 보이는 이유</h2>
+  <p class="lead">이음매는 ‘지도에선 떨어져 있는데 구에선 붙어 있는 곳’에서 생겨. 옥타 맵엔 그런 곳이 바깥 테두리 하나뿐이고, 그 테두리마저 자기 자신과 거울처럼 붙어 있어.</p>
+
+  <div class="two">
+    <div>
+      <h3>테두리는 반으로 접힌 거울</h3>
+      <p>오른쪽 변의 (1, t)와 (1, −t)는 구에서 <b>같은 점</b>이야. 위·아래·왼쪽 변도 똑같이 각 변의 가운데를 기준으로 접혀 있어. 그래서 이 사각형을 ‘바로 옆 칸은 180° 돌려서’ 깔면 끝없이 이어져. 그림에서 해안선이 칸 경계를 그대로 넘어가는 걸 봐봐. 하늘색 테두리가 원본 한 장이야.</p>
+      <p>실전에선 텍스처 테두리에 1텍셀 거터를 두고, 거기에 거울 반대편 텍셀을 복사해 넣어. 그러면 바이리니어 필터가 테두리를 넘어가도 맞는 색을 집어. GPU의 REPEAT, MIRRORED_REPEAT 랩 모드엔 이 패턴이 없어서 직접 채워야 해.</p>
+      <div class="row"><button id="ta" aria-pressed="true">180° 돌려서 깔기</button><button id="tb" aria-pressed="false">그냥 반복</button></div>
+    </div>
+    <canvas id="tile" class="tile" aria-label="옥타 맵 행성 텍스처를 3×3으로 깐 그림"></canvas>
+  </div>
+
+  <div class="two">
+    <div>
+      <h3>극점이 안 찌그러져</h3>
+      <p>위경도(lat-long) 맵은 지도 윗변 한 줄 전체가 북극 <b>한 점</b>으로 뭉개져. 그래서 극에서 텍셀이 부채꼴로 몰리고 텍스처가 쪼그라들어.</p>
+      <p>옥타 맵에선 북극이 정중앙의 평범한 점이고, 남극은 네 모서리야. 모서리 하나가 90°라 넷을 합치면 딱 360°. 찌그러짐 없이 ‘잘린 선’만 있는 거지.</p>
+      <p>두 구는 같은 행성에 비슷한 칸 수의 텍셀 격자를 씌운 거야. 드래그하거나 버튼으로 극을 봐봐.</p>
+      <div class="row"><button id="pn">북극 쪽에서</button><button id="pe">옆에서</button><button id="ps">남극 쪽에서</button></div>
+    </div>
+    <div class="spheres">
+      <figure><canvas id="sL" aria-label="위경도 매핑을 씌운 구"></canvas><figcaption>위경도 22×11칸</figcaption></figure>
+      <figure><canvas id="sO" aria-label="옥타 매핑을 씌운 구"></canvas><figcaption>옥타 16×16칸</figcaption></figure>
+    </div>
+  </div>
+
+  <div class="figs">
+    <div><strong>1장</strong><span>구 전체가 들어가는 텍스처 수. 큐브맵은 6장.</span></div>
+    <div><strong>≈5.2×</strong><span>가장 성긴 텍셀과 가장 촘촘한 텍셀의 입체각 차이(3√3). 큐브맵과 같은 수준이고, 위경도는 극점에서 무한대.</span></div>
+    <div><strong>1텍셀</strong><span>테두리 이음매를 없애는 데 드는 거터 폭(바이리니어 기준).</span></div>
+  </div>
+
+  <h3>구 메시 자체를 옥타 격자로 만들면 더 깔끔해</h3>
+  <p>맨 위 3D가 바로 그 메시야. 정사각형 격자를 깔고 정점마다 decode → normalize 하면 구가 돼(옥타헤드론 스피어). UV는 격자 좌표 그대로라서 삼각형 하나도 이음매를 가로지르지 않아. 보통 UV 스피어는 극점에 삼각형이 부채꼴로 몰리고 경도 0° 선에서 정점을 복제해야 하는데, 이건 테두리 정점만 두 벌(위치는 같고 UV는 거울 쌍)이면 끝이야.</p>
+
+  <div class="tw">
+  <table class="stack">
+    <thead><tr><th></th><th>위경도</th><th>큐브맵</th><th>옥타헤드럴</th></tr></thead>
+    <tbody>
+      <tr><td>텍스처</td><td>2:1 한 장</td><td>정사각형 6장</td><td>정사각형 한 장</td></tr>
+      <tr><td>극점 특이점</td><td>있음 (변 한 줄 → 점 하나)</td><td>없음</td><td>없음</td></tr>
+      <tr><td>텍셀 크기 편차</td><td>극점에서 무한대</td><td>≈5.2×</td><td>≈5.2×</td></tr>
+      <tr><td>테두리 처리</td><td>좌우는 wrap으로 공짜, 극점은 답 없음</td><td>하드웨어가 처리 (seamless cube)</td><td>거울 거터 1텍셀</td></tr>
+      <tr><td>아틀라스에 여러 개</td><td>가능</td><td>불편 (면 6개)</td><td>제일 쉬움</td></tr>
+      <tr><td>방향 → uv</td><td>atan2, asin</td><td>최대 축 고르고 나누기</td><td>abs, 덧셈, 나눗셈 한 번</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>그래도 조심할 것</h3>
+  <ul>
+    <li><b>픽셀 셰이더에서 방향으로 uv를 바로 계산할 때.</b> 테두리를 넘는 순간 uv가 (1, t) → (1, −t)로 점프해서 미분이 튀어. 그러면 GPU가 제일 작은 밉을 골라서 1픽셀짜리 선이 생겨. 위경도 맵의 atan2 경계에 생기는 그 선과 같은 원리야. 방향의 화면 미분으로 밉 레벨을 직접 계산해서 textureLod나 textureGrad에 넘기거나, 위처럼 메시 UV를 쓰면 해결.</li>
+    <li><b>거터와 밉맵.</b> 거터를 넣었다면 밉 레벨마다 다시 채워야 해. 아틀라스에 여러 장 넣고 그냥 generateMipmap 하면 낮은 밉에서 옆 칸 색이 번져 들어와.</li>
+    <li><b>주름.</b> 마름모 변과 축에서 늘어나는 방향이 꺾여. 끊기진 않지만, 아주 촘촘한 줄무늬 같은 텍스처면 꺾인 티가 날 수 있어.</li>
+  </ul>
+</div>
+</section>
+
+<section id="impostor" class="band alt">
+<div class="w">
+  <h2>임포스터에서 쓰는 법: 카메라 방향 ↔ 아틀라스 칸</h2>
+  <p>임포스터는 멀리 있는 무거운 메시를 카드 한 장(빌보드)으로 바꿔치기하는 기법이야. 카메라가 돌면 사진도 바뀌어야 하니까, 미리 여러 방향에서 찍어서 아틀라스에 모아 둬. 여기서 옥타 매핑이 하는 일은 딱 두 개야.</p>
+  <div class="two" style="margin-top:14px">
+    <div><h3>굽기 (bake)</h3><p>아틀라스 N×N 칸마다 칸 좌표를 <b>decode</b>해서 나온 방향에 카메라를 두고 찍어. 그러면 카메라가 구 위에 고르게 깔려.</p></div>
+    <div><h3>그리기 (runtime)</h3><p>지금 보는 방향을 <b>encode</b>하면 나온 uv가 곧 아틀라스 좌표야. 주변 프레임 3장을 무게만큼 섞어서 그려(삼각형 보간).</p></div>
+  </div>
+
+  <div class="imp">
+    <div>
+      <canvas id="atl" aria-label="임포스터 아틀라스"></canvas>
+      <p class="small mute" style="margin-top:8px">구운 아틀라스. 드래그하면 그 칸의 방향으로 카메라가 가. 점선 마름모 안은 위에서 본 프레임, 귀퉁이는 아래에서 본 프레임이야.</p>
+    </div>
+    <div>
+      <div class="views">
+        <figure><canvas id="real" aria-label="실제 3D로 그린 집"></canvas><figcaption>진짜 3D (매번 그림)</figcaption></figure>
+        <figure><canvas id="imp" aria-label="아틀라스 프레임을 섞은 임포스터"></canvas><figcaption>임포스터 (프레임 3장 섞음)</figcaption></figure>
+      </div>
+      <p id="ir" class="ro"></p>
+      <div class="row">
+        <button id="ia" aria-pressed="true">자동 회전</button>
+        <label for="nf" class="lbl">프레임</label>
+        <select id="nf"><option>6</option><option selected>8</option><option>12</option><option>16</option></select>
+      </div>
+      <div class="row">
+        <button id="mf" aria-pressed="true">전체 구</button>
+        <button id="mh" aria-pressed="false">위 반구만 (hemi)</button>
+      </div>
+      <p class="small mute" style="margin-top:10px">프레임 수를 줄이면 섞인 티(고스팅)가 더 나. 실전에선 프레임마다 깊이와 노멀도 같이 구워서 시차를 보정하고 다시 라이팅해.</p>
+    </div>
+  </div>
+
+  <p>에픽의 Ryan Brucks가 UE4 시절(2018년쯤) Impostor Baker로 널리 퍼뜨린 방식이야. 위에서만 내려다볼 나무 같은 건 위 반구만 쓰는 <b>hemi-octahedral</b> 버전을 써. 마름모를 45° 돌려서 정사각형을 꽉 채우니까, 같은 칸 수로 프레임 밀도가 두 배야. 위경도로 카메라를 깔면 바로 위(극점)에 카메라가 몰려 칸을 낭비하고 칸 찾기도 atan2 덩어리가 되는데, 옥타는 encode 한 번이면 끝.</p>
+</div>
+</section>
+
+<section id="uses" class="band">
+<div class="w">
+  <h2>같은 함수, 싣는 짐만 달라</h2>
+  <p>결국 옥타 매핑은 ‘방향 → 2D 좌표’ 변환이야. 그 좌표에 뭘 싣느냐에 따라 이름만 달라져.</p>
+  <div>
+    <div class="use"><strong>방향 → 숫자 2개</strong><p><b>노멀 압축.</b> G버퍼에 노멀을 xyz 세 개 대신 uv 두 개로 저장해. 16비트 두 개면 눈으로 차이를 못 볼 정밀도고, 정밀도가 모든 방향에 고르게 퍼져서 구면좌표(θ, φ)보다 나아. Cigolle 외(JCGT 2014)가 여러 방식을 비교한 뒤로 사실상 표준이 됐어.</p></div>
+    <div class="use"><strong>방향 → 색</strong><p><b>환경맵, 라이트 프로브.</b> 프로브 하나가 작은 정사각형이라 수천 개를 아틀라스 한 장에 깔 수 있어. DDGI는 프로브당 방사조도 6×6에 테두리 1텍셀을 둘러서 8×8. UE5 Lumen의 스크린 프로브도 옥타 맵으로 방향을 나눠.</p></div>
+    <div class="use"><strong>방향 → 사진 한 장</strong><p><b>임포스터.</b> 위에서 본 그대로, 칸 하나가 그 방향에서 찍은 스냅샷이야.</p></div>
+    <div class="use"><strong>방향 → 표면 색</strong><p><b>구 텍스처.</b> 행성, 스카이돔, 구 메시. 극점 핀치 없이 한 장으로 끝나.</p></div>
+  </div>
+</div>
+</section>
+
+<section id="code" class="band alt">
+<div class="w">
+  <h2>코드 (HLSL)</h2>
+  <p>이게 전부야. 언리얼 셰이더 라이브러리에도 UnitVectorToOctahedron, OctahedronToUnitVector 같은 이름으로 들어 있어.</p>
+  <div class="code"><button id="cp">복사</button>
+<pre id="src">// 방향(단위벡터) → [0,1]² uv
+float2 OctEncode(float3 n)
+{
+    n /= abs(n.x) + abs(n.y) + abs(n.z);              // 1단계: 구 → 팔면체
+    if (n.z &lt; 0)                                       // 3단계: 아래 반쪽만 접기
+        n.xy = (1 - abs(n.yx)) * (n.xy &gt;= 0 ? 1 : -1);
+    return n.xy * 0.5 + 0.5;                           // 2단계: xy만 남김
+}
+
+// [0,1]² uv → 방향
+float3 OctDecode(float2 uv)
+{
+    float2 f = uv * 2 - 1;
+    float3 n = float3(f, 1 - abs(f.x) - abs(f.y));     // z 되살리기
+    float  t = saturate(-n.z);                         // 아래 반쪽이면 얼마나 접혔나
+    n.xy += (n.xy &gt;= 0 ? -t : t);                      // 접힌 걸 되돌림
+    return normalize(n);
+}
+
+// 위 반구만 (임포스터, 탄젠트 공간 노멀): 마름모를 45° 돌려 꽉 채움
+float2 HemiOctEncode(float3 n)                         // n.z &gt;= 0 가정
+{
+    n /= abs(n.x) + abs(n.y) + n.z;
+    return float2(n.x + n.y, n.x - n.y) * 0.5 + 0.5;
+}
+float3 HemiOctDecode(float2 uv)
+{
+    float2 f = uv * 2 - 1;
+    float2 p = float2(f.x + f.y, f.x - f.y) * 0.5;
+    return normalize(float3(p, 1 - abs(p.x) - abs(p.y)));
+}</pre></div>
+</div>
+</section>
+
+<footer class="band">
+<div class="w small">
+  <h3>더 읽을거리</h3>
+  <ul>
+    <li><a href="https://jcgt.org/published/0003/02/01/">Cigolle 외, A Survey of Efficient Representations for Independent Unit Vectors (JCGT, 2014)</a>: 노멀 인코딩 비교, 옥타 방식 정리</li>
+    <li><a href="https://jcgt.org/published/0008/02/01/">Majercik 외, Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields (JCGT, 2019)</a>: 옥타 프로브와 1텍셀 테두리</li>
+    <li><a href="https://shaderbits.com/blog/octahedral-impostors">Ryan Brucks, Octahedral Impostors (ShaderBits 블로그)</a>: 언리얼 임포스터 베이커</li>
+  </ul>
+  <p class="mute" style="margin-top:14px">행성 텍스처와 집 모델은 설명용으로 즉석에서 만든 거야.</p>
+</div>
+</footer>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const DPR=()=>Math.min(2,window.devicePixelRatio||1);
+const A=Math.abs,PI=Math.PI,sg=a=>a>=0?1:-1;
+const clamp=(x,a,b)=>x<a?a:x>b?b:x;
+const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+const f2=x=>(x<-.005?'−':'')+A(x).toFixed(2);
+const nrm=p=>{const l=Math.hypot(p[0],p[1],p[2])||1;return[p[0]/l,p[1]/l,p[2]/l]};
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+
+/* ---------- 옥타 매핑 본체 ---------- */
+const octP=(u,v)=>{const z=1-A(u)-A(v);return z>=0?[u,v,z]:[(1-A(v))*sg(u),(1-A(u))*sg(v),z]}; // 팔면체 위 점
+const dec=(u,v)=>nrm(octP(u,v));
+const enc=d=>{const s=A(d[0])+A(d[1])+A(d[2]),x=d[0]/s,y=d[1]/s,z=d[2]/s;return z>=0?[x,y]:[(1-A(y))*sg(x),(1-A(x))*sg(y)]};
+const hdec=(u,v)=>{const x=(u+v)/2,y=(u-v)/2;return nrm([x,y,1-A(x)-A(y)])};
+const henc=d=>{const z=Math.max(d[2],0),s=A(d[0])+A(d[1])+z||1,x=d[0]/s,y=d[1]/s;return[x+y,x-y]};
+
+/* 회전: Rx(pitch-90°)·Rz(yaw), 행 우선 3x3. z가 위쪽 */
+const rot=(yaw,pitch)=>{const a=pitch-PI/2,cz=Math.cos(yaw),sz=Math.sin(yaw),ca=Math.cos(a),sa=Math.sin(a);return[[cz,-sz,0],[ca*sz,ca*cz,-sa],[sa*sz,sa*cz,ca]]};
+const rv=(R,p)=>[R[0][0]*p[0]+R[0][1]*p[1]+R[0][2]*p[2],R[1][0]*p[0]+R[1][1]*p[1]+R[1][2]*p[2],R[2][0]*p[0]+R[2][1]*p[1]+R[2][2]*p[2]];
+const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+
+/* ---------- 텍스처 ---------- */
+const TS=512,UP=['#8fd3ff','#4d9be6','#c3b5ff','#e2f3ff'],LO=['#ff5c8a','#ff8f6b','#ffc75f','#d4508a'],QS=[[1,1],[-1,1],[-1,-1],[1,-1]];
+const faceTex=mk(TS,TS);
+function drawFaces(){
+  const g=faceTex.getContext('2d'),P=(u,v)=>[(u+1)/2*TS,(1-v)/2*TS];
+  const poly=(pts,col)=>{g.beginPath();pts.forEach((p,i)=>{const q=P(p[0],p[1]);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.closePath();g.fillStyle=col;g.fill()};
+  QS.forEach(([sx,sy],q)=>{poly([[0,0],[sx,0],[0,sy]],UP[q]);poly([[sx,0],[0,sy],[sx,sy]],LO[q])});
+  g.strokeStyle='rgba(10,37,64,.28)';g.lineWidth=1.5;g.beginPath();
+  for(let k=1;k<8;k++){const x=k/8*TS;g.moveTo(x,0);g.lineTo(x,TS);g.moveTo(0,x);g.lineTo(TS,x)}
+  g.stroke();
+  g.strokeStyle='rgba(10,37,64,.8)';g.lineWidth=4;g.beginPath();
+  [[1,0],[0,1],[-1,0],[0,-1]].forEach((p,i)=>{const q=P(p[0],p[1]);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.closePath();
+  g.moveTo(...P(-1,0));g.lineTo(...P(1,0));g.moveTo(...P(0,-1));g.lineTo(...P(0,1));g.stroke();
+  g.fillStyle='#0a2540';g.textAlign='center';g.textBaseline='middle';g.font='600 26px "Noto Sans KR",sans-serif';
+  QS.forEach(([sx,sy],q)=>{g.fillText('위'+(q+1),...P(sx/3,sy/3));g.fillText('아래'+(q+1),...P(sx*2/3,sy*2/3))});
+}
+drawFaces();
+
+/* 행성: 3D 값 노이즈 */
+const hsh=(x,y,z)=>{let h=(Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(z,1274126177))|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return(h>>>0)/4294967296};
+const vn=(x,y,z)=>{const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z);let a=x-X,b=y-Y,c=z-Z;a=a*a*(3-2*a);b=b*b*(3-2*b);c=c*c*(3-2*c);
+  const p=hsh(X,Y,Z),q=hsh(X+1,Y,Z),r=hsh(X,Y+1,Z),s=hsh(X+1,Y+1,Z),t=hsh(X,Y,Z+1),u=hsh(X+1,Y,Z+1),v=hsh(X,Y+1,Z+1),w=hsh(X+1,Y+1,Z+1);
+  const l1=p+(q-p)*a,l2=r+(s-r)*a,l3=t+(u-t)*a,l4=v+(w-v)*a,m1=l1+(l2-l1)*b,m2=l3+(l4-l3)*b;return m1+(m2-m1)*c};
+const fbm=(x,y,z)=>{let s=0,a=.5,f=1.7;for(let i=0;i<5;i++){s+=a*vn(x*f+7.3*i,y*f-3.1*i,z*f+5.7*i);a*=.5;f*=2.1}return s};
+function pcol(d,o,k){
+  const h=fbm(d[0],d[1],d[2]);let r,g,b;
+  if(A(d[2])+(h-.5)*.35>.88){r=236;g=244;b=252}
+  else if(h<.5){const t=clamp((.5-h)/.12,0,1);r=46-30*t;g=118-66*t;b=170-68*t}
+  else if(h<.515){r=232;g=214;b=160}
+  else if(h<.6){r=140;g=168;b=92}
+  else{r=128;g=114;b=94}
+  o[k]=r;o[k+1]=g;o[k+2]=b;o[k+3]=255;
+}
+const octPl=mk(TS,TS),latPl=mk(TS,TS/2);let octImg=null,latImg=null,ready=false;
+function genPlanet(){
+  let c=octPl.getContext('2d'),im=c.createImageData(TS,TS),o=im.data;
+  for(let y=0;y<TS;y++){const v=1-(y+.5)/TS*2;for(let x=0;x<TS;x++)pcol(dec((x+.5)/TS*2-1,v),o,(y*TS+x)*4)}
+  c.putImageData(im,0,0);octImg=im;
+  const W=TS,H2=TS/2;c=latPl.getContext('2d');im=c.createImageData(W,H2);o=im.data;
+  for(let y=0;y<H2;y++){const la=PI/2-(y+.5)/H2*PI,cl=Math.cos(la),sl=Math.sin(la);
+    for(let x=0;x<W;x++){const lo=(x+.5)/W*2*PI-PI;pcol([cl*Math.cos(lo),cl*Math.sin(lo),sl],o,(y*W+x)*4)}}
+  c.putImageData(im,0,0);latImg=im;ready=true;
+}
+
+/* ---------- 히어로: 구 → 팔면체 → 정사각형 ---------- */
+const v3=$('v3'),glc=$('gl'),ov=$('ov'),og=ov.getContext('2d'),mapc=$('map'),mg=mapc.getContext('2d'),tS=$('t');
+const H={t:RM?1.45:0,yaw:-.55,pitch:.42,mu:.42,mv:.3,tex:'face',auto:!RM,t0:performance.now()};
+let dirty=true,heroVis=true;
+
+const N=48,NV=(N+1)*(N+1),GU=new Float32Array(NV*2),POS=new Float32Array(NV*3),TC=new Float32Array(NV*2),IX=[];
+for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){const k=j*(N+1)+i,u=-1+2*i/N,v=-1+2*j/N;GU[k*2]=u;GU[k*2+1]=v;TC[k*2]=(u+1)/2;TC[k*2+1]=(v+1)/2}
+for(let j=0;j<N;j++)for(let i=0;i<N;i++){const a=j*(N+1)+i,b=a+1,c=a+N+1,d=c+1,cu=-1+2*(i+.5)/N,cv=-1+2*(j+.5)/N;
+  if(cu*cv>0)IX.push(a,b,c,b,d,c);else IX.push(a,b,d,a,d,c)} // 대각선을 팔면체 모서리 방향에 맞춤
+
+const R15=Math.sqrt(1.5),R3=Math.sqrt(3),H2=Math.SQRT1_2,PHI=Math.acos(-1/R3);
+function morph(u,v,t,o,k){
+  const p=octP(u,v);
+  if(t<=1){const s=smooth(t),S=nrm(p);o[k]=S[0]+(p[0]-S[0])*s;o[k+1]=S[1]+(p[1]-S[1])*s;o[k+2]=S[2]+(p[2]-S[2])*s;return}
+  const s=smooth(t-1);
+  if(p[2]>=0){o[k]=p[0];o[k+1]=p[1];o[k+2]=p[2]*(1-s);return}
+  // 아래 면: 마름모 변(경첩)을 축으로 바깥으로 회전하며 펼침
+  const sx=sg(u),sy=sg(v),mx=sx/2,my=sy/2,hx=-sx*H2,hy=sy*H2;
+  const qx=p[0]-mx,qy=p[1]-my,a0=qx*hx+qy*hy,b0=Math.hypot(qx-a0*hx,qy-a0*hy,p[2]);
+  const rx=u-mx,ry=v-my,a1=rx*hx+ry*hy,b1=Math.hypot(rx-a1*hx,ry-a1*hy);
+  const a=a0+(a1-a0)*s,b=b0+(b1-b0)*s,c=Math.cos(PHI*s),n=Math.sin(PHI*s);
+  o[k]=mx+a*hx+b*(c*(-sx/2)/R15+n*sx/R3);o[k+1]=my+a*hy+b*(c*(-sy/2)/R15+n*sy/R3);o[k+2]=b*(-c/R15-n/R3);
+}
+
+const gl=glc.getContext('webgl2',{antialias:true});
+let GL=null;
+if(gl){try{
+  const VS=`#version 300 es
+in vec3 aP;in vec2 aT;uniform mat4 uM,uPV;out vec3 vW;out vec2 vT;
+void main(){vec4 w=uM*vec4(aP,1.);vW=w.xyz;vT=aT;gl_Position=uPV*w;}`;
+  const FS=`#version 300 es
+precision highp float;
+in vec3 vW;in vec2 vT;uniform sampler2D uS;uniform float uK;out vec4 o;
+void main(){
+  vec3 f=normalize(cross(dFdx(vW),dFdy(vW)));
+  vec3 s=vW/max(length(vW),1e-4);
+  if(dot(f,s)<0.)f=-f;
+  vec3 n=normalize(mix(s,f,uK)+1e-5);
+  float d=.6+.4*abs(dot(n,normalize(vec3(-.35,.55,.75))));
+  o=vec4(texture(uS,vT).rgb*d,1.);
+}`;
+  const sh=(t,src)=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s};
+  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);
+  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(pr));
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  const pb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,POS,gl.DYNAMIC_DRAW);
+  const lp=gl.getAttribLocation(pr,'aP');gl.enableVertexAttribArray(lp);gl.vertexAttribPointer(lp,3,gl.FLOAT,false,0,0);
+  const tb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,tb);gl.bufferData(gl.ARRAY_BUFFER,TC,gl.STATIC_DRAW);
+  const lt=gl.getAttribLocation(pr,'aT');gl.enableVertexAttribArray(lt);gl.vertexAttribPointer(lt,2,gl.FLOAT,false,0,0);
+  const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(IX),gl.STATIC_DRAW);
+  const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  const an=gl.getExtension('EXT_texture_filter_anisotropic');if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,8);
+  GL={pr,vao,pb,tx,uM:gl.getUniformLocation(pr,'uM'),uPV:gl.getUniformLocation(pr,'uPV'),uK:gl.getUniformLocation(pr,'uK'),uS:gl.getUniformLocation(pr,'uS')};
+}catch(e){console.error(e);GL=null}}
+if(!GL)$('nogl').hidden=false;
+
+function upload(c){if(!GL)return;gl.bindTexture(gl.TEXTURE_2D,GL.tx);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.generateMipmap(gl.TEXTURE_2D);dirty=true}
+const curTex=()=>H.tex==='planet'&&ready?octPl:faceTex;
+upload(faceTex);
+
+const FOV=38*PI/180,FT=1/Math.tan(FOV/2);
+const mat=R=>new Float32Array([R[0][0],R[1][0],R[2][0],0,R[0][1],R[1][1],R[2][1],0,R[0][2],R[1][2],R[2][2],0,0,0,0,1]);
+const pv=(asp,D)=>{const n=.1,f=30,a=(f+n)/(n-f),b=2*f*n/(n-f);return new Float32Array([FT/asp,0,0,0,0,FT,0,0,0,0,a,-1,0,0,-D*a+b,D])};
+const view=()=>{const k=smooth(H.t-1),tw=Math.round(H.yaw/(2*PI))*2*PI;return rot(H.yaw+(tw-H.yaw)*k,H.pitch+(PI/2-H.pitch)*k)};
+
+function drawHero(){
+  const W=glc.width,Hh=glc.height;if(!W||!Hh)return;
+  const R=view(),asp=W/Hh,D=4.3*Math.max(1,1/asp);
+  if(GL){
+    for(let k=0;k<NV;k++)morph(GU[k*2],GU[k*2+1],H.t,POS,k*3);
+    gl.viewport(0,0,W,Hh);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(GL.pr);gl.bindVertexArray(GL.vao);gl.bindBuffer(gl.ARRAY_BUFFER,GL.pb);gl.bufferSubData(gl.ARRAY_BUFFER,0,POS);
+    gl.uniformMatrix4fv(GL.uM,false,mat(R));gl.uniformMatrix4fv(GL.uPV,false,pv(asp,D));gl.uniform1f(GL.uK,Math.min(1,H.t));
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,GL.tx);gl.uniform1i(GL.uS,0);
+    gl.drawElements(gl.TRIANGLES,IX.length,gl.UNSIGNED_SHORT,0);
+  }
+  og.clearRect(0,0,ov.width,ov.height);
+  if(!GL)return;
+  const m=[0,0,0];morph(H.mu,H.mv,H.t,m,0);const w=rv(R,m),z=D-w[2];
+  const x=(FT/asp*w[0]/z+1)/2*W,y=(1-FT*w[1]/z)/2*Hh,d=DPR();
+  let vis=true;if(H.t<1.2){const n=rv(R,nrm(m));vis=n[0]*-w[0]+n[1]*-w[1]+n[2]*(D-w[2])>0}
+  og.beginPath();og.arc(x,y,8*d,0,7);
+  if(vis){og.fillStyle='#ff5c8a';og.fill();og.lineWidth=2.5*d;og.strokeStyle='#fff';og.stroke()}
+  else{og.setLineDash([4*d,3*d]);og.lineWidth=2*d;og.strokeStyle='rgba(255,92,138,.8)';og.stroke();og.setLineDash([])}
+}
+
+function drawMap(){
+  const S=mapc.width;if(!S)return;const d=DPR(),P=(u,v)=>[(u+1)/2*S,(1-v)/2*S];
+  mg.clearRect(0,0,S,S);mg.drawImage(curTex(),0,0,S,S);
+  if(curTex()===octPl){
+    mg.setLineDash([6*d,5*d]);mg.strokeStyle='rgba(255,255,255,.8)';mg.lineWidth=1.5*d;mg.beginPath();
+    [[1,0],[0,1],[-1,0],[0,-1]].forEach((p,i)=>{const q=P(p[0],p[1]);i?mg.lineTo(q[0],q[1]):mg.moveTo(q[0],q[1])});mg.closePath();mg.stroke();mg.setLineDash([]);
+    mg.font=`600 ${13*d}px "Noto Sans KR",sans-serif`;mg.textAlign='center';mg.textBaseline='middle';
+    const lab=(t,u,v)=>{const q=P(u,v);mg.lineWidth=3*d;mg.strokeStyle='rgba(6,26,46,.85)';mg.strokeText(t,q[0],q[1]);mg.fillStyle='#fff';mg.fillText(t,q[0],q[1])};
+    lab('북극',0,.1);lab('적도',.62,.46);QS.forEach(([a,b])=>lab('남극',a*.85,b*.92));
+  }
+  const q=P(H.mu,H.mv);
+  mg.strokeStyle='rgba(255,255,255,.55)';mg.lineWidth=d;mg.beginPath();mg.moveTo(q[0],0);mg.lineTo(q[0],S);mg.moveTo(0,q[1]);mg.lineTo(S,q[1]);mg.stroke();
+  mg.beginPath();mg.arc(q[0],q[1],7*d,0,7);mg.fillStyle='#ff5c8a';mg.fill();mg.lineWidth=2.5*d;mg.strokeStyle='#fff';mg.stroke();
+}
+
+let lastStg='';
+function readout(){
+  const t=H.t,s=t<.04?'지금: 구. 방향 하나 = 구 위의 점 하나.':t<.96?'지금: 구 → 팔면체. |x|+|y|+|z|로 나눠서 쭉 당기는 중.':t<1.04?'지금: 팔면체. 평평한 삼각형 8장(위 4장, 아래 4장).':t<1.96?'지금: 위 4장은 납작하게 누르고, 아래 4장은 마름모 변을 경첩 삼아 펼치는 중.':'지금: 정사각형 한 장 = 옥타 맵. 오른쪽 2D 지도랑 똑같지?';
+  if(s!==lastStg){$('stg').textContent=s;lastStg=s}
+  const d=dec(H.mu,H.mv);
+  $('ro').textContent=`분홍 점: uv (${f2(H.mu)}, ${f2(H.mv)}) → 방향 (${f2(d[0])}, ${f2(d[1])}, ${f2(d[2])}). `+(A(H.mu)+A(H.mv)<=1?'z ≥ 0, 위 반구라 마름모 안.':'z < 0, 아래 반구라 접힌 귀퉁이.');
+}
+
+const heroRO=new ResizeObserver(()=>{const d=DPR(),r=v3.getBoundingClientRect(),m=mapc.getBoundingClientRect();
+  glc.width=ov.width=Math.round(r.width*d);glc.height=ov.height=Math.round(r.height*d);mapc.width=mapc.height=Math.round(m.width*d);dirty=true});
+heroRO.observe(v3);heroRO.observe(mapc);
+const heroIO=new IntersectionObserver(e=>{heroVis=e[0].isIntersecting});heroIO.observe(v3);
+
+function setAuto(on){H.auto=on;$('play').setAttribute('aria-pressed',on);if(on)H.t0=performance.now()-autoStart(H.t)*1000}
+const KF=[[0,0],[1.2,0],[3.2,1],[4,1],[6,2],[8,2],[10.6,0]];
+function autoT(sec){const T=sec%10.6;for(let i=1;i<KF.length;i++)if(T<=KF[i][0]){const[a,va]=KF[i-1],[b,vb]=KF[i];return va+(vb-va)*(T-a)/(b-a)}return 0}
+function autoStart(t){return t<=0?0:t<=1?1.2+2*t:t<=2?4+2*(t-1):6}
+tS.value=Math.round(H.t*100);
+tS.addEventListener('input',()=>{setAuto(false);H.t=tS.value/100;dirty=true;readout()});
+$('play').addEventListener('click',()=>{setAuto(!H.auto);dirty=true});
+const texBtn=k=>{H.tex=k;$('tf').setAttribute('aria-pressed',k==='face');$('tp').setAttribute('aria-pressed',k==='planet');upload(curTex())};
+$('tf').addEventListener('click',()=>texBtn('face'));$('tp').addEventListener('click',()=>texBtn('planet'));
+
+let drag=null;
+v3.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];v3.setPointerCapture(e.pointerId)});
+v3.addEventListener('pointermove',e=>{if(!drag)return;H.yaw+=(e.clientX-drag[0])*.01;H.pitch=clamp(H.pitch+(e.clientY-drag[1])*.01,-1.5,1.5);drag=[e.clientX,e.clientY];dirty=true});
+['pointerup','pointercancel'].forEach(n=>v3.addEventListener(n,()=>{drag=null}));
+function mapPt(e){const r=mapc.getBoundingClientRect();H.mu=clamp((e.clientX-r.left)/r.width*2-1,-1,1);H.mv=clamp(1-(e.clientY-r.top)/r.height*2,-1,1);dirty=true;readout()}
+mapc.addEventListener('pointermove',mapPt);
+mapc.addEventListener('pointerdown',e=>{mapc.setPointerCapture(e.pointerId);mapPt(e)});
+readout();
+
+/* ---------- 이음매: 타일링 + 비교 구 ---------- */
+const tile=$('tile');let TM='rot';
+function drawTile(){
+  const S=tile.width;if(!S||!ready)return;const g=tile.getContext('2d'),T=S/3,d=DPR();g.clearRect(0,0,S,S);
+  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const x0=Math.round((i+1)*T),y0=Math.round((1-j)*T),x1=Math.round((i+2)*T),y1=Math.round((2-j)*T),w=x1-x0,h=y1-y0,flip=TM==='rot'&&((i+j)&1);
+    g.save();g.translate(x0+w/2,y0+h/2);if(flip)g.rotate(PI);g.drawImage(octPl,-w/2,-h/2,w,h);g.restore()}
+  g.setLineDash([5*d,5*d]);g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=d;g.beginPath();
+  [1,2].forEach(k=>{const p=Math.round(k*T)+.5;g.moveTo(p,0);g.lineTo(p,S);g.moveTo(0,p);g.lineTo(S,p)});g.stroke();g.setLineDash([]);
+  g.strokeStyle='#8fd3ff';g.lineWidth=3*d;g.strokeRect(Math.round(T),Math.round(T),Math.round(T),Math.round(T));
+  if(TM==='rot'){g.font=`600 ${12*d}px "Noto Sans KR",sans-serif`;g.textAlign='center';g.textBaseline='middle';
+    [[0,1],[1,0],[2,1],[1,2]].forEach(([c,r])=>{const x=(c+.5)*T,y=(r+.5)*T;g.lineWidth=3*d;g.strokeStyle='rgba(6,26,46,.85)';g.strokeText('180°',x,y);g.fillStyle='#fff';g.fillText('180°',x,y)})}
+}
+const tileBtn=m=>{TM=m;$('ta').setAttribute('aria-pressed',m==='rot');$('tb').setAttribute('aria-pressed',m==='rep');drawTile()};
+$('ta').addEventListener('click',()=>tileBtn('rot'));$('tb').addEventListener('click',()=>tileBtn('rep'));
+
+const CS={yaw:.6,pitch:.8},sL=$('sL'),sO=$('sO');
+function sphere(cv,lat){
+  const S=cv.width;if(!S||!ready)return;
+  const g=cv.getContext('2d'),im=g.createImageData(S,S),o=im.data,R=rot(CS.yaw,CS.pitch),c=S/2,r=S/2-1;
+  const src=lat?latImg:octImg,sw=src.width,shh=src.height,sd=src.data,cu=lat?22:16,cw=lat?11:16;
+  for(let py=0;py<S;py++){const ny=-(py+.5-c)/r;for(let px=0;px<S;px++){
+    const nx=(px+.5-c)/r,q=nx*nx+ny*ny;if(q>=1)continue;const nz=Math.sqrt(1-q);
+    const dx=R[0][0]*nx+R[1][0]*ny+R[2][0]*nz,dy=R[0][1]*nx+R[1][1]*ny+R[2][1]*nz,dz=R[0][2]*nx+R[1][2]*ny+R[2][2]*nz;
+    let U,V;if(lat){U=Math.atan2(dy,dx)/(2*PI)+.5;V=.5-Math.asin(clamp(dz,-1,1))/PI}else{const e=enc([dx,dy,dz]);U=(e[0]+1)/2;V=(1-e[1])/2}
+    const si=(Math.min(shh-1,V*shh|0)*sw+Math.min(sw-1,U*sw|0))*4,gx=U*cu,gy=V*cw,ln=Math.min(A(gx-Math.round(gx)),A(gy-Math.round(gy)))<.06;
+    const l=.4+.6*nz,k=(py*S+px)*4;
+    if(ln){o[k]=o[k+1]=o[k+2]=255*(.5+.5*nz)}else{o[k]=sd[si]*l*.85;o[k+1]=sd[si+1]*l*.85;o[k+2]=sd[si+2]*l*.85}
+    o[k+3]=255*Math.min(1,(1-Math.sqrt(q))*r);
+  }}
+  g.putImageData(im,0,0);
+  g.font=`600 ${Math.max(11,S/24)}px "Noto Sans KR",sans-serif`;g.textBaseline='middle';
+  [[1,'북극'],[-1,'남극']].forEach(([zz,t])=>{const w=rv(R,[0,0,zz]);if(w[2]<.1)return;const X=c+w[0]*r,Y=c-w[1]*r,rr=S/36;
+    g.beginPath();g.arc(X,Y,rr,0,7);g.lineWidth=S/120;g.strokeStyle='#ff5c8a';g.stroke();
+    g.lineWidth=S/80;g.strokeStyle='rgba(6,26,46,.9)';g.strokeText(t,X+rr*1.4,Y-rr*1.4);g.fillStyle='#fff';g.fillText(t,X+rr*1.4,Y-rr*1.4)});
+}
+let sDirty=true;
+const drawSpheres=()=>{sphere(sL,true);sphere(sO,false)};
+let sdrag=null;
+[sL,sO].forEach(cv=>{
+  cv.addEventListener('pointerdown',e=>{sdrag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});
+  cv.addEventListener('pointermove',e=>{if(!sdrag)return;CS.yaw+=(e.clientX-sdrag[0])*.012;CS.pitch=clamp(CS.pitch+(e.clientY-sdrag[1])*.012,-1.5,1.5);sdrag=[e.clientX,e.clientY];sDirty=true});
+  ['pointerup','pointercancel'].forEach(n=>cv.addEventListener(n,()=>{sdrag=null}));
+});
+[['pn',1.15],['pe',.05],['ps',-1.15]].forEach(([id,p])=>$(id).addEventListener('click',()=>{CS.pitch=p;sDirty=true}));
+const seamRO=new ResizeObserver(()=>{const d=DPR();tile.width=tile.height=Math.round(tile.getBoundingClientRect().width*d);
+  [sL,sO].forEach(cv=>{cv.width=cv.height=Math.min(340,Math.round(cv.getBoundingClientRect().width*d))});drawTile();sDirty=true});
+seamRO.observe(tile);seamRO.observe(sL);
+
+/* ---------- 임포스터 ---------- */
+const atl=$('atl'),real=$('real'),imc=$('imp');
+const IM={yaw:.7,pitch:.35,N:8,hemi:false,auto:!RM,time:0};
+const FR=144,AO=mk(FR,FR),comp=mk(1,1);
+const X=.55,Y=.4,B=-.45,E=.12,T=.55,rf=(x,f,s)=>[x,s*(Y-f*Y),E+f*(T-E)];
+const HF=[
+  [[[-X,-Y,B],[X,-Y,B],[X,-Y,E],[-X,-Y,E]],[0,-1,0],'#f3eee4'],
+  [[[X,Y,B],[-X,Y,B],[-X,Y,E],[X,Y,E]],[0,1,0],'#cfe0ef'],
+  [[[X,-Y,B],[X,Y,B],[X,Y,E],[X,0,T],[X,-Y,E]],[1,0,0],'#b8d3ea'],
+  [[[-X,Y,B],[-X,-Y,B],[-X,-Y,E],[-X,0,T],[-X,Y,E]],[-1,0,0],'#e6dccb'],
+  [[[-X,-Y,E],[X,-Y,E],[X,0,T],[-X,0,T]],[0,-(T-E),Y],'#ff5c8a'],
+  [[[X,Y,E],[-X,Y,E],[-X,0,T],[X,0,T]],[0,T-E,Y],'#b83a66'],
+  [[[-X,-Y,B],[-X,Y,B],[X,Y,B],[X,-Y,B]],[0,0,-1],'#58687a']
+].map(([v,n,c])=>({v,n:nrm(n),c:hex(c)}));
+const DECO=[
+  [0,[[-.12,-Y,B],[.12,-Y,B],[.12,-Y,B+.4],[-.12,-Y,B+.4]],'#ffc75f'],
+  [0,[[.24,-Y,-.22],[.44,-Y,-.22],[.44,-Y,-.02],[.24,-Y,-.02]],'#8fd3ff'],
+  [0,[[-.44,-Y,-.22],[-.24,-Y,-.22],[-.24,-Y,-.02],[-.44,-Y,-.02]],'#8fd3ff'],
+  [1,[[.3,Y,-.24],[-.3,Y,-.24],[-.3,Y,-.02],[.3,Y,-.02]],'#8fd3ff'],
+  [2,[[X,-.1,.13],[X,.1,.13],[X,.1,.31],[X,-.1,.31]],'#ffc75f'],
+  [3,[[-X,-.05,-.25],[-X,-.25,-.25],[-X,-.25,-.05],[-X,-.05,-.05]],'#8fd3ff'],
+  [4,[rf(.05,.2,-1),rf(.45,.2,-1),rf(.45,.78,-1),rf(.05,.78,-1)],'#243a5e'],
+  [5,[rf(-.2,.3,1),rf(-.38,.3,1),rf(-.38,.62,1),rf(-.2,.62,1)],'#6d3a4f']
+].map(([f,v,c])=>[f,v,hex(c)]);
+const LGT=nrm([.45,-.6,.75]);
+function house(g,d,cx,cy,sc){
+  let rx=-d[1],ry=d[0];const l=Math.hypot(rx,ry);if(l<1e-6){rx=1;ry=0}else{rx/=l;ry/=l}
+  const fx=-d[0],fy=-d[1],fz=-d[2],ux=ry*fz,uy=-rx*fz,uz=rx*fy-ry*fx;
+  const poly=(vs,col,s)=>{g.beginPath();vs.forEach((p,i)=>{const x=cx+sc*(p[0]*rx+p[1]*ry),y=cy-sc*(p[0]*ux+p[1]*uy+p[2]*uz);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();
+    g.fillStyle=`rgb(${col[0]*s|0},${col[1]*s|0},${col[2]*s|0})`;g.fill();g.stroke()};
+  g.lineJoin='round';g.lineWidth=Math.max(1,sc*.012);g.strokeStyle='rgba(6,26,46,.55)';
+  HF.forEach((f,i)=>{if(f.n[0]*d[0]+f.n[1]*d[1]+f.n[2]*d[2]<=1e-4)return;
+    const s=.62+.38*Math.max(0,f.n[0]*LGT[0]+f.n[1]*LGT[1]+f.n[2]*LGT[2]);poly(f.v,f.c,s);
+    DECO.forEach(([fi,vs,c])=>{if(fi===i)poly(vs,c,s)})});
+}
+function bake(){
+  const n=IM.N;AO.width=AO.height=n*FR;const g=AO.getContext('2d');g.clearRect(0,0,AO.width,AO.height);
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const u=-1+2*i/(n-1),v=-1+2*j/(n-1);
+    g.save();g.translate(i*FR,(n-1-j)*FR);house(g,IM.hemi?hdec(u,v):dec(u,v),FR/2,FR/2,FR*.56);g.restore()}
+}
+const vdir=()=>{const p=IM.pitch,y=IM.yaw;return[Math.cos(p)*Math.sin(y),-Math.cos(p)*Math.cos(y),Math.sin(p)]};
+function frames(){
+  const d=vdir(),uv=IM.hemi?henc(d):enc(d),n=IM.N,gx=(uv[0]+1)/2*(n-1),gy=(uv[1]+1)/2*(n-1);
+  const i0=Math.min(n-2,Math.floor(gx)),j0=Math.min(n-2,Math.floor(gy)),fx=gx-i0,fy=gy-j0;
+  const F=fx+fy<1?[[i0,j0,1-fx-fy],[i0+1,j0,fx],[i0,j0+1,fy]]:[[i0+1,j0+1,fx+fy-1],[i0,j0+1,1-fx],[i0+1,j0,1-fy]];
+  return{d,uv,gx,gy,F};
+}
+let impDirty=true,impVis=false;
+function drawImp(){
+  const st=frames(),n=IM.N,S=atl.width;if(!S)return;const g=atl.getContext('2d'),dp=DPR(),c=S/n,G=(x,y)=>[(x+.5)*c,(n-1-y+.5)*c];
+  g.fillStyle='#061a2e';g.fillRect(0,0,S,S);g.drawImage(AO,0,0,S,S);
+  g.strokeStyle='rgba(143,211,255,.16)';g.lineWidth=1;g.beginPath();
+  for(let k=1;k<n;k++){const p=Math.round(k*c)+.5;g.moveTo(p,0);g.lineTo(p,S);g.moveTo(0,p);g.lineTo(S,p)}g.stroke();
+  if(!IM.hemi){const h=(n-1)/2;g.setLineDash([5*dp,5*dp]);g.strokeStyle='rgba(255,255,255,.5)';g.lineWidth=1.5*dp;g.beginPath();
+    [[n-1,h],[h,n-1],[0,h],[h,0]].forEach((p,i)=>{const q=G(p[0],p[1]);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.closePath();g.stroke();g.setLineDash([])}
+  g.fillStyle='rgba(255,92,138,.22)';g.beginPath();st.F.forEach(([i,j],k)=>{const q=G(i,j);k?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.closePath();g.fill();
+  g.strokeStyle='#ff5c8a';st.F.forEach(([i,j,w])=>{if(w<.005)return;g.lineWidth=(1+5*w)*dp;g.strokeRect(i*c+2*dp,(n-1-j)*c+2*dp,c-4*dp,c-4*dp)});
+  const q=G(st.gx,st.gy);g.beginPath();g.arc(q[0],q[1],6*dp,0,7);g.fillStyle='#fff';g.fill();g.lineWidth=2.5*dp;g.strokeStyle='#ff5c8a';g.stroke();
+  const RS=real.width,gr=real.getContext('2d');gr.clearRect(0,0,RS,RS);house(gr,st.d,RS/2,RS/2,RS*.56);
+  const I=imc.width,gi=imc.getContext('2d');if(comp.width!==I){comp.width=comp.height=I}
+  const gc=comp.getContext('2d');gc.clearRect(0,0,I,I);gc.globalCompositeOperation='lighter';
+  st.F.forEach(([i,j,w])=>{if(w<.001)return;gc.globalAlpha=w;gc.drawImage(AO,i*FR,(n-1-j)*FR,FR,FR,0,0,I,I)});
+  gc.globalAlpha=1;gc.globalCompositeOperation='source-over';gi.clearRect(0,0,I,I);gi.drawImage(comp,0,0);
+  $('ir').textContent=`보는 방향을 encode → uv (${f2(st.uv[0])}, ${f2(st.uv[1])}) → 섞는 프레임 `+st.F.filter(x=>x[2]>.005).sort((a,b)=>b[2]-a[2]).map(([i,j,w])=>`[${i},${j}] ${Math.round(w*100)}%`).join(' · ');
+}
+const syncIA=()=>$('ia').setAttribute('aria-pressed',IM.auto);
+function setDir(d){IM.pitch=Math.asin(clamp(d[2],-1,1));IM.yaw=Math.atan2(d[0],-d[1])}
+function atlPt(e){const r=atl.getBoundingClientRect(),n=IM.N;
+  const gx=clamp((e.clientX-r.left)/r.width*n-.5,0,n-1),gy=clamp(n-1-((e.clientY-r.top)/r.height*n-.5),0,n-1),u=gx/(n-1)*2-1,v=gy/(n-1)*2-1;
+  setDir(IM.hemi?hdec(u,v):dec(u,v));impDirty=true}
+let adrag=false;
+atl.addEventListener('pointerdown',e=>{adrag=true;atl.setPointerCapture(e.pointerId);IM.auto=false;syncIA();atlPt(e)});
+atl.addEventListener('pointermove',e=>{if(adrag)atlPt(e)});
+['pointerup','pointercancel'].forEach(n=>atl.addEventListener(n,()=>{adrag=false}));
+let vdrag=null;
+[real,imc].forEach(cv=>{
+  cv.addEventListener('pointerdown',e=>{vdrag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);IM.auto=false;syncIA()});
+  cv.addEventListener('pointermove',e=>{if(!vdrag)return;IM.yaw+=(e.clientX-vdrag[0])*.012;IM.pitch=clamp(IM.pitch+(e.clientY-vdrag[1])*.012,IM.hemi?0:-1.55,1.55);vdrag=[e.clientX,e.clientY];impDirty=true});
+  ['pointerup','pointercancel'].forEach(n=>cv.addEventListener(n,()=>{vdrag=null}));
+});
+$('ia').addEventListener('click',()=>{IM.auto=!IM.auto;syncIA()});
+$('nf').addEventListener('change',e=>{IM.N=+e.target.value;bake();impDirty=true});
+const modeBtn=h=>{IM.hemi=h;if(h)IM.pitch=Math.max(IM.pitch,.05);$('mf').setAttribute('aria-pressed',!h);$('mh').setAttribute('aria-pressed',h);bake();impDirty=true};
+$('mf').addEventListener('click',()=>modeBtn(false));$('mh').addEventListener('click',()=>modeBtn(true));
+const impRO=new ResizeObserver(()=>{const d=DPR();atl.width=atl.height=Math.round(atl.getBoundingClientRect().width*d);
+  [real,imc].forEach(cv=>{cv.width=cv.height=Math.min(600,Math.round(cv.getBoundingClientRect().width*d))});impDirty=true});
+impRO.observe(atl);impRO.observe(real);
+const impIO=new IntersectionObserver(e=>{impVis=e[0].isIntersecting});impIO.observe(atl);
+syncIA();bake();
+
+/* ---------- 복사 ---------- */
+$('cp').addEventListener('click',async()=>{const b=$('cp');try{await navigator.clipboard.writeText($('src').textContent);b.textContent='복사됨'}catch(e){b.textContent='복사 안 됨, 직접 선택해줘'}setTimeout(()=>{b.textContent='복사'},1800)});
+
+/* ---------- 루프 ---------- */
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(H.auto&&heroVis){H.t=autoT((now-H.t0)/1000);tS.value=Math.round(H.t*100);if(H.t<1&&!drag)H.yaw+=dt*.12;dirty=true;readout()}
+  if(dirty){dirty=false;drawHero();drawMap()}
+  if(sDirty&&ready){sDirty=false;drawSpheres()}
+  if(IM.auto&&impVis){IM.time+=dt;IM.yaw+=dt*.45;IM.pitch=IM.hemi?.5+.42*Math.sin(IM.time*.37):.25+.75*Math.sin(IM.time*.37);impDirty=true}
+  if(impDirty){impDirty=false;drawImp()}
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+setTimeout(()=>{genPlanet();if(H.tex==='planet')upload(octPl);drawTile();sDirty=true;dirty=true},40);
+document.fonts?.ready.then(()=>{drawFaces();if(curTex()===faceTex)upload(faceTex);drawTile();sDirty=true;impDirty=true});
+}
+</script>
+</body>
+</html>
