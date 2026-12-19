@@ -1,0 +1,638 @@
+﻿<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>24. 모델 렌더링 — LTB에서 화면까지</title>
+<style>
+  :root {
+    --bg: #1e1e2e;
+    --surface: #282840;
+    --surface2: #313150;
+    --border: #444468;
+    --text: #e0e0f0;
+    --text-dim: #9090b0;
+    --accent: #7aa2f7;
+    --accent2: #bb9af7;
+    --green: #9ece6a;
+    --orange: #e0af68;
+    --red: #f7768e;
+    --cyan: #73daca;
+    --yellow: #ffc777;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Pretendard', 'Segoe UI', 'Malgun Gothic', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.7;
+    padding: 2rem;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  h1 { color: var(--accent); font-size: 1.8rem; margin-bottom: 0.5rem; border-bottom: 2px solid var(--accent); padding-bottom: 0.5rem; }
+  h2 { color: var(--accent2); font-size: 1.4rem; margin-top: 2.5rem; margin-bottom: 1rem; border-left: 4px solid var(--accent2); padding-left: 0.8rem; }
+  h3 { color: var(--green); font-size: 1.15rem; margin-top: 1.5rem; margin-bottom: 0.5rem; }
+  p, li { margin-bottom: 0.5rem; }
+  ul, ol { padding-left: 1.5rem; }
+  code { background: var(--surface2); color: var(--cyan); padding: 0.15rem 0.4rem; border-radius: 3px; font-size: 0.92em; }
+  pre { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 1rem; overflow-x: auto; margin: 1rem 0; font-size: 0.88rem; line-height: 1.5; }
+  pre code { background: none; padding: 0; color: var(--text); }
+  .highlight { color: var(--yellow); font-weight: bold; }
+  .dim { color: var(--text-dim); font-size: 0.9em; }
+  .warn { color: var(--orange); }
+  .danger { color: var(--red); }
+
+  /* 한눈에 박스 */
+  .glance {
+    background: linear-gradient(135deg, #2a2a4a, #1e3040);
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 1.2rem 1.5rem;
+    margin: 1.5rem 0;
+  }
+  .glance h3 { color: var(--accent); margin-top: 0; }
+  .glance li { margin-bottom: 0.3rem; }
+
+  /* 파이프라인 플로우차트 */
+  .pipeline { display: flex; flex-direction: column; gap: 0; margin: 1.5rem 0; }
+  .pipe-stage {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.8rem 1.2rem;
+    position: relative;
+  }
+  .pipe-stage + .pipe-stage { margin-top: -1px; }
+  .pipe-stage .stage-num {
+    display: inline-block;
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: bold;
+    border-radius: 50%;
+    width: 1.6rem; height: 1.6rem;
+    text-align: center;
+    line-height: 1.6rem;
+    font-size: 0.85rem;
+    margin-right: 0.5rem;
+  }
+  .pipe-stage .stage-title { color: var(--yellow); font-weight: bold; }
+  .pipe-arrow {
+    text-align: center;
+    color: var(--accent);
+    font-size: 1.3rem;
+    line-height: 1;
+    padding: 0.1rem 0;
+  }
+
+  /* 비교 테이블 */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1rem 0;
+    font-size: 0.92rem;
+  }
+  th {
+    background: var(--surface2);
+    color: var(--accent);
+    padding: 0.6rem 0.8rem;
+    text-align: left;
+    border: 1px solid var(--border);
+  }
+  td {
+    padding: 0.5rem 0.8rem;
+    border: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+
+  /* 다이어그램 박스 */
+  .diagram {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.5rem;
+    margin: 1.5rem 0;
+    overflow-x: auto;
+  }
+  .diagram pre { border: none; background: none; padding: 0; margin: 0; }
+
+  /* 메시 타입 카드 */
+  .mesh-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin: 1rem 0; }
+  .mesh-card {
+    background: var(--surface);
+    border-radius: 8px;
+    padding: 1rem 1.2rem;
+    border-left: 4px solid var(--green);
+  }
+  .mesh-card.skel { border-left-color: var(--accent); }
+  .mesh-card.va { border-left-color: var(--orange); }
+  .mesh-card h4 { margin-bottom: 0.5rem; }
+
+  /* 팁 박스 */
+  .tip {
+    background: rgba(122, 162, 247, 0.1);
+    border-left: 3px solid var(--accent);
+    padding: 0.8rem 1rem;
+    margin: 1rem 0;
+    border-radius: 0 6px 6px 0;
+  }
+  .tip-warn {
+    background: rgba(224, 175, 104, 0.1);
+    border-left: 3px solid var(--orange);
+    padding: 0.8rem 1rem;
+    margin: 1rem 0;
+    border-radius: 0 6px 6px 0;
+  }
+  .tip-danger {
+    background: rgba(247, 118, 142, 0.1);
+    border-left: 3px solid var(--red);
+    padding: 0.8rem 1rem;
+    margin: 1rem 0;
+    border-radius: 0 6px 6px 0;
+  }
+
+  /* 소스 경로 */
+  .src { color: var(--text-dim); font-size: 0.85em; font-style: italic; }
+</style>
+</head>
+<body>
+
+<h1>24. 모델 렌더링 — LTB 파일에서 화면까지</h1>
+<p class="dim">모델 데이터 구조(Node/Piece/Anim 등)는 → <a href="20_Model.md" style="color:var(--accent)">20_Model</a> 참고. 여기서는 <strong>렌더링 과정</strong>에 집중.</p>
+
+<!-- ═══════════════════ 한눈에 ═══════════════════ -->
+<div class="glance">
+<h3>🎯 한눈에</h3>
+<ul>
+  <li><strong>LTB 파일</strong> = 플랫폼별로 패킹된 모델 리소스. 헤더(타입+버전) → 뼈 → 메시 → 애니 → 소켓 순서로 저장.</li>
+  <li><strong>메시 3종</strong>: <span class="highlight">RigidMesh</span>(뼈 1개 = 사실상 스태틱), <span class="highlight">SkelMesh</span>(뼈 여러개 = 스켈레탈), <span style="color:var(--text-dim)">VAMesh</span>(정점 애니, 거의 안 씀).</li>
+  <li><strong>파이프라인</strong>: 비지빌리티 → 분류(불투명/반투명) → 조명 준비 → 트랜스폼 계산 → 피스 큐잉 → 정렬 → D3D8 그리기.</li>
+  <li><strong>핵심 최적화</strong>: 필요한 뼈만 계산 (지연 평가), 피스를 렌더스타일/텍스처로 정렬해 상태 변경 최소화.</li>
+</ul>
+</div>
+
+<!-- ═══════════════════ 1. LTB 파일 구조 ═══════════════════ -->
+<h2>1. LTB 파일 구조</h2>
+
+<p>모델 파일(<code>.ltb</code>)은 LithTech의 플랫폼별 바이너리 포맷이다. D3D용은 <code>LTB_D3D_MODEL_FILE = 1</code>, 버전 <code>9</code>.</p>
+
+<div class="diagram">
+<pre><code>┌─────────────────────────────────────────────────┐
+│  <span style="color:var(--accent)">LTB_Header</span> (8 bytes)                            │
+│    FileType(u8)=1  Version(u16)=9  Reserved...  │
+├─────────────────────────────────────────────────┤
+│  <span style="color:var(--green)">Model Header</span>                                   │
+│    FileVersion(≥23), AllocSizes, CommandString  │
+│    VisRadius(float), OBB(읽고 버림)              │
+├─────────────────────────────────────────────────┤
+│  <span style="color:var(--yellow)">Pieces</span> × N  (최대 64)                          │
+│    이름, LOD거리표, per-LOD: 텍스처 인덱스,       │
+│    렌더스타일, 우선순위, <span style="color:var(--orange)">메시 타입(1/2/3)</span>,      │
+│    <span style="color:var(--cyan)">메시 데이터(VB+IB)</span>, UsedNodeList             │
+├─────────────────────────────────────────────────┤
+│  <span style="color:var(--accent2)">Nodes</span> (재귀 트리)                              │
+│    이름, 인덱스, 플래그, 글로벌 트랜스폼(4×4)     │
+├─────────────────────────────────────────────────┤
+│  WeightSets — 블렌드 마스크 (→ 20_Model)         │
+├─────────────────────────────────────────────────┤
+│  ChildModels — 애니 공유용 (→ 20_Model)          │
+├─────────────────────────────────────────────────┤
+│  <span style="color:var(--green)">Animations</span> × N                                │
+│    이름, 압축타입, 보간시간, 키프레임[]            │
+│    per-node: pos/quat 채널 (16bit 압축 등)       │
+├─────────────────────────────────────────────────┤
+│  Sockets — 부착점 (노드+오프셋)                   │
+├─────────────────────────────────────────────────┤
+│  AnimBindings — 차일드별 dims/translation         │
+└─────────────────────────────────────────────────┘</code></pre>
+</div>
+
+<div class="tip">
+<strong>💡 메시 데이터가 Piece 안에 직접 들어있다.</strong> 타입 번호(1=Rigid, 2=Skel, 3=VA)를 읽은 뒤 해당 클래스의 <code>Load()</code>가 VB/IB 데이터를 바로 읽어서 D3D 버퍼를 생성한다. 즉 <strong>로드 시점에 GPU 버퍼가 만들어진다.</strong>
+</div>
+
+<p class="src">📂 Engine/runtime/model/src/model_load.cpp — Model::Load(:744), ModelPiece::Load(:466)</p>
+
+<!-- ═══════════════════ 2. 메시 3종류 ═══════════════════ -->
+<h2>2. 메시 3종류 — Rigid / Skeletal / (VA)</h2>
+
+<p>모델의 각 Piece는 LOD별로 메시 오브젝트를 가진다. 메시 타입은 <strong>파일에 명시</strong>되어 있고, 한 모델 안에 Rigid 피스와 Skeletal 피스가 섞일 수 있다.</p>
+
+<div class="mesh-cards">
+
+<div class="mesh-card">
+<h4 style="color:var(--green)">🟢 RigidMesh — "스태틱"</h4>
+<p><strong>뼈 딱 1개</strong>만 영향. 정점에 가중치가 없다.</p>
+<ul>
+  <li>그릴 때: <code>SetTransform(WORLDMATRIX(0), 뼈행렬)</code> 한 번이면 끝</li>
+  <li>DrawCall 1회로 전체 그림</li>
+  <li>가장 빠르고 단순</li>
+</ul>
+<p class="dim">용도: 무기, 소품, 뼈 하나만 쓰는 헬멧 등</p>
+</div>
+
+<div class="mesh-card skel">
+<h4 style="color:var(--accent)">🔵 SkelMesh — "스켈레탈"</h4>
+<p><strong>뼈 여러 개</strong>가 정점에 영향 (최대 4개/정점).</p>
+<ul>
+  <li><strong>RenderDirect</strong>: BoneSet(뼈 1~4개 그룹) 단위로 쪼개서 그림. BoneSet마다 <code>SetTransform(WORLDMATRIX(0~3))</code> + <code>DrawIndexed</code></li>
+  <li><strong>MatrixPalette</strong>: 뼈 행렬 한꺼번에 올리고 DrawCall 1회. 정점에 뼈 인덱스 내장</li>
+  <li>HW 뼈 한계 초과 시 소프트웨어 처리 폴백</li>
+</ul>
+<p class="dim">용도: 캐릭터 몸통, 다관절 오브젝트</p>
+</div>
+
+<div class="mesh-card va">
+<h4 style="color:var(--orange)">🟡 VAMesh — 정점 애니</h4>
+<p>정점 위치 자체가 프레임별로 저장.</p>
+<ul>
+  <li>매 프레임 두 프레임 사이 정점 보간 → DYNAMIC VB에 Lock/Write</li>
+  <li><code>BeginRender</code>/<code>EndRender</code>가 비어있음 → 사실상 미사용</li>
+</ul>
+<p class="dim">용도: 거의 쓰이지 않음 (이론상 얼굴 모프 등)</p>
+</div>
+
+</div>
+
+<!-- ═══════════════════ 3. 스켈레탈 렌더링 방식 상세 ═══════════════════ -->
+<h2>3. SkelMesh 두 가지 렌더 방식</h2>
+
+<p>SkelMesh는 LTB 파일에 <code>bUseMatrixPalettes</code> 플래그로 방식이 결정된다.</p>
+
+<table>
+<tr>
+  <th>항목</th>
+  <th style="color:var(--accent)">RenderDirect (BoneSet)</th>
+  <th style="color:var(--accent2)">MatrixPalette (Indexed)</th>
+</tr>
+<tr>
+  <td>원리</td>
+  <td>삼각형을 뼈 조합별로 미리 그룹화.<br>그룹마다 뼈 행렬 2~4개 세팅 후 DrawCall</td>
+  <td>전체 뼈 행렬을 한꺼번에 D3D 팔레트에 올림.<br>정점에 뼈 인덱스가 들어있어 GPU가 선택</td>
+</tr>
+<tr>
+  <td>DrawCall 수</td>
+  <td><span class="warn">BoneSet 개수만큼</span> (많으면 수십 번)</td>
+  <td><span class="highlight">1회</span></td>
+</tr>
+<tr>
+  <td>D3D 설정</td>
+  <td><code>VERTEXBLEND = D3DVBF_1~3WEIGHTS</code></td>
+  <td><code>VERTEXBLEND</code> + <code>INDEXEDVERTEXBLENDENABLE = TRUE</code></td>
+</tr>
+<tr>
+  <td>HW 제한</td>
+  <td>MaxVertexBlendMatrices (보통 4)</td>
+  <td>MaxVertexBlendMatrixIndex (보통 ~40)</td>
+</tr>
+<tr>
+  <td>폴백</td>
+  <td colspan="2">뼈 수 > HW 캡 → <code>SOFTWAREVERTEXPROCESSING = TRUE</code>로 전환 (느림)</td>
+</tr>
+</table>
+
+<div class="tip-warn">
+<strong>⚠️ DX8 fog 버그</strong>: 블렌드 메시에서 테이블 fog가 깨지는 DX8 버그 때문에, SkelMesh는 <code>BeginRender</code>에서 <code>FOGTABLEMODE=NONE</code>, <code>FOGVERTEXMODE=LINEAR</code>로 강제한다.
+</div>
+
+<p class="src">📂 Engine/runtime/render_a/src/sys/d3d/d3dmeshrendobj_skel.cpp</p>
+
+<!-- ═══════════════════ 4. 렌더링 파이프라인 ═══════════════════ -->
+<h2>4. 렌더링 파이프라인 — 전체 흐름</h2>
+
+<p>모델 하나가 화면에 그려지기까지의 전체 과정이다. 다이어그램의 번호를 따라가면 된다.</p>
+
+<div class="pipeline">
+
+<div class="pipe-stage">
+  <span class="stage-num">0</span>
+  <span class="stage-title">프레임 시작 — PreFrame</span>
+  <p style="margin-top:0.3rem">모델 렌더 정보 슬롯 초기화 (<code>CRenderModelInfoList::Clear()</code>).</p>
+  <p class="src">drawmodel.cpp — d3d_ModelPreFrame()</p>
+</div>
+<div class="pipe-arrow">▼</div>
+
+<div class="pipe-stage">
+  <span class="stage-num">1</span>
+  <span class="stage-title">비지빌리티 — ProcessModel</span>
+  <p style="margin-top:0.3rem">WorldTree 순회 중 카메라 절두체+RenderBlock 오클루전을 통과한 모델이 여기 온다.</p>
+  <ul>
+    <li>불투명/반투명 판정 → <code>VisibleSet</code>의 해당 리스트에 추가</li>
+    <li>모델 렌더 정보 슬롯 할당 (<code>m_nRenderInfoIndex</code>)</li>
+  </ul>
+  <p class="src">drawmodel.cpp:22 — d3d_ProcessModel()</p>
+</div>
+<div class="pipe-arrow">▼</div>
+
+<div class="pipe-stage">
+  <span class="stage-num">2</span>
+  <span class="stage-title">조명 준비 — QueueAllModelInfo (3회 루프)</span>
+  <div style="margin-top:0.3rem; display:grid; gap:0.5rem;">
+    <div style="background:var(--surface2);padding:0.6rem;border-radius:4px;">
+      <strong style="color:var(--cyan)">루프 1:</strong> 모델 훅 호출 (게임 콜백: 색상·플래그 변경) + 어태치먼트 자식에게 부모 ID 전파
+    </div>
+    <div style="background:var(--surface2);padding:0.6rem;border-radius:4px;">
+      <strong style="color:var(--cyan)">루프 2:</strong> <strong>루트 모델만</strong> 조명 계산 (<code>SetupModelLight</code>)<br>
+      &nbsp;&nbsp;① 태양 (레이캐스트로 그늘 판정) → ② 라이트 테이블 환경광 → ③ 동적 라이트 → ④ 정적 라이트 (WorldTree 검색)
+      <br>&nbsp;&nbsp;→ D3D 라이트 목록 변환 + 그림자 큐잉
+    </div>
+    <div style="background:var(--surface2);padding:0.6rem;border-radius:4px;">
+      <strong style="color:var(--cyan)">루프 3:</strong> <strong>어태치먼트</strong>(손의 무기 등)는 부모의 D3D 라이트 목록을 그대로 복사
+    </div>
+  </div>
+  <p class="src">setupmodel.cpp:545 — QueueAllModelInfo()</p>
+</div>
+<div class="pipe-arrow">▼</div>
+
+<div class="pipe-stage">
+  <span class="stage-num">3</span>
+  <span class="stage-title">모델 큐잉 — QueueModel → QueueModelPieces</span>
+  <p style="margin-top:0.3rem">각 모델의 Piece를 LOD 선택 → 트랜스폼 계산 → 렌더 큐에 추가한다.</p>
+  <div style="background:var(--surface2);padding:0.8rem;border-radius:4px;margin-top:0.5rem;">
+<pre style="margin:0;padding:0;border:none;background:none;"><code>for each piece in Model:
+  if 숨김 → skip
+  <span style="color:var(--yellow)">pLOD = GetLODFromDist(bias, 카메라거리)</span>    ← LOD 선택
+  if no LOD → skip
+  <span style="color:var(--cyan)">SetupLODNodePath(pLOD)</span>                    ← ★트랜스폼 지연 평가 트리거
+  <span style="color:var(--green)">QueuePiece(instance, piece, LOD, transforms, lights, ...)</span></code></pre>
+  </div>
+  <p class="src">setupmodel.cpp:609,657 — QueueModel(), QueueModelPieces()</p>
+</div>
+<div class="pipe-arrow">▼</div>
+
+<div class="pipe-stage">
+  <span class="stage-num">4</span>
+  <span class="stage-title">피스 정렬 + 렌더 — RenderPieceList</span>
+  <p style="margin-top:0.3rem">큐에 쌓인 피스를 <strong>6개 키로 정렬</strong>한 뒤, 그룹 단위로 D3D 상태를 세팅하며 그린다.</p>
+  <div style="background:var(--surface2);padding:0.8rem;border-radius:4px;margin-top:0.5rem;">
+    <strong>정렬 키 (우선순위 순):</strong>
+    <ol style="margin-top:0.3rem;">
+      <li><span class="highlight">ReallyClose</span> — 1인칭 무기는 맨 뒤</li>
+      <li><span class="highlight">RenderPriority</span> — 낮을수록 먼저</li>
+      <li><span class="highlight">RenderStyle</span> — 같은 렌더스타일 묶기</li>
+      <li><span class="highlight">Texture</span> — 같은 텍스처 묶기</li>
+      <li><span class="highlight">RenderPiece</span> — 같은 메시(VB) 묶기</li>
+      <li><span class="highlight">LightList</span> — 같은 라이트 묶기</li>
+    </ol>
+  </div>
+  <p style="margin-top:0.5rem">그린 뒤: 렌더스타일 복원, Really Close 해제, WORLDMATRIX → identity, 기본 상태 복원.</p>
+  <p class="src">rendermodelpiecelist.cpp — RenderPieceList()</p>
+</div>
+
+</div>
+
+<!-- ═══════════════════ 5. 트랜스폼 지연 평가 ═══════════════════ -->
+<h2>5. 트랜스폼 지연 평가 — 필요한 뼈만 계산</h2>
+
+<p>모델에 뼈가 50개 있어도 <strong>이번 프레임에 보이는 메시가 쓰는 뼈와 그 경로만</strong> 계산한다. 이게 LithTech 모델 렌더링의 핵심 최적화.</p>
+
+<div class="diagram">
+<pre><code>  메시의 UsedNodeList (말단 노드들)
+  예: [팔꿈치, 손목, 손가락]
+       │
+       ▼
+  <span style="color:var(--yellow)">SetupNodePath</span> — 각 말단 노드 → 부모 → ... → 루트
+  경로의 모든 노드에 NeedEvaluation = true
+       │
+       ▼
+  <span style="color:var(--cyan)">UpdateCachedTransformsWithPath</span>
+  TransformMaker로 경로 노드만 계산:
+       │
+       │  for each node on path (preorder):
+       │    if already Evaluated → <span style="color:var(--green)">skip!</span>
+       │    (q,t) = Slerp/Lerp(prev frame, cur frame, percent)
+       │    for tracker 1..n: blend by WeightSet
+       │    global[node] = parent_global × local(q,t)
+       │    if NodeControlFn → 콜백(머리 돌리기 등)
+       │
+       ▼
+  <span style="color:var(--accent2)">GetRenderingTransforms</span>
+  renderMat[i] = cachedGlobal[i] × <span style="color:var(--orange)">InvBindPose[i]</span>
+  ※ 스키닝 행렬 = "현재 월드 포즈" × "바인드 포즈의 역"
+  → 이 행렬 배열이 D3D의 WORLDMATRIX(n)에 들어감</code></pre>
+</div>
+
+<div class="tip">
+<strong>💡 왜 InvBindPose를 곱하나?</strong><br>
+LTB의 정점은 <strong>바인드 포즈 기준 좌표</strong>로 저장되어 있다. 그리려면 "바인드 → 현재 포즈"로 옮겨야 하니까:
+<code>finalPos = vertex × InvBindPose × CurrentGlobal</code>. 이 두 행렬을 미리 곱해 하나로 만든 게 <code>RenderingTransform</code>.
+</div>
+
+<!-- ═══════════════════ 6. Rigid vs Skeletal 비교 ═══════════════════ -->
+<h2>6. Rigid vs Skeletal — 한눈에 비교</h2>
+
+<table>
+<tr>
+  <th>항목</th>
+  <th style="color:var(--green)">🟢 RigidMesh</th>
+  <th style="color:var(--accent)">🔵 SkelMesh</th>
+</tr>
+<tr>
+  <td>영향 뼈 수</td>
+  <td><strong>1개</strong> (m_iBoneEffector)</td>
+  <td><strong>다수</strong> (정점당 1~4개)</td>
+</tr>
+<tr>
+  <td>D3D 트랜스폼</td>
+  <td><code>WORLDMATRIX(0)</code> = transforms[bone]<br>→ 1회 세팅</td>
+  <td><strong>RD:</strong> BoneSet별 WORLDMATRIX(0~3)<br><strong>MP:</strong> WORLDMATRIX(min~max) 팔레트</td>
+</tr>
+<tr>
+  <td>DrawCall</td>
+  <td><strong>1회</strong></td>
+  <td>RD: BoneSet 수만큼 / MP: <strong>1회</strong></td>
+</tr>
+<tr>
+  <td>VERTEXBLEND</td>
+  <td>DISABLE</td>
+  <td>D3DVBF_1~3WEIGHTS</td>
+</tr>
+<tr>
+  <td>노드 평가</td>
+  <td>딱 <strong>1개</strong> 노드</td>
+  <td>말단 노드 세트 → 각각 루트까지</td>
+</tr>
+<tr>
+  <td>Fog</td>
+  <td>정상</td>
+  <td><span class="warn">강제 버텍스 fog</span> (DX8 버그)</td>
+</tr>
+<tr>
+  <td>SW 폴백</td>
+  <td>없음</td>
+  <td>뼈 > HW 캡이면 활성</td>
+</tr>
+<tr>
+  <td>대표 용도</td>
+  <td>무기, 소품, 단순 파트</td>
+  <td>캐릭터, 다관절 오브젝트</td>
+</tr>
+</table>
+
+<div class="tip">
+<strong>💡 한 모델에 Rigid와 Skel이 섞일 수 있다.</strong><br>
+예를 들어 캐릭터의 몸통은 SkelMesh이지만, 등에 붙은 백팩은 뼈 하나만 따라가면 되니 RigidMesh일 수 있다. 렌더러는 피스 단위로 타입을 구분해서 그린다.
+</div>
+
+<!-- ═══════════════════ 7. 조명 처리 ═══════════════════ -->
+<h2>7. 모델 조명 — 4단계 라이트 수집</h2>
+
+<p>모델 조명은 월드 메시와 완전히 다르다. 월드는 라이트맵(텍스처), 모델은 <strong>D3D 라이트 (per-vertex)</strong>.</p>
+
+<div class="diagram">
+<pre><code>SetupModelLight( 모델 1개 )
+│
+├─ <span style="color:var(--yellow)">① 태양</span> (글로벌 방향광)
+│   하늘 쪽으로 레이캐스트 → 그늘이면 0, 양지면 1
+│   ModelSunVariance > 0이면 위·아래 2발 + 이분탐색 (부분 그늘)
+│   → InsertLight (방향광, 슬롯 경쟁)
+│
+├─ <span style="color:var(--green)">② 라이트 테이블</span> (맵 컴파일 때 구운 3D 격자)
+│   모델 위치로 w_DoLightLookup → RGB 환경광
+│   → AddAmbient (<span style="color:var(--text-dim)">슬롯 안 먹음, 항상 적용</span>)
+│
+├─ <span style="color:var(--cyan)">③ 동적 라이트</span> (OT_LIGHT, 최대 64개)
+│   g_ObjectDynamicLights[] 순회, 반경 밖은 점수 0
+│   → InsertLight (점광원, 슬롯 경쟁)
+│
+└─ <span style="color:var(--accent2)">④ 정적 라이트</span> (맵에 배치된 Light)
+    WorldTree 박스 검색(NOA_Lights)
+    라이트그룹 색 곱 (꺼진 라이트 = 거의 0 → skip)
+    FOV로 점광원/스팟 구분
+    → InsertLight (슬롯 경쟁)
+
+InsertLight: 거리·색·기여도로 점수.
+   슬롯 = min(MaxModelLights[기본4], 8).
+   <span class="warn">슬롯 초과 → 앰비언트로 합산</span> (방향 정보 손실)
+</code></pre>
+</div>
+
+<div class="tip-warn">
+<strong>⚠️ FLAG2_DYNAMICDIRLIGHT</strong>가 없는 모델은 태양광 계산이 <strong>첫 위치에서 한 번만</strong> 되고, 이동해도 갱신 안 된다. 움직이는 모델은 이 플래그 필수.
+</div>
+
+<h3>어태치먼트 조명 — 부모 복사</h3>
+<p>캐릭터 손에 든 무기(어태치먼트)는 조명을 직접 계산하지 않고, <strong>부모 모델(캐릭터)의 D3D 라이트 목록을 그대로 복사</strong>한다. 이래야 무기와 손 사이에 조명 이음새가 안 튄다.</p>
+
+<!-- ═══════════════════ 8. 그리기 전체 순서 ═══════════════════ -->
+<h2>8. 모델이 그려지는 전체 타이밍</h2>
+
+<p><code>d3d_FlushObjectQueues</code>에서 오브젝트 타입별 그리기 순서:</p>
+
+<div class="diagram">
+<pre><code><span style="color:var(--accent)">① QueueAllModelInfo()</span>  — 모든 보이는 모델의 조명 준비
+
+<span style="color:var(--green)">② 불투명 (Z버퍼에 맡김, 정렬 없이 타입 순서):</span>
+   WorldModels → PolyGrids → VolumeEffects → Canvases
+   → <span style="color:var(--orange)">모델 그림자</span> (RenderQueuedShadows)   ← 반투명 전에!
+   → <span style="color:var(--yellow)">불투명 모델</span> (DrawSolidModels)       ← 맨 마지막 (렌더스타일에
+                                               투명 패스가 섞일 수 있어서)
+
+<span style="color:var(--accent2)">③ 반투명 (back-to-front 거리 정렬):</span>
+   EarlyTranslucent PolyGrids
+   → 모든 반투명 오브젝트 거리순 정렬 (priority_queue)
+     Particles, PolyGrids, Lines, WorldModels,
+     <span style="color:var(--yellow)">Models</span>, Canvases, Sprites, VolumeEffects
+   → NoZ Sprites (Z끄고 맨 끝)</code></pre>
+</div>
+
+<h3>불투명 vs 반투명 모델 렌더 차이</h3>
+<table>
+<tr>
+  <th></th>
+  <th>불투명 모델</th>
+  <th>반투명 모델</th>
+</tr>
+<tr>
+  <td>렌더 단위</td>
+  <td><strong>전체 한꺼번에</strong> — 모든 불투명 모델 피스를 모아 정렬 후 한 번에 그림</td>
+  <td><strong>모델 하나씩</strong> — 거리 정렬 큐에서 꺼낼 때마다 개별 렌더</td>
+</tr>
+<tr>
+  <td>알파</td>
+  <td>fAlpha = 1.0</td>
+  <td>fAlpha = m_ColorA / 255 (머티리얼 Ambient/Diffuse/Specular.a에 곱함)</td>
+</tr>
+<tr>
+  <td>Z 쓰기</td>
+  <td>렌더스타일에 따름</td>
+  <td>렌더 후 <span class="warn">강제 OFF</span> (파티클 등과 호환)</td>
+</tr>
+<tr>
+  <td>정렬</td>
+  <td>피스 큐 내부 정렬 (상태 변경 최소화)</td>
+  <td>ObjectDrawList의 거리 정렬 (back-to-front)</td>
+</tr>
+</table>
+
+<!-- ═══════════════════ 9. REALLYCLOSE ═══════════════════ -->
+<h2>9. REALLYCLOSE — 1인칭 무기의 특별 처리</h2>
+
+<p><code>FLAG_REALLYCLOSE</code>가 붙은 모델(1인칭 무기 등)은 <strong>카메라 공간</strong>에 있다. 이 때문에 렌더러가 여러 보정을 한다:</p>
+
+<ul>
+  <li><strong>조명</strong>: 모든 라이트 위치/방향을 <code>ViewMatrix</code>로 카메라 공간 변환</li>
+  <li><strong>거리</strong>: LOD 거리 = 0으로 취급 → 항상 최고 LOD</li>
+  <li><strong>정렬</strong>: 피스 정렬에서 맨 뒤 → 다른 모델 다 그린 후에 그림</li>
+  <li><strong>환경맵</strong>: 카메라 움직임에 따라 텍스처 변환 행렬 보정 (<code>HandleReallyCloseEnvMapPanning</code>)</li>
+  <li><strong>그림자</strong>: 비활성 (ShouldDrawShadows에서 걸러짐)</li>
+  <li><strong>Near/Far 클립</strong>: <code>d3d_SetReallyClose</code>로 별도 클립 적용</li>
+</ul>
+
+<!-- ═══════════════════ 10. 유의점 ═══════════════════ -->
+<h2>10. 유의할 점 & 특이사항</h2>
+
+<div class="tip-danger">
+<strong>🔴 stable_sort 강제</strong><br>
+<code>RenderPieceList</code>에서 <code>std::sort</code> 대신 <code>std::stable_sort</code>를 쓴다. 주석에 "STL-Port의 sort에 버그가 있어서" 라고 적혀 있다. 실제로 NOLF2 이슈 #2008에서 Radeon 8500 + Win98에서 크래시가 난 적 있음.
+</div>
+
+<div class="tip-warn">
+<strong>⚠️ 모델당 라이트 슬롯 기본 4개</strong><br>
+<code>MaxModelLights</code> 기본값이 4라서, 라이트가 많은 장면에서 모델이 갑자기 어두워질 수 있다. 초과분은 앰비언트로 합산되어 방향 정보가 사라진다. <code>MaxModelLights 8</code>로 올릴 수 있지만 D3D8의 한계(8개).
+</div>
+
+<div class="tip-warn">
+<strong>⚠️ 태양광 캐싱 주의</strong><br>
+<code>FLAG2_DYNAMICDIRLIGHT</code>가 없으면 태양광 그늘 판정이 첫 위치에서 한 번만 된다. 맵 로드 시 그늘에 있던 모델이 양지로 나와도 계속 어둡다.
+</div>
+
+<div class="tip">
+<strong>💡 한 모델에 Rigid + Skeletal 피스 혼합</strong><br>
+렌더러는 피스 단위로 타입을 구분하므로, 같은 모델 안에 메시 타입이 섞여도 문제없다. LOD별로 타입이 바뀔 수도 있다 (먼 거리 LOD를 Rigid로 만들면 더 빠름).
+</div>
+
+<div class="tip">
+<strong>💡 Glow 모델</strong><br>
+글로우 이펙트가 켜지면 모델을 <strong>한 번 더</strong> 그린다 (<code>d3d_DrawGlowModels</code>). 렌더스타일을 글로우 전용으로 리매핑하고, 그림자는 빼고, 글로우 텍스처에 렌더.
+</div>
+
+<div class="tip">
+<strong>💡 Z Bias</strong><br>
+<code>g_CV_ZBiasModelRSPasses</code>가 켜지면, 렌더패스마다 Z bias를 1씩 올린다. 멀티패스 렌더스타일에서 Z-fighting 방지.
+</div>
+
+<!-- ═══════════════════ 소스 경로 ═══════════════════ -->
+<h2>📂 관련 소스 파일</h2>
+<table>
+<tr><th>영역</th><th>파일</th><th>핵심 함수/클래스</th></tr>
+<tr><td>큐잉 & 조명</td><td>render_a/.../setupmodel.cpp</td><td>ModelDraw, QueueModel, QueueModelPieces, SetupModelLight, QueueAllModelInfo</td></tr>
+<tr><td>분류 & 그리기</td><td>render_a/.../drawmodel.cpp</td><td>d3d_ProcessModel, d3d_DrawSolidModels, d3d_DrawTranslucentModel</td></tr>
+<tr><td>피스 렌더</td><td>render_a/.../rendermodelpiecelist.cpp</td><td>CRenderModelPieceList, RenderPieceList, QueuePiece</td></tr>
+<tr><td>Rigid 메시</td><td>render_a/.../d3dmeshrendobj_rigid.cpp</td><td>CD3DRigidMesh::Render (SetTransform 1회)</td></tr>
+<tr><td>Skeletal 메시</td><td>render_a/.../d3dmeshrendobj_skel.cpp</td><td>CD3DSkelMesh::Render (BoneSet or Palette)</td></tr>
+<tr><td>VA 메시</td><td>render_a/.../d3dmeshrendobj_vertanim.cpp</td><td>CD3DVAMesh::UpdateVA + Render</td></tr>
+<tr><td>트랜스폼</td><td>model/src/transformmaker.cpp</td><td>TransformMaker::Recurse, RecurseWithPath</td></tr>
+<tr><td>인스턴스</td><td>shared/src/objectmgr.cpp</td><td>SetupLODNodePath, GetRenderingTransforms</td></tr>
+<tr><td>모델 로드</td><td>model/src/model_load.cpp</td><td>Model::Load, ModelPiece::Load</td></tr>
+<tr><td>오브젝트 순서</td><td>render_a/.../drawobjects.cpp</td><td>d3d_FlushObjectQueues</td></tr>
+<tr><td>그림자</td><td>render_a/.../rendershadowlist.cpp</td><td>CRenderShadowList</td></tr>
+<tr><td>라이트 리스트</td><td>render_a/.../relevantlightlist.cpp</td><td>CRelevantLightList, InsertLight</td></tr>
+</table>
+
+<hr style="border-color:var(--border);margin-top:3rem;">
+<p class="dim" style="text-align:center;margin-top:1rem;">LithTech Jupiter — Model Rendering Study Note #24</p>
+
+</body>
+</html>
