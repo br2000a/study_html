@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UE4 PhysX & Jolt — 충돌 엔진 기술 가이드</title>
+<style>
+:root{color-scheme:light;--ink:#182536;--muted:#5b6a7d;--line:#dce4ed;--paper:#fff;--bg:#f2f5f9;--blue:#2458a8;--bluebg:#eaf2ff;--teal:#147d73;--tealbg:#e5f6f2;--amber:#966018;--amberbg:#fff3d9;--navy:#102643}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Malgun Gothic","Noto Sans KR",sans-serif;line-height:1.75;word-break:keep-all}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+header{background:linear-gradient(135deg,#102643,#234a77);color:white;padding:60px 30px 46px}header .wrap{max-width:1110px;margin:auto}header h1{font-size:clamp(32px,5vw,56px);line-height:1.22;margin:10px 0 18px;letter-spacing:-1.8px}header p{max-width:790px;color:#d9e6f7;font-size:18px;margin:10px 0}.eyebrow{font-weight:700;font-size:12px;letter-spacing:2px;color:#9ec3f8}.meta{font-size:13px;color:#c7d9ef;margin-top:24px}
+.layout{max-width:1180px;margin:auto;display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;padding:28px 24px 60px}.sidebar{position:sticky;top:20px;align-self:start;padding:18px;background:var(--paper);border:1px solid var(--line);border-radius:14px}.sidebar b{font-size:13px;color:var(--muted);letter-spacing:.5px}.sidebar a{display:block;padding:8px 0;color:var(--ink);font-size:14px;border-bottom:1px solid #edf0f5}.sidebar a:last-child{border:0}.sidebar button{border:1px solid var(--line);background:white;font:inherit;border-radius:8px;padding:8px 12px;cursor:pointer;width:100%;margin-top:12px;color:var(--blue)}
+main{min-width:0}section{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:30px;margin:0 0 22px;scroll-margin-top:16px}h2{font-size:26px;line-height:1.35;margin:0 0 14px;letter-spacing:-.7px}h3{font-size:19px;margin:25px 0 9px}h4{font-size:15px;margin:15px 0 5px}p{margin:8px 0 13px}ul{padding-left:22px;margin:8px 0 14px}li{margin:4px 0}.lead{font-size:18px;font-weight:600}.small,figcaption{font-size:13px;color:var(--muted)}.note{border-left:4px solid var(--blue);background:var(--bluebg);padding:14px 17px;border-radius:0 9px 9px 0;margin:16px 0}.note.warn{border-color:#d79b42;background:var(--amberbg)}.note.good{border-color:#239c8e;background:var(--tealbg)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.card{border:1px solid var(--line);border-radius:12px;padding:17px;background:#fbfcfe}.card h3,.card h4{margin-top:0}.chip{font-size:12px;display:inline-block;background:var(--bluebg);color:var(--blue);border-radius:20px;padding:3px 10px;font-weight:700}.chip.teal{background:var(--tealbg);color:var(--teal)}.chip.amber{background:var(--amberbg);color:var(--amber)}.tablewrap{overflow-x:auto;margin:16px 0}table{width:100%;border-collapse:collapse;font-size:14px;min-width:460px}th,td{text-align:left;vertical-align:top;padding:11px 12px;border-bottom:1px solid var(--line)}th{background:#eef3f9;font-weight:700;color:#28435e}tbody tr:nth-child(even){background:#f8fafc}code{font-family:Consolas,Monaco,monospace;background:#eef2f7;padding:2px 5px;border-radius:4px;font-size:.91em;word-break:break-word}pre{background:#13263e;color:#e4efff;padding:16px;border-radius:10px;overflow:auto;font-size:13px;line-height:1.6;tab-size:4}pre code{background:none;padding:0;color:inherit;font-size:inherit;word-break:normal}figure{margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:#fbfcff}figure svg{width:100%;height:auto;display:block}figcaption{margin-top:9px}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}.dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}.flow{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:15px 0}.step{flex:1;min-width:110px;border:1px solid #c9d9eb;background:#f0f6ff;border-radius:10px;padding:12px;font-size:13px}.step b{display:block;color:#28528b;font-size:15px}.arrow{align-self:center;color:#7388a2;font-size:20px}.sources{font-size:13px;overflow-wrap:anywhere}.sources li{margin-bottom:9px}.footer{color:var(--muted);font-size:12px;text-align:center}.checks{list-style:none;padding:0}.checks li{padding:8px 12px;border-bottom:1px solid var(--line)}.checks input{accent-color:var(--teal);margin-right:8px}svg text{font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif}
+@media(max-width:800px){header{padding:35px 22px}.layout{display:block;padding:14px}.sidebar{position:static;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:5px 14px}.sidebar b{width:100%}.sidebar a{border:0;padding:3px 0}.sidebar button{width:auto;margin:0}.grid{grid-template-columns:1fr}section{padding:21px}h2{font-size:23px}}
+@media print{body{background:white;font-size:10pt}header{padding:22px;background:white;color:var(--ink);border-bottom:2px solid var(--ink)}header p,.eyebrow,.meta{color:var(--muted)}.layout{display:block;padding:0}.sidebar{display:none}section{border:0;padding:15px 0;margin:0;break-inside:auto}figure,.card,pre,table tr{break-inside:avoid}h2,h3{break-after:avoid}a{color:inherit}.tablewrap{overflow:visible}table{min-width:0}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="eyebrow">GAME ENGINE / PHYSICS</div>
+<h1>UE4 PhysX &amp; Jolt<br>충돌 엔진 기술 가이드</h1>
+<p>Broad Phase와 BVH의 차이부터 PhysX 3.4 → 5.x의 변화, Jolt의 설계, CUDA 가속의 제약까지. 게임 클라이언트 프로그래머를 위한 구현 중심 정리.</p>
+<div class="meta">2026-12-24 · UE4.27 기본 PhysX 기준 · 오프라인 HTML · 결정론/Fixed Timestep 확장판</div>
+</div></header>
+<div class="layout">
+<nav class="sidebar" aria-label="목차"><b>목차</b>
+<a href="#summary">핵심 요약</a><a href="#pipeline">충돌 파이프라인</a><a href="#sap">SAP / MBP</a><a href="#bvh">BVH와 Scene Query</a><a href="#mesh">Triangle Mesh</a><a href="#physx">PhysX 3.4 → 5.x</a><a href="#jolt">Jolt와 비교</a><a href="#gpu">CUDA와 AMD GPU</a><a href="#project">Jupiter 프로젝트 관점</a><a href="#determinism">결정론과 비결정론</a><a href="#fixedstep">Fixed Timestep / Substep</a><a href="#rollback">네트워크 롤백과 검증</a><a href="#refs">참고 자료</a><button onclick="window.print()">인쇄 / PDF 저장</button>
+</nav>
+<main>
+<section id="summary"><h2>핵심 요약</h2>
+<p class="lead">UE4의 PhysX 물리 시뮬레이션 Broad Phase와 게임플레이 충돌 쿼리의 공간 탐색 구조는 서로 다르다.</p>
+<div class="grid">
+<div class="card"><span class="chip">물리 시뮬레이션</span><h3>SAP / MBP</h3><p>Shape의 AABB가 겹칠 가능성이 있는 쌍을 찾는다. 실제 접촉 계산에 앞서 후보를 줄인다.</p></div>
+<div class="card"><span class="chip teal">Scene Query</span><h3>AABB Tree / BVH</h3><p>Raycast, Sweep, Overlap의 충돌 후보를 공간 탐색으로 찾아낸다.</p></div>
+<div class="card"><span class="chip">PhysX 3.4</span><h3>오래됐지만 여전히 경쟁력 있음</h3><p>일반적인 FPS/RPG의 충돌 쿼리와 강체 시뮬레이션에 충분히 성숙한 기술이다.</p></div>
+<div class="card"><span class="chip teal">PhysX 5.x / Jolt</span><h3>서로 다른 강점</h3><p>PhysX는 GPU 및 다양한 시뮬레이션 기능, Jolt는 게임용 CPU 환경의 동시 접근과 결정론에 강점이 있다.</p></div>
+</div><div class="note good"><b>UE4 기본 물리 연산은 CPU 기반.</b> NVIDIA GPU가 없어도 일반적인 UE4 물리 및 충돌 쿼리를 정상 수행한다. GPU 전용 최신 PhysX 기능은 별개의 문제다.</div></section>
+
+<section id="pipeline"><h2>1. 충돌 파이프라인: 두 가지 경로</h2>
+<h3>물리 시뮬레이션</h3><div class="flow"><div class="step"><b>Broad Phase</b>AABB 후보 Pair</div><div class="arrow">→</div><div class="step"><b>Filtering</b>채널 및 Pair 조건</div><div class="arrow">→</div><div class="step"><b>Narrow Phase</b>실제 접촉점</div><div class="arrow">→</div><div class="step"><b>Solver</b>접촉 · 관절 제약</div></div>
+<h3>Scene Query</h3><div class="flow"><div class="step"><b>Ray / Sweep</b>쿼리 입력</div><div class="arrow">→</div><div class="step"><b>Scene BVH</b>후보 Shape</div><div class="arrow">→</div><div class="step"><b>Mesh BVH</b>필요시 삼각형 후보</div><div class="arrow">→</div><div class="step"><b>정밀 검사</b>Hit 결과</div></div>
+<p>물리 시뮬레이션은 물체끼리의 상호작용을 해결하지만, Scene Query는 내가 요청한 공간 질문에 답한다. 예를 들어 <code>LineTraceSingleByChannel()</code>은 일반적으로 Solver를 실행하지 않는다.</p>
+<div class="tablewrap"><table><thead><tr><th>구분</th><th>PhysX 3.4의 대표적인 방식</th><th>목적</th></tr></thead><tbody>
+<tr><td>Simulation Broad Phase</td><td>SAP, MBP</td><td>충돌 가능 Shape 쌍 생성</td></tr><tr><td>Scene Query Broad Phase</td><td>AABB Tree</td><td>쿼리와 겹치는 Shape 탐색</td></tr><tr><td>Triangle Mesh Mid Phase</td><td>BVH33 / BVH34</td><td>메시 내부의 삼각형 탐색</td></tr><tr><td>Narrow Phase</td><td>GJK, SAT, 기하학적 교차 검사 등</td><td>정확한 접촉 및 Hit 계산</td></tr><tr><td>Constraint Solver</td><td>PGS 계열</td><td>접촉, 마찰, 관절을 만족하도록 물체 상태 갱신</td></tr>
+</tbody></table></div><p class="small">개념적 흐름이다. 실제 필터링 위치와 Narrow Phase 알고리즘은 쿼리 종류, Shape 조합 및 SDK 설정에 따라 달라진다.</p></section>
+
+<section id="sap"><h2>2. 물리 시뮬레이션 Broad Phase</h2><h3>SAP (Sweep And Prune)</h3>
+<figure><svg viewBox="0 0 680 255" role="img" aria-label="AABB의 X축 투영과 A B의 구간 중첩">
+<defs><marker id="axisarrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#62748a"/></marker></defs>
+<g stroke-width="2"><rect x="48" y="20" width="126" height="87" rx="3" fill="#dceaff" stroke="#3775c8"/><rect x="126" y="75" width="145" height="83" rx="3" fill="#ffefcf" fill-opacity=".8" stroke="#ce8722"/><rect x="357" y="30" width="98" height="95" rx="3" fill="#e0f5eb" stroke="#269977"/><rect x="500" y="82" width="128" height="73" rx="3" fill="#e9e5fb" stroke="#8269bd"/></g>
+<g font-size="21" font-weight="700" text-anchor="middle"><text x="111" y="70" fill="#2458a8">A</text><text x="199" y="119" fill="#966018">B</text><text x="406" y="83" fill="#147d73">C</text><text x="564" y="125" fill="#7754ba">D</text></g>
+<g stroke="#9aaabd" stroke-dasharray="5 5"><path d="M48 107V217M174 107V217M126 158V217M271 158V217M357 125V217M455 125V217M500 155V217M628 155V217"/></g>
+<path d="M19 217H658" stroke="#62748a" stroke-width="1.5" marker-end="url(#axisarrow)"/><rect x="48" y="181" width="126" height="11" rx="5" fill="#3775c8"/><rect x="126" y="198" width="145" height="11" rx="5" fill="#ce8722"/><rect x="357" y="181" width="98" height="11" rx="5" fill="#269977"/><rect x="500" y="198" width="128" height="11" rx="5" fill="#8269bd"/><rect x="126" y="174" width="48" height="43" fill="#ce8722" fill-opacity=".15" stroke="#ce8722" stroke-dasharray="3 3"/>
+<text x="150" y="240" text-anchor="middle" font-size="14" fill="#966018">중첩 구간</text><text x="660" y="240" text-anchor="end" font-size="13" fill="#62748a">X axis</text>
+</svg><figcaption>1개 축 투영의 예. A와 B는 X축 범위가 겹치고, 실제 3D AABB 후보 여부를 판단하려면 Y/Z축의 중첩도 확인해야 한다.</figcaption></figure>
+<ul><li>Shape별 AABB의 Min/Max 위치를 축별로 정렬한다.</li><li>중첩 구간을 탐색하고, 축 전체에서 겹치는 쌍을 후보로 관리한다.</li><li>프레임 간 위치 변화가 작으면 기존 정렬 상태를 효율적으로 이용할 수 있다.</li><li>다수의 물체가 이동하거나 대량 생성·삭제되면 유지 비용이 증가할 수 있다.</li></ul>
+<h3>MBP (Multi Box Pruning)</h3>
+<div class="grid"><figure><svg viewBox="0 0 280 194" role="img" aria-label="월드를 네 영역으로 나누어 탐색">
+<rect x="14" y="12" width="252" height="160" rx="4" fill="#eff4fa" stroke="#859cb8" stroke-width="2"/><path d="M140 12V172M14 92H266" stroke="#859cb8" stroke-dasharray="5 4" stroke-width="2"/>
+<g fill="#d3e6ff" stroke="#3775c8" stroke-width="1.5"><rect x="29" y="29" width="36" height="26" rx="2"/><rect x="58" y="47" width="40" height="32" rx="2"/><rect x="182" y="24" width="36" height="28" rx="2"/><rect x="110" y="73" width="48" height="37" rx="2"/><rect x="180" y="127" width="54" height="25" rx="2"/></g>
+<text x="140" y="190" text-anchor="middle" font-size="12" fill="#5b6a7d">월드 영역 분할 (개념도)</text></svg><figcaption>영역 경계에 걸친 Shape도 올바르게 처리해야 한다.</figcaption></figure>
+<div><p>월드를 여러 AABB 영역으로 나누어 Broad Phase 작업을 영역 단위로 관리한다.</p><p>많은 물체가 움직이는 상황에서 SAP의 일부 병목을 줄일 수 있다. 반면 영역 설정과 관리가 필요하며, Scene Query의 BVH를 대체하는 것은 아니다.</p></div></div>
+<p>UE4에서는 <code>FBroadphaseSettings</code>, <code>bUseMBPOnClient</code>, <code>bUseMBPOnServer</code>, <code>MBPBounds</code> 등의 설정을 확인할 수 있다. 일반적인 UE4 PhysX 설정의 기본은 SAP이며, 프로젝트 설정에 따라 달라진다.</p>
+</section>
+
+<section id="bvh"><h2>3. Scene Query의 AABB Tree (BVH)</h2>
+<p>BVH(Bounding Volume Hierarchy)는 물체의 경계 볼륨을 계층적으로 묶는다. AABB Tree는 경계 볼륨으로 AABB를 사용하는 BVH의 한 종류다.</p>
+<figure><svg viewBox="0 0 680 348" role="img" aria-label="Ray가 BVH에서 A만 탐색하는 예">
+<rect x="15" y="12" width="650" height="155" rx="4" fill="none" stroke="#8294a9" stroke-width="2"/>
+<rect x="31" y="23" width="270" height="132" rx="4" fill="#eaf2ff" fill-opacity=".6" stroke="#3775c8" stroke-width="2"/>
+<rect x="377" y="23" width="273" height="132" rx="4" fill="#f1f3f6" stroke="#9aaabd" stroke-dasharray="5 4" stroke-width="2"/>
+<g stroke-width="2"><rect x="50" y="39" width="92" height="67" rx="3" fill="#d4e6ff" stroke="#3775c8"/><rect x="205" y="101" width="78" height="42" rx="3" fill="#d4e6ff" stroke="#3775c8"/><rect x="393" y="35" width="94" height="50" rx="3" fill="#e6ebf1" stroke="#a0afbf"/><rect x="549" y="98" width="82" height="46" rx="3" fill="#e6ebf1" stroke="#a0afbf"/></g>
+<g font-size="17" text-anchor="middle" font-weight="700" fill="#344e6b"><text x="96" y="77">A</text><text x="244" y="128">B</text><text x="440" y="66">C</text><text x="590" y="127">D</text></g>
+<path d="M3 136L155 48M142 48L155 48L150 60" stroke="#db9b33" stroke-width="4" fill="none" stroke-linecap="round"/><text x="171" y="46" font-size="15" fill="#966018" font-weight="700">Ray</text>
+<g stroke="#3775c8" stroke-width="2.5" fill="none"><path d="M340 209L170 263L85 319"/></g><g stroke="#9aaabd" stroke-dasharray="6 4" stroke-width="2" fill="none"><path d="M340 209L510 263L425 319M510 263L595 319M170 263L255 319"/></g>
+<g stroke-width="1.5"><rect x="305" y="191" width="70" height="32" rx="5" fill="#d4e6ff" stroke="#3775c8"/><rect x="135" y="246" width="70" height="32" rx="5" fill="#d4e6ff" stroke="#3775c8"/><rect x="475" y="246" width="70" height="32" rx="5" fill="#f0f3f7" stroke="#9aaabd"/><rect x="50" y="303" width="70" height="32" rx="5" fill="#d4e6ff" stroke="#3775c8"/><rect x="220" y="303" width="70" height="32" rx="5" fill="#f0f3f7" stroke="#9aaabd"/><rect x="390" y="303" width="70" height="32" rx="5" fill="#f0f3f7" stroke="#9aaabd"/><rect x="560" y="303" width="70" height="32" rx="5" fill="#f0f3f7" stroke="#9aaabd"/></g>
+<g font-size="14" text-anchor="middle" fill="#344e6b"><text x="340" y="212">Root</text><text x="170" y="267">AB</text><text x="510" y="267">CD</text><text x="85" y="324">A</text><text x="255" y="324">B</text><text x="425" y="324">C</text><text x="595" y="324">D</text></g>
+</svg><div class="legend"><span><i class="dot" style="background:#3775c8"></i>탐색 노드</span><span><i class="dot" style="background:#a0afbf"></i>제외</span><span><i class="dot" style="background:#db9b33"></i>Ray</span></div><figcaption>Root → AB → A 경로만 정밀 검사 대상으로 좁혀진다. 실제로는 Ray가 닿는 여러 경계 볼륨, 거리 및 필터 조건에 따라 탐색이 달라진다.</figcaption></figure>
+<h3>Static / Dynamic Pruner</h3>
+<ul><li>PhysX는 정적 Actor와 동적 Actor의 Scene Query 탐색 구조를 별도로 관리한다.</li><li><code>eSTATIC_AABB_TREE</code>는 거의 변경되지 않는 데이터에 유리하다.</li><li><code>eDYNAMIC_AABB_TREE</code>는 이동, 생성·삭제, 월드 스트리밍 등 변화가 있는 경우를 고려한다. 정적 Actor 쪽에도 Dynamic Tree를 사용할 수 있다.</li></ul>
+<h3>Dynamic BVH는 어떻게 유지하는가?</h3>
+<div class="flow"><div class="step"><b>Refit</b>변경된 Leaf와 상위 Bounds 갱신</div><div class="arrow">→</div><div class="step"><b>Rebuild</b>새로운 트리 분할 빌드를 여러 프레임에 분산</div><div class="arrow">→</div><div class="step"><b>Commit</b>최신 상태 반영 후 새 트리 교체</div></div>
+<p>Refit만 계속하면 Tree의 원래 분할 구조가 현재 물체 분포에 잘 맞지 않을 수 있다. 이때 Rebuild로 탐색 효율을 회복한다. 재구축 도중 추가된 Shape는 보조 탐색 구조가 관리한다. PhysX의 <code>dynamicTreeRebuildRateHint</code>는 재구축 작업 분산의 힌트로 사용된다.</p>
+<div class="note">AABB Tree는 보통 효율적이지만 O(log N) 탐색을 무조건 보장하지 않는다. 모든 물체가 겹치는 상황이나 많은 Hit를 반환하는 쿼리에서는 더 많은 노드를 읽을 수 있다.</div>
+</section>
+
+<section id="mesh"><h2>4. Triangle Mesh 충돌: BVH를 두 단계로</h2>
+<p>복잡한 Static Mesh에 Ray가 들어오는 경우, 월드에서 Shape를 찾은 다음 메시 내부에서 삼각형 후보를 다시 찾을 수 있다.</p>
+<div class="flow"><div class="step"><b>Scene BVH</b>월드에서 Mesh Shape 선택</div><div class="arrow">→</div><div class="step"><b>Mesh BVH</b>로컬 공간의 Triangle 후보</div><div class="arrow">→</div><div class="step"><b>Ray-Triangle</b>거리·Normal 등 Hit 계산</div></div>
+<figure><svg viewBox="0 0 680 210" role="img" aria-label="삼각형 메시 내부의 일부 삼각형만 탐색">
+<defs><pattern id="tri" width="50" height="40" patternUnits="userSpaceOnUse"><path d="M0 0H50V40H0Z M0 0L50 40" stroke="#b6c5d8" fill="none" stroke-width="1"/></pattern></defs>
+<rect x="25" y="20" width="300" height="160" fill="url(#tri)" stroke="#8294a9"/><rect x="175" y="100" width="100" height="80" fill="#dceaff" fill-opacity=".65" stroke="#3775c8" stroke-width="2"/><path d="M225 100L275 140L225 140Z" fill="#3775c8" fill-opacity=".7"/><path d="M620 45L253 121" stroke="#db9b33" stroke-width="3.5" fill="none"/><path d="M269 111L253 121L271 122" stroke="#db9b33" stroke-width="3.5" fill="none"/><text x="560" y="37" font-size="15" fill="#966018">Ray</text>
+<text x="175" y="202" text-anchor="middle" font-size="13" fill="#5b6a7d">Triangle Mesh (단순화한 개념도)</text><text x="362" y="161" font-size="14" fill="#2458a8">후보 Bounds</text><path d="M348 156H275" stroke="#3775c8" stroke-width="1.5"/>
+</svg><figcaption>PhysX 3.4는 Triangle Mesh의 Mid Phase에 BVH33/BVH34 구조를 제공한다. 메시 Cooking 설정과 플랫폼에 따라 선택이 달라질 수 있다.</figcaption></figure>
+<h3>Simple vs Complex Collision</h3>
+<div class="grid"><div class="card"><h4>Simple</h4><p>Box, Sphere, Capsule, Convex Hull 등. 일반적인 캐릭터 및 동적 강체에 유리하다.</p></div><div class="card"><h4>Complex</h4><p>Triangle Mesh. 실제 지형/벽의 경계를 정밀하게 검사할 때 유용하다. 모든 움직이는 강체를 복잡한 삼각형 메시로 시뮬레이션할 수 있는 것은 아니다.</p></div></div>
+<p><code>bTraceComplex</code>, Collision Response, Object/Trace Channel, Any Hit / Closest Hit / Multiple Hit 여부도 실제 쿼리 비용을 좌우한다.</p>
+</section>
+
+<section id="physx"><h2>5. PhysX 3.4 → 5.x: 무엇이 달라졌나?</h2>
+<p>UE4.14에서 PhysX 3.4로 업그레이드되었고, UE4.27의 일반적인 기본 구성도 PhysX 3.4이다. UE5의 기본 물리 엔진은 Chaos지만, NVIDIA는 PhysX 자체의 개발을 계속하고 있다. 공식 공개 릴리스에서 PhysX SDK 5.9.0을 확인할 수 있다.</p>
+<div class="tablewrap"><table><thead><tr><th>항목</th><th>PhysX 3.4</th><th>PhysX 5.x</th></tr></thead><tbody>
+<tr><td>Scene Query</td><td>AABB Tree + Bucket 계열 보조 구조</td><td>보조 Pruner 선택, BVH 빌드 전략 및 Leaf 크기 조절 등</td></tr>
+<tr><td>Broad Phase</td><td>SAP / MBP 중심</td><td>ABP 및 병렬 계열 알고리즘 추가·개선</td></tr>
+<tr><td>Solver</td><td>PGS 계열</td><td>PGS / TGS 선택</td></tr>
+<tr><td>GPU</td><td>SDK 자체 GPU 강체 기능 존재. UE4 기본 물리는 CPU</td><td>CUDA 강체, Articulation, 입자, FEM 변형체 등 확장</td></tr>
+<tr><td>개발 방향</td><td>게임 중심 사용 사례 다수</td><td>게임, Omniverse, 로봇 및 AI 시뮬레이션</td></tr>
+</tbody></table></div>
+<h3>보조 탐색 구조의 변화</h3>
+<div class="grid">
+<figure><svg viewBox="0 0 300 200" role="img" aria-label="PhysX 3 보조 버킷 구조">
+<g stroke="#3775c8" stroke-width="2"><path d="M150 20L80 56L40 92M80 56L120 92M150 20L220 56L180 92M220 56L260 92" fill="none"/><g fill="#d4e6ff"><rect x="135" y="10" width="30" height="20" rx="3"/><rect x="65" y="46" width="30" height="20" rx="3"/><rect x="205" y="46" width="30" height="20" rx="3"/><rect x="25" y="82" width="30" height="20" rx="3"/><rect x="105" y="82" width="30" height="20" rx="3"/><rect x="165" y="82" width="30" height="20" rx="3"/><rect x="245" y="82" width="30" height="20" rx="3"/></g></g><text x="150" y="122" text-anchor="middle" font-size="14" fill="#2458a8">Main BVH</text><rect x="28" y="135" width="244" height="36" rx="5" fill="#ffefcf" stroke="#ce8722"/><g fill="#e6a143"><rect x="41" y="143" width="24" height="20" rx="2"/><rect x="83" y="143" width="24" height="20" rx="2"/><rect x="125" y="143" width="24" height="20" rx="2"/><rect x="167" y="143" width="24" height="20" rx="2"/><rect x="209" y="143" width="24" height="20" rx="2"/></g><text x="150" y="191" text-anchor="middle" font-size="13" fill="#966018">Bucket Pruner</text>
+</svg><figcaption><b>PhysX 3.x</b> — 빠른 삽입, 특정 영역에 신규 Shape가 집중되면 검색 비용 증가 가능.</figcaption></figure>
+<figure><svg viewBox="0 0 300 200" role="img" aria-label="PhysX 5 보조 BVH 구조">
+<g stroke="#3775c8" stroke-width="2"><path d="M150 20L80 56L40 92M80 56L120 92M150 20L220 56L180 92M220 56L260 92" fill="none"/><g fill="#d4e6ff"><rect x="135" y="10" width="30" height="20" rx="3"/><rect x="65" y="46" width="30" height="20" rx="3"/><rect x="205" y="46" width="30" height="20" rx="3"/><rect x="25" y="82" width="30" height="20" rx="3"/><rect x="105" y="82" width="30" height="20" rx="3"/><rect x="165" y="82" width="30" height="20" rx="3"/><rect x="245" y="82" width="30" height="20" rx="3"/></g></g><text x="150" y="122" text-anchor="middle" font-size="14" fill="#2458a8">Main BVH</text><g stroke="#239c8e" stroke-width="2" fill="#d7f3eb"><path d="M150 140L103 166M150 140L197 166" fill="none"/><rect x="136" y="133" width="28" height="14" rx="2"/><rect x="89" y="159" width="28" height="14" rx="2"/><rect x="183" y="159" width="28" height="14" rx="2"/></g><text x="150" y="191" text-anchor="middle" font-size="13" fill="#147d73">Secondary BVH</text>
+</svg><figcaption><b>PhysX 5.x</b> — Incremental AABB Tree, BVH 등 여러 보조 구현을 선택할 수 있다. 삽입·탐색 비용의 균형을 조절한다.</figcaption></figure>
+</div>
+<h3>PGS vs TGS</h3><p>PGS(Projected Gauss-Seidel)는 반복적으로 제약을 만족시키는 계열의 Solver다. TGS(Temporal Gauss-Seidel)는 시간 분할에 따른 위치·자세 변화도 활용해 복잡한 관절, 적층, 큰 질량비 등에서 제약 오차를 줄이기 유리할 수 있다. 반복당 비용과 필요한 반복 수가 달라, 무조건 더 빠른 것은 아니다.</p>
+<h3>UE5 Chaos가 PhysX보다 무조건 빠른가?</h3><p>그렇지 않다. Epic이 Chaos를 채택한 이유에는 자체 물리 엔진 제어권, 파괴 기능, 네트워크 물리 등 깊은 엔진 통합의 필요성이 포함된다. 성능은 장면, 버전, 쿼리 및 Solver 설정에 따라 다르다.</p>
+<div class="note warn">PhysX 3.4의 Scene Query 성능을 단순히 버전 번호만으로 낮게 평가하면 안 된다. 최신 PhysX 및 Jolt와의 동일 장면 벤치마크가 필요하다.</div>
+</section>
+
+<section id="jolt"><h2>6. Jolt Physics와 PhysX 비교</h2>
+<p>Jolt는 멀티코어 친화적인 C++ 물리 라이브러리로, Horizon Forbidden West와 Death Stranding 2에 사용된 것으로 공식 저장소에 소개되어 있다.</p>
+<div class="tablewrap"><table><thead><tr><th>비교 항목</th><th>PhysX 5.x</th><th>Jolt Physics</th></tr></thead><tbody>
+<tr><td>CPU 강체 및 충돌 쿼리</td><td>성숙한 구현</td><td>게임용 CPU 처리에 강점</td></tr><tr><td>멀티스레드 통합</td><td>멀티스레드 시뮬레이션 및 Scene Query</td><td>쿼리·Body 갱신과 백그라운드 작업의 동시 접근을 설계 목표로 삼음</td></tr><tr><td>GPU 물리</td><td>CUDA 강점</td><td>CPU 중심</td></tr><tr><td>결정론</td><td>조건부 재현성 및 Enhanced Determinism 등</td><td>조건부 결정론, 크로스 플랫폼 결정론 옵션</td></tr><tr><td>롤백</td><td>별도 설계 부담</td><td>SaveState / RestoreState 지원 (제약 있음)</td></tr><tr><td>캐릭터</td><td>Character Controller</td><td>Character / CharacterVirtual</td></tr><tr><td>변형체 및 유체</td><td>GPU 기능이 풍부함</td><td>Soft Body 등 CPU 기반 기능</td></tr><tr><td>라이선스</td><td>버전별 공개 라이선스 확인 (예: 5.7 BSD-3-Clause; 후속 브랜치 Apache-2.0 전환)</td><td>MIT (공식 저장소)</td></tr>
+</tbody></table></div>
+<h3>Jolt의 동시 접근</h3>
+<figure><svg viewBox="0 0 680 190" role="img" aria-label="Jolt의 다양한 작업 동시 접근 예">
+<g font-size="14" fill="#344e6b"><text x="10" y="34">Physics Jobs</text><text x="10" y="76">Collision Query</text><text x="10" y="118">World Streaming</text><text x="10" y="160">Body Update</text></g><g stroke="#dce4ed"><path d="M180 5V176M300 5V176M420 5V176M540 5V176M660 5V176"/></g>
+<g fill="#3775c8"><rect x="180" y="16" width="197" height="25" rx="5"/><rect x="385" y="16" width="275" height="25" rx="5"/></g><g fill="#239c8e"><rect x="210" y="58" width="150" height="25" rx="5"/><rect x="440" y="58" width="150" height="25" rx="5"/></g><rect x="256" y="100" width="230" height="25" rx="5" fill="#d89b44"/><g fill="#8870bf"><rect x="195" y="142" width="120" height="25" rx="5"/><rect x="540" y="142" width="114" height="25" rx="5"/></g>
+<text x="660" y="185" text-anchor="end" font-size="12" fill="#5b6a7d">시간 →</text>
+</svg><figcaption>실제 측정값이 아닌 설계 개념도. API별 잠금과 사용 조건을 준수해야 하며, 임의의 모든 호출이 안전한 것은 아니다.</figcaption></figure>
+<p>Body 준비·등록, 쿼리, Background 작업의 병행을 중요하게 다룬다. 특히 여러 캐릭터의 <code>CharacterVirtual</code> 갱신을 동시에 실행할 수 있다는 점이 게임 로직 병렬화 관점에서 매력적이다.</p>
+<h3>결정론과 네트워크 롤백</h3>
+<pre><code>// 개념적 호출 흐름 — 실제 StateRecorder 구현 등 필요
+physicsSystem.SaveState(recorder);
+// ... 시뮬레이션 진행
+physicsSystem.RestoreState(recorder);
+// 저장된 입력으로 다시 PhysicsSystem::Update(...)</code></pre>
+<p>같은 초기 상태, 입력, 시간 간격, 호출 순서와 설정이 필요하다. 서로 다른 플랫폼에서는 별도 결정론 설정이 필요할 수 있다. State 저장은 시뮬레이션 내부 변경을 대상으로 하므로, Body의 생성·삭제, 마찰계수 변경 등의 외부 이벤트는 직접 관리해야 한다.</p>
+<h3>성능 벤치마크의 해석</h3><p>Jolt 개발자 자료(2022~2023 업데이트)의 Convex vs Mesh 테스트에서는 Jolt 1.1.0과 PhysX 4.1이 일부 조건에서 유사했고, CCD가 켜진 특정 조건에서는 Jolt의 상대적 이점이 보고되었다. 이는 최신 두 엔진의 순위를 보장하지 않는다.</p>
+<div class="note good"><b>일반적인 자체 게임 엔진이라면 Jolt를 우선 검토할 가치가 있다.</b> 다만 PhysX 5.x의 CPU 성능도 강력하며, 최신 동일 조건 벤치마크 없이 어느 한쪽이 무조건 빠르다고 결론 내릴 수 없다.</div>
+</section>
+
+<section id="gpu"><h2>7. CUDA 가속과 AMD GPU</h2>
+<p class="lead">PhysX GPU 가속은 CUDA 기반이다. AMD/Intel GPU가 이를 실행하지는 못한다. 그러나 일반적인 PhysX 강체 물리는 GPU 없이 CPU로도 실행할 수 있다.</p>
+<div class="tablewrap"><table><thead><tr><th>하드웨어 구성</th><th>CPU 경로</th><th>CUDA GPU 경로</th></tr></thead><tbody>
+<tr><td>Intel CPU + NVIDIA GPU</td><td><span class="chip teal">가능</span></td><td><span class="chip teal">가능*</span></td></tr>
+<tr><td>AMD CPU + NVIDIA GPU</td><td><span class="chip teal">가능</span></td><td><span class="chip teal">가능*</span></td></tr>
+<tr><td>AMD CPU + AMD GPU</td><td><span class="chip teal">가능</span></td><td><span class="chip amber">불가</span></td></tr>
+<tr><td>Intel CPU + Intel GPU</td><td><span class="chip teal">가능</span></td><td><span class="chip amber">불가</span></td></tr>
+</tbody></table></div><p class="small">* 호환 NVIDIA GPU, 드라이버, CUDA 컨텍스트, SDK/GPU 빌드 및 플랫폼 등 조건을 만족하는 경우.</p>
+<h3>GPU는 자동으로 사용되는가?</h3><p>아니다. 개발자가 GPU 시뮬레이션을 구성해야 한다. 예를 들어 PhysX 5 계열 Scene 생성 시 다음과 같은 설정을 사용할 수 있다.</p>
+<pre><code>// CUDA 컨텍스트 및 지원 여부 확인 등 초기화는 별도로 필요
+sceneDesc.cudaContextManager = cudaContextManager;
+sceneDesc.flags |= PxSceneFlag::eENABLE_GPU_DYNAMICS;
+sceneDesc.broadPhaseType = PxBroadPhaseType::eGPU;</code></pre>
+<p>CUDA 경로는 일부 Broad Phase, 접촉 생성, 강체 상태 관리, Solver 등을 가속할 수 있다. 일반적인 <code>PxScene::raycast()</code> 같은 CPU Scene Query가 이 플래그만으로 자동 GPU 쿼리가 되는 것은 아니다. GPU 가속 방식과 CPU/GPU 데이터 동기화 비용도 확인해야 한다.</p>
+<div class="grid"><div class="card"><h4>CPU 공통 경로</h4><p>일반적인 강체, 접촉, Raycast/Sweep/Overlap. 하드웨어별 SIMD·멀티스레드 최적화.</p></div><div class="card"><h4>GPU 고유 기능</h4><p>특정 FEM 변형체, PBD 입자/유체, SDF 충돌 등. 지원되지 않는 GPU 환경에서 CPU로 자동 폴백된다고 가정하면 안 된다.</p></div></div>
+<div class="note"><b>UE4.27 기본 물리 시스템</b> — NVIDIA GPU가 없어도 CPU 물리 및 Scene Query를 정상적으로 이용할 수 있다. 별도 GPU 확장이나 특수 구성은 예외다.</div>
+</section>
+
+<section id="project"><h2>8. Jupiter / LithTech FPS 프로젝트 관점</h2>
+<p>기존 BSP 충돌 시스템을 범용 물리 엔진으로 대체할지, 필요한 부분에만 추가 도입할지부터 구분하는 것이 좋다. 전체 엔진 교체의 이점보다 연결 비용이 클 수도 있다.</p>
+<div class="tablewrap"><table><thead><tr><th>요구사항</th><th>검토 방향</th></tr></thead><tbody><tr><td>정적 맵 충돌, 시야 확인, 캐릭터 Sweep</td><td>기존 BSP vs Jolt/PhysX Scene Query를 실측</td></tr><tr><td>동적 문·오브젝트·Ragdoll</td><td>Jolt 또는 PhysX CPU 강체</td></tr><tr><td>네트워크 예측·롤백</td><td>Jolt의 결정론 및 상태 관리 기능 우선 검토</td></tr><tr><td>GPU 기반 대량 물리, 복잡한 로봇</td><td>PhysX 5.x CUDA 기능 검토</td></tr><tr><td>PC + 모바일 + Dedicated Server</td><td>CPU 공통 경로, 타깃 플랫폼 빌드 지원, 메모리 확인</td></tr></tbody></table></div>
+<h3>실제 비교를 위한 벤치마크 체크리스트</h3>
+<p class="small">체크박스는 문서를 열어 놓고 테스트할 때 사용하는 메모용이며, 새로 열면 초기화된다.</p>
+<ul class="checks"><li><label><input type="checkbox">실제 맵의 BSP/삼각형 수와 동일한 Collision Geometry 사용</label></li><li><label><input type="checkbox">Raycast: Any Hit / Closest Hit / Multi Hit 분리</label></li><li><label><input type="checkbox">캐릭터 Capsule Sweep, Overlap, 움직이는 장애물</label></li><li><label><input type="checkbox">충돌 후보 수 및 실제 좁은 단계 검사 수 기록</label></li><li><label><input type="checkbox">BVH Build / Refit / Rebuild 비용과 메모리 측정</label></li><li><label><input type="checkbox">동적 Shape 대량 생성·삭제 및 월드 스트리밍 측정</label></li><li><label><input type="checkbox">1/2/4/8 스레드에서 처리량 및 P95/P99 지연 시간 기록</label></li><li><label><input type="checkbox">물리 Solver의 Iteration, Timestep, CCD 등 동일 수준 검증</label></li><li><label><input type="checkbox">Dedicated Server에서 GPU 없는 CPU 경로 확인</label></li><li><label><input type="checkbox">충돌 필터, 오브젝트 수명, 단위·축 변환, 멀티스레드 접근 규칙 검증</label></li></ul>
+<div class="note good"><b>결론:</b> PhysX 3.4는 충돌 탐색 구현 참고 자료로도 우수하다. 신규 게임용 CPU 물리 도입에는 Jolt와 PhysX 5.x를 함께 비교하되, 기존 BSP의 실제 성능과 통합 비용을 함께 고려해야 한다.</div>
+</section>
+
+<section id="determinism"><h2>9. 물리 엔진의 결정론 (Determinism)</h2>
+<p class="lead">같은 초기 상태와 같은 입력을 같은 순서로 같은 시뮬레이션 Tick에 적용하면, 동일한 시뮬레이션 상태가 다시 나오는 성질이다.</p>
+<div class="note"><b>결정론 ≠ 물리적 정확성.</b> 오차가 있는 근사 Solver라도 매번 완전히 같은 오차를 만들면 결정론적이다. 반대로 매우 정밀한 계산이라도 연산 순서나 환경에 따라 결과가 달라지면 비결정론적일 수 있다.</div>
+<div class="grid">
+<div class="card"><h4>동일 실행 환경에서의 재현성</h4><p>같은 바이너리, 플랫폼, 초기 상태, 시간 간격, 입력 순서로 재실행 시 동일한 결과. 물리 리플레이와 버그 재현에 유용하다.</p></div>
+<div class="card"><h4>Cross-platform Determinism</h4><p>서로 다른 CPU 아키텍처, 컴파일러, OS에서도 정의된 조건 안에서 동일한 결과. 일반적인 게임용 부동소수점 물리 엔진에서는 더 까다로운 요구사항이다.</p></div>
+</div>
+<figure><svg viewBox="0 0 680 200" role="img" aria-label="같은 물리 입력으로 두 번 재생했을 때 결과가 일치하거나 갈라지는 모습">
+<g font-size="13" fill="#344e6b"><text x="12" y="46">실행 A</text><text x="12" y="84">실행 B</text><text x="12" y="139">실행 A</text><text x="12" y="177">실행 B</text></g>
+<g fill="#eaf2ff" stroke="#3775c8"><rect x="75" y="25" width="100" height="29" rx="5"/><rect x="75" y="63" width="100" height="29" rx="5"/></g>
+<g fill="#344e6b" text-anchor="middle" font-size="12"><text x="125" y="44">S₀ + Input</text><text x="125" y="82">S₀ + Input</text></g>
+<g stroke="#3775c8" stroke-width="2" fill="none"><path d="M175 39H525M175 77H525"/></g><g fill="#d4e6ff" stroke="#3775c8"><circle cx="260" cy="39" r="10"/><circle cx="340" cy="39" r="10"/><circle cx="420" cy="39" r="10"/><circle cx="260" cy="77" r="10"/><circle cx="340" cy="77" r="10"/><circle cx="420" cy="77" r="10"/></g>
+<g fill="#e5f6f2" stroke="#239c8e"><rect x="525" y="25" width="112" height="29" rx="5"/><rect x="525" y="63" width="112" height="29" rx="5"/></g><g font-size="12" fill="#147d73" text-anchor="middle"><text x="581" y="44">Sₙ = 동일</text><text x="581" y="82">Sₙ = 동일</text></g>
+<g fill="#fff0d5" stroke="#ce8722"><rect x="75" y="118" width="100" height="29" rx="5"/><rect x="75" y="156" width="100" height="29" rx="5"/></g><g fill="#344e6b" text-anchor="middle" font-size="12"><text x="125" y="137">S₀ + Input</text><text x="125" y="175">S₀ + Input</text></g>
+<g stroke="#3775c8" stroke-width="2" fill="none"><path d="M175 132H526"/></g><g stroke="#ce8722" stroke-width="2.5" fill="none"><path d="M175 170H260L340 161L420 181H526"/></g><g fill="#d4e6ff" stroke="#3775c8"><circle cx="260" cy="132" r="10"/><circle cx="340" cy="132" r="10"/><circle cx="420" cy="132" r="10"/></g><g fill="#ffefcf" stroke="#ce8722"><circle cx="260" cy="170" r="10"/><circle cx="340" cy="161" r="10"/><circle cx="420" cy="181" r="10"/></g>
+<g font-size="12" text-anchor="middle"><text x="581" y="136" fill="#2458a8">Sₙ</text><text x="581" y="185" fill="#966018">S′ₙ ≠ Sₙ</text></g><text x="340" y="110" text-anchor="middle" font-size="12" fill="#966018">작은 차이가 누적되거나 접촉 분기가 달라짐</text>
+</svg><figcaption>결정론 비교는 렌더 프레임이 아니라 같은 시뮬레이션 Tick의 상태로 해야 한다. 위의 차이 크기는 개념적인 표현이다.</figcaption></figure>
+
+<h3>9.1 비결정론의 원인 ① — 부동소수점 연산 순서</h3>
+<p>IEEE 754 <code>float</code>는 모든 실수를 정확하게 표현할 수 없다. 각 연산의 결과를 표현할 수 있는 값으로 반올림한다. 중요한 것은 <b>동일한 float 연산 순서와 동일한 환경에서는 반올림 오차도 재현될 수 있지만, 연산 순서를 바꾸는 순간 최종 결과가 달라질 수 있다</b>는 점이다.</p>
+<div class="grid"><div class="card"><span class="chip">순서 1</span><pre><code>float a = 1e20f;
+float b = -1e20f;
+float c = 3.14f;
+
+(a + b) + c  // ≈ 3.14</code></pre><p>큰 양수와 음수가 먼저 상쇄되고 작은 값이 남는다.</p></div><div class="card"><span class="chip amber">순서 2</span><pre><code>float a = 1e20f;
+float b = -1e20f;
+float c = 3.14f;
+
+a + (b + c)  // 0.0</code></pre><p>큰 음수에 작은 값을 더했을 때 반올림되어 작은 값이 사라진다.</p></div></div>
+<p>수학적 덧셈에는 결합법칙이 성립하지만 float 연산에서는 보장되지 않는다. 물리 엔진은 힘, 속도, 충돌 임펄스, 관절 오차를 매 Tick마다 수많은 연산으로 누적하므로 이 문제가 중요하다.</p>
+
+<h3>9.2 비결정론의 원인 ② — CPU / 컴파일러 / FMA</h3>
+<p>같은 C++ 코드도 x86 SSE/AVX, ARM NEON, 컴파일러와 최적화 설정에 따라 다른 명령어로 실행될 수 있다.</p>
+<div class="grid">
+<div class="card"><h4>Mul + Add</h4><div class="flow"><div class="step"><b>a × b</b>반올림</div><div class="arrow">→</div><div class="step"><b>+ c</b>반올림</div></div><p>중간 곱셈과 최종 덧셈에서 각각 반올림.</p></div>
+<div class="card"><h4>FMA (Fused Multiply-Add)</h4><div class="flow"><div class="step"><b>a × b + c</b>중간 반올림 없이 한 번에 계산</div></div><p>최종 결과를 한 번 반올림. 일반적으로 더 정밀하지만 별도 곱셈·덧셈과 비트가 다를 수 있다.</p></div>
+</div>
+<pre><code>// 통제된 IEEE 754 float 환경에서의 개념 예
+float a = 1.f + 0x1p-23f;
+float b = 1.f - 0x1p-23f;
+float c = -1.f;
+// 곱셈을 float로 별도 반올림하면
+float separate = (a * b) + c;    // 0, FMA contraction 비활성화 가정
+float fused = std::fma(a,b,c);  // -2^-46</code></pre>
+<p>이 밖에도 Fast Math의 재결합, x87의 확장 중간 정밀도, denormal을 0으로 처리하는 FTZ/DAZ 모드, 나눗셈·역제곱근 근사, 표준 라이브러리의 삼각함수 구현 차이 등이 재현성에 영향을 줄 수 있다. IEEE 754를 사용한다는 사실 하나로 모든 플랫폼의 복합 계산 결과가 같아지는 것은 아니다.</p>
+<div class="note good"><b>해결 원리:</b> 허용하는 명령어 및 정밀도, FMA contraction 여부, rounding mode, math 함수 구현 등을 통제한다. Fixed Point 정수 산술을 사용하는 방식도 있지만, 스케일·오버플로·반올림 규칙과 연산 순서 역시 명시해야 한다. Jolt는 Fixed Point 엔진이 아니라 부동소수점 기반으로 결정론을 추구한다.</div>
+
+<h3>9.3 비결정론의 원인 ③ — 충돌 및 Solver 처리 순서</h3>
+<p>강체 Solver는 여러 Contact Constraint와 Joint를 반복 해결한다. Gauss-Seidel / Sequential Impulse 계열에서는 하나의 Constraint를 처리한 결과가 다음 Constraint에 곧바로 영향을 준다. 따라서 단순한 반올림 문제뿐 아니라, 제한된 반복 횟수에서 제약조건을 푸는 <b>알고리즘 순서 자체</b>가 결과를 바꿀 수 있다.</p>
+<figure><svg viewBox="0 0 680 215" role="img" aria-label="세 강체 A B C에서 AB와 BC 접촉 처리 순서에 따른 차이">
+<g stroke="#8294a9" stroke-width="1.5"><rect x="100" y="30" width="70" height="48" rx="6" fill="#dceaff"/><rect x="305" y="30" width="70" height="48" rx="6" fill="#dceaff"/><rect x="510" y="30" width="70" height="48" rx="6" fill="#dceaff"/></g>
+<g font-size="19" font-weight="bold" text-anchor="middle" fill="#2458a8"><text x="135" y="61">A</text><text x="340" y="61">B</text><text x="545" y="61">C</text></g>
+<path d="M170 54H305M375 54H510" stroke="#ce8722" stroke-width="2.5"/><g text-anchor="middle" font-size="14" fill="#966018"><text x="237" y="43">AB Constraint</text><text x="442" y="43">BC Constraint</text></g>
+<g font-size="13" fill="#344e6b"><text x="18" y="113">실행 1</text><text x="18" y="173">실행 2</text></g>
+<g stroke="#3775c8" fill="#eaf2ff"><rect x="83" y="91" width="154" height="38" rx="5"/><rect x="263" y="91" width="154" height="38" rx="5"/><rect x="443" y="91" width="210" height="38" rx="5"/></g>
+<g stroke="#ce8722" fill="#fff3d9"><rect x="83" y="151" width="154" height="38" rx="5"/><rect x="263" y="151" width="154" height="38" rx="5"/><rect x="443" y="151" width="210" height="38" rx="5"/></g>
+<g text-anchor="middle" font-size="13" fill="#344e6b"><text x="160" y="115">Solve AB</text><text x="340" y="115">Solve BC</text><text x="548" y="115">A, B, C 상태 1</text><text x="160" y="175">Solve BC</text><text x="340" y="175">Solve AB</text><text x="548" y="175">A, B, C 상태 2</text><text x="250" y="115">→</text><text x="430" y="115">→</text><text x="250" y="175">→</text><text x="430" y="175">→</text></g>
+</svg><figcaption>AB와 BC가 B를 공유한다. 유한 횟수의 순차 Solver에서는 처리 순서를 바꾸면 서로 다른 상태에 도달할 수 있다.</figcaption></figure>
+<div class="note"><b>왜 충돌 처리 순서가 달라질까?</b> Broad Phase/BVH의 Traversal 순서, Body 삽입 순서와 ID 배정, Hash Table 또는 포인터 순회 순서, 병렬 Contact 생성 완료 순서, Solver Batch 구성 등이 달라질 수 있기 때문이다.</div>
+<h4>간단한 수치 예: 제약을 1회씩 해결</h4>
+<p>세 물체가 동일 질량이고 1차원 속도가 A=6, B=0, C=0이라고 하자. 각 인접 Pair의 상대 속도를 없애는 단순화한 규칙(두 속도의 평균)을 한 번씩만 적용한다.</p>
+<div class="tablewrap"><table><thead><tr><th>Solver 순서</th><th>첫 번째 제약 후 (A,B,C)</th><th>두 번째 제약 후</th></tr></thead><tbody><tr><td>AB → BC</td><td>(3, 3, 0)</td><td><b>(3, 1.5, 1.5)</b></td></tr><tr><td>BC → AB</td><td>(6, 0, 0)</td><td><b>(3, 3, 0)</b></td></tr></tbody></table></div>
+<p class="small">실제 접촉 Solver 전체를 모사한 예제가 아니라 순차적 제약 해결의 순서 의존성을 보여 주는 예다. 부동소수점 반올림 없이도 차이가 발생한다.</p>
+
+<h3>9.4 비결정론의 원인 ④ — 멀티스레드와 실행 순서</h3>
+<p>Worker A와 Worker B 중 누가 먼저 끝날지는 OS 스케줄링, 캐시, 다른 작업 등의 영향을 받는다. 스레드 안전성과 결정론은 별개다.</p>
+<pre><code>// mutex로 자료구조를 보호해 Data Race가 없어도
+// push 순서는 Worker의 완료 순서에 따라 달라질 수 있다.
+void Worker(Contact c)
+{
+    std::lock_guard lock(mutex);
+    contacts.push_back(c);
+}
+
+// 이 순서대로 순차 Solver에 넘기면 결과가 달라질 수 있다.
+for (const auto&amp; c : contacts)
+    Solve(c);</code></pre>
+<p>멀티스레드 자체가 결정론을 불가능하게 만드는 것은 아니다. 서로 상태를 쓰지 않는 독립된 작업은 병렬로 처리할 수 있고, 결과 합치기 및 처리 순서를 통제하면 된다.</p>
+<figure><svg viewBox="0 0 680 166" role="img" aria-label="병렬 Contact 생성과 결정론적 정렬">
+<g fill="#eaf2ff" stroke="#3775c8"><rect x="12" y="12" width="150" height="50" rx="6"/><rect x="12" y="89" width="150" height="50" rx="6"/></g><g text-anchor="middle" font-size="13" fill="#2458a8"><text x="87" y="32">Worker 1</text><text x="87" y="48">AB / CD</text><text x="87" y="109">Worker 2</text><text x="87" y="125">BC / DE</text></g>
+<path d="M162 37L212 75M162 114L212 75" fill="none" stroke="#8294a9" stroke-width="2"/>
+<rect x="212" y="49" width="219" height="52" rx="6" stroke="#ce8722" fill="#fff3d9"/><text x="321" y="70" text-anchor="middle" font-size="13" fill="#966018">안정적인 Sort Key로 정렬</text><text x="321" y="88" text-anchor="middle" font-size="12" fill="#966018">BodyID, Shape/SubShape ID 등</text>
+<path d="M431 75H477" stroke="#8294a9" stroke-width="2"/><rect x="477" y="49" width="190" height="52" rx="6" fill="#e5f6f2" stroke="#239c8e"/><text x="572" y="70" text-anchor="middle" font-size="14" fill="#147d73">동일한 Solver 순서</text><text x="572" y="88" text-anchor="middle" font-size="12" fill="#147d73">AB → BC → CD → DE</text><text x="340" y="155" text-anchor="middle" font-size="12" fill="#5b6a7d">실제 엔진은 Island, 의존성, 충돌 제약 배치도 고려해야 한다.</text>
+</svg><figcaption>병렬 Contact 생성 결과를 결정론적으로 정렬·합치고, 의존성이 있는 연산을 통제하는 개념도. 예시 정렬 키는 설계 원리를 나타낸다.</figcaption></figure>
+<ul><li><b>Stable ID:</b> 주소 대신 반복 실행에서 재현되는 ID 사용.</li><li><b>Total Order:</b> 동일 키에도 재현 가능한 tie-breaker를 두어 서로 다른 영향의 항목 순서를 고정. stable_sort를 쓴다는 사실만으로 비결정론적인 입력 순서가 고쳐지는 것은 아니다.</li><li><b>결정론적 Reduction:</b> 병렬 부분 합계나 임펄스를 정해진 순서로 결합.</li><li><b>Island 단위 분리:</b> 상호작용하지 않는 강체 그룹은 서로 다른 Worker에서 처리하되, 각 Island의 내부 연산 결과가 Job 배치에 의존하지 않도록 설계.</li></ul>
+
+<h3>9.5 비결정론의 원인 ⑤ — 접촉 분기와 내부 상태</h3>
+<p>아주 작은 차이가 실제 게임 상태의 큰 차이로 이어질 수도 있다. 예를 들어 두 충돌 후보 거리가 거의 같을 때 선택된 Surface Normal이 바뀌거나, 접촉 허용 오차의 경계를 넘으면서 Hit 여부가 달라지거나, Sleep 조건이 달라지는 경우다.</p>
+<p>다음 Tick의 결과는 Transform·Velocity뿐 아니라 Contact Manifold, Warm Start의 누적 Impulse, Joint 상태, Sleep 상태 등의 영향을 받는다. 따라서 동일한 위치와 속도만 복원한다고 해서 완전히 동일한 시뮬레이션 내부 상태가 복구됐다고 볼 수 없다.</p>
+<div class="note warn">난수 사용, 입력의 처리 Tick, 외부 Callback의 Side Effect, 미초기화 변수, Data Race 등 게임 코드의 비결정론도 별도로 제거해야 한다. 물리 엔진의 결정론 보장만으로 게임 전체의 결정론이 자동 확보되지는 않는다.</div>
+
+<h3>9.6 PhysX는 어떻게 결정론을 다루는가?</h3>
+<p>PhysX는 3.4부터 Enhanced Determinism 모드를 제공한다. 공식 SDK 문서에서 말하는 기본 재현성은 동일 환경의 동일 Scene, Actor 생성·삽입 순서, Time-Stepping 방식 등을 전제로 한다.</p>
+<pre><code>// PxScene 생성 전에 지정 (UE4에서는 엔진 설정 연결 여부 확인)
+sceneDesc.flags |= PxSceneFlag::eENABLE_ENHANCED_DETERMINISM;</code></pre>
+<div class="tablewrap"><table><thead><tr><th>PhysX 모드</th><th>보장 범위 및 한계</th></tr></thead><tbody><tr><td>기본 CPU 시뮬레이션</td><td>동일 플랫폼, SDK, Scene 생성·삽입 순서, Time-Stepping 조건에서 재현성. 최신 공식 문서에 따르면 Worker 수 자체에는 의존하지 않는다.</td></tr><tr><td>Enhanced Determinism</td><td>일관된 Actor 삽입 순서 조건에서 서로 상호작용하지 않는 Island가 추가되더라도 기존 Island 결과를 유지하는 추가 보장. 성능 비용이 있다.</td></tr><tr><td>크로스 플랫폼 / GPU</td><td>CPU와 GPU 또는 모든 플랫폼 사이의 비트 단위 일치를 자동 보장하는 옵션이 아니다. PhysX 3.4 헤더에는 Enhanced Determinism이 GPU에서 지원되지 않는다고 명시되어 있다.</td></tr></tbody></table></div>
+<p>UE4 프로젝트의 <code>bEnableEnhancedDeterminism</code> 설정과 <code>PxSceneDesc</code>로 전달되는 경로를 실제 엔진 버전에서 확인하는 것이 좋다. 엔진 플래그가 켜져 있어도 게임 Tick 및 외부 입력 순서가 다르면 결과는 달라질 수 있다.</p>
+
+<h3>9.7 Jolt는 어떻게 결정론을 구현하는가?</h3>
+<p>공식 설계 문서는 동일한 상태 변경 API 호출 순서와 동일 바이너리에서의 재현성을 목표로 한다. 특히 실제 구현에서 확인되는 부분이 있다.</p>
+<div class="grid"><div class="card"><h4>Contact Constraint의 정렬</h4><p><code>ContactConstraintManager::SortContacts()</code>는 Contact의 정렬 키를 비교하고, 같은 키는 Body ID로 추가 비교한다. 병렬 생성 결과의 순서 차이를 통제하는 구체적 사례이다.</p><p class="small">Body ID가 달라지면 정렬 키와 순서도 달라질 수 있으므로, 생성/삭제 순서 및 ID가 중요하다.</p></div><div class="card"><h4>부동소수점 경로 통제</h4><p>CMake의 <code>CROSS_PLATFORM_DETERMINISTIC</code> 옵션은 <code>JPH_CROSS_PLATFORM_DETERMINISTIC</code>을 설정한다. 공개 CMake 코드에서 크로스 플랫폼 결정론 옵션 사용 시 FMA 지원 매크로를 제한하는 것을 확인할 수 있다.</p><p class="small">정확한 빌드 플래그는 사용하는 릴리스와 컴파일러별 설정 확인이 필요하다.</p></div></div>
+<pre><code># 예: Jolt의 CMake 빌드 옵션
+cmake -S Build -B build -DCROSS_PLATFORM_DETERMINISTIC=ON
+
+// 엔진 전체에서 동일한 Jolt 버전/Define/빌드 조건을 유지.
+// 결정론을 위해 정밀도와 입력/Body 생성 순서 역시 일치시킨다.</code></pre>
+<p>Jolt 문서에서는 이 옵션에 대략 8%의 성능 비용을 설명하고 있으나, 이는 모든 프로젝트와 하드웨어에 적용되는 수치가 아니다. 문서상 크로스 플랫폼 지원 범위도 테스트된 구성 중심이다.</p>
+<div class="note warn"><b>중요한 경계:</b> Jolt의 BroadPhaseQuery는 동적으로 바뀌는 Broad Phase 때문에 그 자체로 결정론적이라고 보장하지 않는다. 쿼리 결과의 사용 순서, 동률 처리, 실제 AABB 검사 등까지 통제해야 하며, 게임에서 호출하는 비결정론적 Math 함수나 Callback이 결과를 변경하지 않게 해야 한다.</div>
+</section>
+
+<section id="fixedstep"><h2>10. Fixed Timestep (고정 물리 Tick)</h2>
+<p class="lead">Fixed Rate(고정 주기), Fixed Timestep(고정 시간 간격), Fixed Physics Tick은 서로 관련된 표현이다. 일반적으로 물리 시뮬레이션에서 핵심은 매 Step에 같은 Δt를 전달하는 것이다.</p>
+<div class="grid"><div class="card"><h4>Variable Timestep</h4><p>30 FPS면 약 33.3ms, 60 FPS면 약 16.7ms를 물리 Step에 전달한다. 렌더링 프레임 시간에 따라 수치 적분 경로가 달라진다.</p></div><div class="card"><h4>Fixed Timestep</h4><p>물리를 항상 1/60초 단위로 진행한다. 렌더 프레임마다 물리 Step이 0회, 1회 또는 여러 번 실행될 수 있다.</p></div></div>
+
+<h3>10.1 왜 Δt가 결과를 바꾸는가?</h3>
+<p>단순한 Semi-implicit Euler 적분으로 예를 들어 보자. 실제 물리 엔진의 전체 Solver를 단순화한 예시다.</p>
+<pre><code>velocity += acceleration * dt;
+position += velocity * dt;</code></pre>
+<p>초기 위치와 속도는 0, 가속도는 10 m/s²이다. 총 1초를 시뮬레이션하더라도 Step을 어떻게 나누느냐에 따라 수치 결과가 달라진다.</p>
+<figure><svg viewBox="0 0 680 178" role="img" aria-label="1초 적분 시 시간 간격별 위치 오차">
+<g font-size="13" fill="#344e6b"><text x="10" y="26">dt=0.5s (2회)</text><text x="10" y="67">dt=0.25s (4회)</text><text x="10" y="108">dt=1/60s (60회)</text><text x="10" y="149">해석적 정확값</text></g>
+<g stroke="#e0e7ef"><path d="M175 8V163M285 8V163M395 8V163M505 8V163M615 8V163"/></g>
+<rect x="175" y="8" width="412.5" height="24" rx="4" fill="#ce8722"/><rect x="175" y="49" width="343.75" height="24" rx="4" fill="#d89b44"/><rect x="175" y="90" width="279.58" height="24" rx="4" fill="#3775c8"/><rect x="175" y="131" width="275" height="24" rx="4" fill="#239c8e"/>
+<g font-size="12" font-weight="700" fill="#344e6b"><text x="597" y="25">7.5m</text><text x="525" y="66">6.25m</text><text x="462" y="107">5.083m</text><text x="457" y="148">5.0m</text></g>
+<g font-size="11" text-anchor="middle" fill="#5b6a7d"><text x="175" y="176">0</text><text x="285" y="176">2</text><text x="395" y="176">4</text><text x="505" y="176">6</text><text x="615" y="176">8 (m)</text></g>
+</svg><figcaption>동일하게 1초를 진행하더라도 Semi-implicit Euler의 위치가 다르다. 모든 경우 최종 속도는 이상적으로 10m/s이며, 해석적 위치는 (1/2)at² = 5m다. 표기값은 반올림.</figcaption></figure>
+<div class="tablewrap"><table><thead><tr><th>Step</th><th>dt = 0.5s</th><th>dt = 0.25s</th></tr></thead><tbody><tr><td>첫 Step</td><td>v=5, x=2.5</td><td>v=2.5, x=0.625</td></tr><tr><td>두 번째</td><td>v=10, x=7.5</td><td>v=5, x=1.875</td></tr><tr><td>세 번째</td><td>완료</td><td>v=7.5, x=3.75</td></tr><tr><td>네 번째</td><td>완료</td><td>v=10, x=6.25</td></tr></tbody></table></div>
+<p>실제 물리 엔진은 이보다 복잡한 적분과 Constraint 처리, CCD 등을 수행한다. 시간 간격이 바뀌면 충돌이 검출되는 Tick, Solver 오차, 관절 상태 등이 달라질 수 있다. 안정성과 결정론 모두에 Fixed Timestep이 중요한 이유다.</p>
+
+<h3>10.2 렌더링 FPS와 물리 Tick 분리</h3>
+<figure><svg viewBox="0 0 680 224" role="img" aria-label="물리 60Hz와 렌더링 30Hz 60Hz 120Hz 타임라인 비교">
+<g stroke="#dce4ed" stroke-dasharray="4 4"><path d="M150 20V195M250 20V195M350 20V195M450 20V195M550 20V195M650 20V195"/></g>
+<g font-size="12" text-anchor="middle" fill="#5b6a7d"><text x="150" y="12">0</text><text x="250" y="12">16.7</text><text x="350" y="12">33.3</text><text x="450" y="12">50</text><text x="550" y="12">66.7</text><text x="650" y="12">83.3ms</text></g>
+<g font-size="13" fill="#344e6b"><text x="9" y="51">Physics 60Hz</text><text x="9" y="94">Render 30 FPS</text><text x="9" y="137">Render 60 FPS</text><text x="9" y="180">Render 120 FPS</text></g>
+<g stroke="#b6c5d8"><path d="M150 47H650M150 90H650M150 133H650M150 176H650"/></g>
+<g fill="#3775c8"><circle cx="150" cy="47" r="8"/><circle cx="250" cy="47" r="8"/><circle cx="350" cy="47" r="8"/><circle cx="450" cy="47" r="8"/><circle cx="550" cy="47" r="8"/><circle cx="650" cy="47" r="8"/></g>
+<g fill="#239c8e"><circle cx="150" cy="90" r="7"/><circle cx="350" cy="90" r="7"/><circle cx="550" cy="90" r="7"/><circle cx="150" cy="133" r="7"/><circle cx="250" cy="133" r="7"/><circle cx="350" cy="133" r="7"/><circle cx="450" cy="133" r="7"/><circle cx="550" cy="133" r="7"/><circle cx="650" cy="133" r="7"/><circle cx="150" cy="176" r="6"/><circle cx="200" cy="176" r="6"/><circle cx="250" cy="176" r="6"/><circle cx="300" cy="176" r="6"/><circle cx="350" cy="176" r="6"/><circle cx="400" cy="176" r="6"/><circle cx="450" cy="176" r="6"/><circle cx="500" cy="176" r="6"/><circle cx="550" cy="176" r="6"/><circle cx="600" cy="176" r="6"/><circle cx="650" cy="176" r="6"/></g><text x="150" y="215" font-size="12" fill="#147d73">● Render Frame</text><text x="355" y="215" font-size="12" fill="#2458a8">● Physics Sample/Tick</text>
+</svg><figcaption>물리 시간축은 60Hz로 고정. 렌더링 30 FPS에서는 프레임당 대략 두 물리 Step, 120 FPS에서는 일부 프레임에 물리 Step이 없다. 그림은 이상적인 주기를 표시하며 0은 초기 물리 상태이다.</figcaption></figure>
+<h3>10.3 Accumulator를 이용한 구현</h3>
+<p>렌더 프레임의 실제 경과 시간을 Accumulator에 쌓고, 고정된 Δt만큼 소비한다. 남은 시간은 다음 프레임까지 보존한다. 프레임별 dt가 정확히 Δt의 배수가 아니어도 동작한다.</p>
+<pre><code>// 의사 코드: 물리 시간과 렌더 시간 분리
+constexpr double FixedDt = 1.0 / 60.0;
+double accumulator = 0.0;
+uint64_t tick = 0;
+State previous = CaptureCurrentState();
+State current = previous;
+
+void Frame(double frameDt)
+{
+    accumulator += frameDt;
+
+    while (accumulator &gt;= FixedDt)
+    {
+        // 중요: 벽시계/렌더 프레임이 아닌 물리 Tick 기준 입력
+        ApplyCommandsForTick(tick);
+
+        previous = current;
+        StepPhysics(static_cast&lt;float&gt;(FixedDt));
+        current = CaptureCurrentState();
+
+        ++tick;
+        accumulator -= FixedDt;
+    }
+
+    const float alpha = static_cast&lt;float&gt;(accumulator / FixedDt);
+    // 보간은 표시용. 다음 물리 상태에 다시 주입하지 않는다.
+    RenderInterpolated(previous, current, alpha);
+}</code></pre>
+<p><b>예시:</b> Δt = 10ms(100Hz)의 단순한 예로 Accumulator를 추적한다.</p>
+<div class="tablewrap"><table><thead><tr><th>Render Frame</th><th>경과 시간</th><th>소비 전 누적</th><th>물리 Step</th><th>남은 시간</th></tr></thead><tbody><tr><td>1</td><td>6ms</td><td>6ms</td><td>0</td><td>6ms</td></tr><tr><td>2</td><td>17ms</td><td>23ms</td><td>2</td><td>3ms</td></tr><tr><td>3</td><td>7ms</td><td>10ms</td><td>1</td><td>0ms</td></tr><tr><td>4</td><td>10ms</td><td>10ms</td><td>1</td><td>0ms</td></tr></tbody></table></div>
+<p>총 40ms 동안 항상 10ms인 네 번의 물리 Step을 실행했다. 렌더 FPS가 들쭉날쭉해도 <b>동일 물리 Tick 번호에서 동일한 입력</b>을 받도록 설계하면 재현성의 기반을 마련할 수 있다.</p>
+<div class="note warn"><b>Spiral of Death:</b> 물리 1 Step의 계산이 dt보다 오래 걸리면 남은 시간을 따라잡기 위해 Step 수가 증가하고 다시 부하가 커질 수 있다. 프레임당 최대 Step 수 또는 따라잡기 정책을 두되, 남은 시간을 버리거나 Tick을 건너뛰는 경우 네트워크 리플레이/동기화 계약에 맞게 처리해야 한다. 위 코드는 핵심을 설명하기 위해 이 정책을 생략했다.</div>
+
+<h3>10.4 Fixed Timestep vs Sub-Stepping vs Solver Iteration</h3>
+<div class="tablewrap"><table><thead><tr><th>개념</th><th>의미</th><th>결정론과의 관계</th></tr></thead><tbody><tr><td>Fixed Timestep</td><td>항상 같은 Δt로 시뮬레이션 Step 수행</td><td>입력 및 상태 변화를 동일 Tick에 매핑</td></tr><tr><td>Sub-Stepping</td><td>한 시뮬레이션 간격을 더 작은 시간 간격으로 분할</td><td>분할 규칙과 전체 시간도 동일해야 함. 최대 Δt 설정만으로 전역 고정 Tick 보장 X</td></tr><tr><td>Solver Iteration</td><td>동일 Step에서 접촉·관절 제약을 여러 번 해결</td><td>시간을 추가로 진행한다는 뜻이 아님. 반복 횟수와 순서도 동일해야 함</td></tr></tbody></table></div>
+<p>UE4의 일반적인 Physics Sub-Stepping은 렌더 프레임의 전체 시간을 더 작은 단위로 나누는 방식이며, 예를 들어 <code>Max Substep Delta Time</code>과 <code>Max Substeps</code>를 지정한다. 이것이 항상 정확한 60Hz의 전역 Fixed Timestep으로 동작한다는 뜻은 아니다.</p>
+<p>엄격한 재현성을 원할 때는 물리 Step 순서와 시간 간격을 직접 확인하고, 힘을 가하는 타이밍, Kinematic Target, Collision Callback 처리까지 고정 Tick에 맞추는 구현이 필요하다. Substep에서 프레임 단위 입력을 반복 적용하는 규칙도 일관돼야 한다.</p>
+</section>
+
+<section id="rollback"><h2>11. 네트워크 결정론과 실전 구현·검증</h2>
+<p>Dedicated Server + Client 구조에서 결정론은 상호작용이 많은 물리 게임의 예측과 롤백, 리플레이, Lockstep에 유용하다. 그렇다고 모든 게임이 비트 단위 결정론을 반드시 필요로 하는 것은 아니다.</p>
+<div class="tablewrap"><table><thead><tr><th>방식</th><th>전달하는 정보</th><th>결정론 요구</th></tr></thead><tbody><tr><td>Server-authoritative Snapshot</td><td>서버의 상태 스냅샷</td><td>완전한 결정론 불필요. 오차를 보간/보정.</td></tr><tr><td>Prediction + Rollback</td><td>입력 + 서버 권위 상태</td><td>재시뮬레이션의 재현성이 높을수록 예측 오차 감소. 보정은 여전히 필요할 수 있음.</td></tr><tr><td>Deterministic Lockstep</td><td>동일한 Tick 번호의 입력</td><td>동일한 시뮬레이션 상태를 재현하는 강한 결정론 필요.</td></tr></tbody></table></div>
+<h3>11.1 롤백 시 보존해야 하는 것</h3>
+<div class="flow"><div class="step"><b>Rewind</b>과거 Tick 상태 복원</div><div class="arrow">→</div><div class="step"><b>Correct</b>서버 권위 상태 및 입력 반영</div><div class="arrow">→</div><div class="step"><b>Resimulate</b>현재 Tick까지 동일 Δt로 재생</div></div>
+<p>Jolt의 <code>SaveState()</code> / <code>RestoreState()</code>는 물리 Step이 변형한 내부 상태를 저장·복원하는 수단이다. 생성·삭제한 Body와 Constraint, 외부에서 변경한 속성, 입력 이력, 랜덤 상태 등은 애플리케이션이 별도로 처리해야 한다. 롤백 중 Effect, Sound, Damage 등 부수효과도 중복 처리하지 않도록 분리한다.</p>
+<h3>11.2 구현 체크리스트</h3>
+<ul class="checks">
+<li><label><input type="checkbox">모든 시뮬레이션 Step에 고정 Δt 전달, Tick 번호를 정수로 관리</label></li>
+<li><label><input type="checkbox">입력/물리 명령을 Tick에 매핑하고 안정적인 순서로 적용</label></li>
+<li><label><input type="checkbox">Body/Shape/Constraint의 Stable ID와 생성·삭제 순서 관리</label></li>
+<li><label><input type="checkbox">충돌 후보, Contact, Solver Constraint의 순서 및 동률 처리 통제</label></li>
+<li><label><input type="checkbox">병렬 실행 결과를 결정론적으로 결합, 임의 순서의 float 누적 방지</label></li>
+<li><label><input type="checkbox">타깃별 부동소수점 모드, 최적화, Math 함수, 라이브러리 버전/설정 일치 확인</label></li>
+<li><label><input type="checkbox">물리 내부 상태, RNG 시드·상태, External 명령 이력 보존</label></li>
+<li><label><input type="checkbox">쿼리 Hit 동률 처리, Callback 순서 및 부수효과 재생 정책 확인</label></li>
+<li><label><input type="checkbox">서로 다른 Worker 수, FPS, 플랫폼에서 동일 Tick의 상태 비교</label></li>
+</ul>
+<h3>11.3 결정론 테스트 — 첫 번째 불일치 Tick 찾기</h3>
+<pre><code>// 의사 코드
+for (uint64_t tick = 0; tick &lt; TestTickCount; ++tick)
+{
+    ApplyRecordedCommands(tick);
+    StepPhysics(FixedDt);
+
+    // Stable ID 순서로 정렬하여 의미 있는 필드를 명시적으로 기록
+    // 포인터, padding, 임의 메모리의 raw byte hash는 피한다.
+    auto bytes = SerializeCanonicalPhysicsState();
+    hashLog[tick] = Hash(bytes);
+}</code></pre>
+<p>입력 기록과 초기 Scene을 재사용하고, 렌더 FPS 30/60/120, Worker 수 1/2/4/8, 동일 플랫폼 반복 실행 및 타깃별 실행 결과를 비교한다. 첫 번째 Hash 불일치 Tick에서 Body ID별 Transform, Velocity, Contact, Constraint 상태를 덤프한다. 비트 단위 결정론을 검사하려면 float 비트 패턴까지 명확한 형식으로 직렬화하고, 허용 오차 비교는 별도 테스트로 구분한다.</p>
+<div class="note good"><b>총정리:</b> Fixed Timestep은 결정론의 중요한 토대이지만 충분조건은 아니다. 입력 Tick + 초기 상태 + 안정적인 연산 순서 + 부동소수점 환경 + 내부 상태를 함께 통제해야 한다. 물리 엔진이 이 중 많은 부분을 해결해도 게임 로직과 네트워크 코드가 남은 계약을 지켜야 한다.</div>
+</section>
+
+<section id="refs"><h2>참고 자료 및 검증 범위</h2><ol class="sources">
+<li><a href="https://www.unrealengine.com/blog/unreal-engine-4-14-released" target="_blank" rel="noopener">Epic — UE4.14 Release Notes (PhysX 3.4 도입)</a></li>
+<li><a href="https://dev.epicgames.com/documentation/unreal-engine/physics?application_version=4.27" target="_blank" rel="noopener">Epic — UE4.27 Physics</a></li>
+<li><a href="https://nvidiagameworks.github.io/PhysX/3.3/PhysXGuide/Manual/RigidBodyCollision.html" target="_blank" rel="noopener">NVIDIA — Rigid Body Collision: SAP / MBP</a></li>
+<li><a href="https://nvidiagameworks.github.io/PhysX/3.3/PhysXGuide/Manual/SceneQueries.html" target="_blank" rel="noopener">NVIDIA — Scene Queries: AABB Tree, Refit, Rebuild</a></li>
+<li><a href="https://nvidiagameworks.github.io/PhysX/3.4/PhysXGuide/Manual/GeometryQueries.html" target="_blank" rel="noopener">NVIDIA — PhysX 3.4 Geometry Queries</a></li>
+<li><a href="https://github.com/NVIDIA-Omniverse/PhysX/releases" target="_blank" rel="noopener">NVIDIA — PhysX 공개 릴리스</a></li>
+<li><a href="https://nvidia-omniverse.github.io/PhysX/physx/5.4.1/docs/SceneQueries.html" target="_blank" rel="noopener">NVIDIA — PhysX 5 Scene Queries</a></li>
+<li><a href="https://nvidia-omniverse.github.io/PhysX/physx/5.4.2/docs/RigidBodyDynamics.html" target="_blank" rel="noopener">NVIDIA — PGS / TGS Solver</a></li>
+<li><a href="https://nvidia-omniverse.github.io/PhysX/physx/5.7.0/docs/GPURigidBodies.html" target="_blank" rel="noopener">NVIDIA — GPU Simulation</a></li>
+<li><a href="https://github.com/NVIDIA-Omniverse/PhysX/discussions/384" target="_blank" rel="noopener">NVIDIA — 2025 GPU 소스 공개</a></li>
+<li><a href="https://github.com/NVIDIA-Omniverse/PhysX/discussions/501" target="_blank" rel="noopener">NVIDIA — Apache 2.0 라이선스로 전환 공지</a></li>
+<li><a href="https://github.com/jrouwe/JoltPhysics" target="_blank" rel="noopener">Jolt Physics — 공식 저장소, 설계 목표 및 플랫폼</a></li>
+<li><a href="https://github.com/jrouwe/JoltPhysics/blob/master/Docs/Architecture.md" target="_blank" rel="noopener">Jolt — Architecture, Determinism, Character, Rollback</a></li>
+<li><a href="https://www.jrouwe.nl/jolt/JoltPhysicsMulticoreScaling.pdf" target="_blank" rel="noopener">Jorrit Rouwé — Jolt Physics Multicore Scaling (PhysX 4.1 비교)</a></li>
+<li><a href="https://forums.unrealengine.com/t/ask-unreal-anything-physics-september-28-2022-at-1pm-edt/654248?page=4" target="_blank" rel="noopener">Epic — PhysX에서 Chaos로 변경한 이유</a></li>
+<li><a href="https://github.com/NVIDIAGameWorks/PhysX-3.4/blob/master/PhysX_3.4/Include/PxSceneDesc.h" target="_blank" rel="noopener">PhysX 3.4 — PxSceneFlag / Enhanced Determinism 헤더 및 GPU 제약</a></li>
+<li><a href="https://nvidia-omniverse.github.io/PhysX/physx/5.7.0/docs/Simulation.html" target="_blank" rel="noopener">NVIDIA — Simulation / Enhanced Determinism</a></li>
+<li><a href="https://github.com/jrouwe/JoltPhysics/blob/master/Jolt/Physics/Constraints/ContactConstraintManager.cpp" target="_blank" rel="noopener">Jolt — ContactConstraintManager::SortContacts 구현 (정렬 키 및 Body ID)</a></li>
+<li><a href="https://github.com/jrouwe/JoltPhysics/blob/master/Jolt/Jolt.cmake" target="_blank" rel="noopener">Jolt — 크로스 플랫폼 결정론 빌드 옵션과 FMA 설정</a></li>
+<li><a href="https://dev.epicgames.com/documentation/unreal-engine/physics-sub-stepping?application_version=4.27" target="_blank" rel="noopener">Epic — UE4.27 Physics Sub-Stepping</a></li>
+<li><a href="https://gafferongames.com/post/fix_your_timestep/" target="_blank" rel="noopener">Gaffer On Games — Fix Your Timestep! (Accumulator 및 보간)</a></li></ol>
+<p class="small">이 문서는 앞선 대화를 기술적으로 정리한 학습 노트다. UE4의 구체적인 빌드 플래그·Cooking 옵션, 최신 엔진의 개별 최적화 및 플랫폼 지원은 프로젝트 설정과 사용 SDK 릴리스에 의존한다. 그림은 자체 제작한 개념도이며, 성능 순위는 실제 측정값이 아니다.</p>
+</section>
+<p class="footer">UE4 PhysX &amp; Jolt · Collision Engineering Notes · 2026</p>
+</main></div>
+</body></html>
