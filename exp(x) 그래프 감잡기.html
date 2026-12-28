@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>exp(x) 그래프 감잡기</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5ef;--card:#fff;--ink:#1c2130;--mute:#667085;--line:#d9ded2;--grid:#e8ece2;--axis:#98a08f;
+  --curve:#5a3df0;--height:#0b8a70;--slope:#e06c00;--bad:#d0325a;--soft:#efecff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Noto Sans KR",system-ui,sans-serif;word-break:keep-all}
+main{max-width:920px;margin:0 auto;padding:36px 18px 90px}
+h1{font-size:clamp(1.6rem,4.4vw,2.4rem);line-height:1.3;margin:0 0 12px;font-weight:800}
+h2{font-size:1.35rem;margin:54px 0 10px;line-height:1.45}
+h3{font-size:1.05rem;margin:20px 0 6px}
+p{margin:8px 0 12px}
+a{color:var(--curve)}
+b.c{color:var(--curve)} b.h{color:var(--height)} b.s{color:var(--slope)}
+code,.mono{font-family:"JetBrains Mono",Consolas,monospace}
+code{background:#e7eae1;border-radius:4px;padding:1px 5px;font-size:.9em}
+.formula{background:var(--soft);border-left:5px solid var(--curve);border-radius:8px;padding:14px 18px;margin:18px 0}
+.formula .big{font-size:1.35rem;font-weight:800}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:14px 0}
+canvas{display:block;width:100%;touch-action:pan-y}
+.row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:10px 0 2px}
+.row label{display:flex;align-items:center;gap:8px;flex:1 1 240px;font-size:.92rem}
+.row input[type=range]{flex:1;min-width:90px;accent-color:var(--curve)}
+.row output{font-family:"JetBrains Mono",Consolas,monospace;min-width:4.4em;text-align:right}
+button{font:600 .9rem "Noto Sans KR",system-ui,sans-serif;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 13px;cursor:pointer}
+button:hover{border-color:var(--curve)}
+button.on{background:var(--curve);border-color:var(--curve);color:#fff}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:10px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:7px 11px}
+.stat span{display:block;font-size:.76rem;color:var(--mute)}
+.stat strong{font:700 1.15rem "JetBrains Mono",Consolas,monospace;overflow-wrap:anywhere}
+.now{margin:10px 0 0;padding:8px 12px;background:#f6f7f2;border-radius:8px;font-size:.93rem}
+.qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:18px 0}
+.qa div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:.93rem}
+.qa strong{display:block;margin-bottom:4px}
+table{width:100%;border-collapse:collapse;background:var(--card);font-size:.93rem}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left}
+th{background:#eceee6}
+pre{background:#1c2130;color:#e8e9f5;border-radius:10px;padding:14px;overflow:auto;font:500 .84rem/1.6 "JetBrains Mono",Consolas,monospace}
+.copy{float:right}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+nav a{text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:3px 12px;font-size:.85rem}
+</style>
+</head>
+<body>
+<main>
+
+<h1>exp(x)는 <span style="color:var(--slope)">기울기</span>가 <span style="color:var(--height)">자기 높이</span>와 똑같은 곡선이다</h1>
+<p>exp(x)는 eˣ를 코드식으로 쓴 거야. e는 2.71828…. 높이 올라갈수록 더 가파르게 올라가고, 더 가파르니까 더 빨리 높아져. 반대로 바닥 근처에선 낮으니까 거의 안 움직여. 모양은 이게 전부야. 아래 점을 잡고 끌어 봐.</p>
+<div class="formula">
+  <div class="big mono"><b class="s">기울기</b> = <b class="h">높이</b> = <b class="c">eˣ</b></div>
+  <div>그리고 x를 1 늘릴 때마다 높이는 <b>2.718배</b>. 시작점은 x=0에서 높이 1.</div>
+</div>
+<nav>
+  <a href="#s1">1. 만져 보기</a><a href="#s2">2. 곱하기 계단</a><a href="#s3">3. 왜 e야</a><a href="#s4">4. 직접 그리기</a>
+  <a href="#s5">5. 변형</a><a href="#s6">6. x²와 경주</a><a href="#s7">7. 실전</a><a href="#s8">8. 감 테스트</a>
+</nav>
+
+<h2 id="s1">1. 점을 끌어 봐. <b class="h">높이</b>와 <b class="s">기울기</b>가 늘 같아</h2>
+<div class="card">
+  <canvas id="c1"></canvas>
+  <div class="row"><label>x <input id="x1" type="range" min="-5" max="2.1" step="0.01" value="1"><output id="x1o"></output></label>
+    <button data-x="-3">x=−3</button><button data-x="0">x=0</button><button data-x="1">x=1</button><button data-x="2">x=2</button></div>
+  <div class="stats">
+    <div class="stat"><span>높이 eˣ</span><strong id="h1" style="color:var(--height)"></strong></div>
+    <div class="stat"><span>접선 기울기</span><strong id="m1" style="color:var(--slope)"></strong></div>
+    <div class="stat"><span>접선이 바닥(y=0)에 닿는 x</span><strong id="t1"></strong></div>
+  </div>
+  <div class="now" id="n1"></div>
+</div>
+<p>주황 삼각형을 봐. 밑변은 <b>항상 1칸</b>이고 세로변은 지금 높이야. 그래서 접선을 왼쪽으로 내리면 어디서 잡든 딱 1칸 뒤에서 바닥에 닿아. 손으로 eˣ를 그릴 때 이것만 기억해도 모양이 안 틀려.</p>
+
+<div class="qa">
+  <div><strong>왼쪽 끝은 0이 돼?</strong>안 돼. 한없이 가까워질 뿐 0도 음수도 안 나와. <code>e^-5 ≈ 0.0067</code>, <code>e^-10 ≈ 0.000045</code>.</div>
+  <div><strong>x²랑 뭐가 달라?</strong>x²는 좌우 대칭 U자, eˣ는 한쪽은 눕고 한쪽은 솟아. 오른쪽에선 결국 eˣ가 이겨. <a href="#s6">6번</a></div>
+  <div><strong>ln(x)랑은?</strong>서로 거꾸로야. eˣ 그래프를 y=x 선에 대고 뒤집으면 ln(x). "높이가 h 되려면 x는?"의 답이 ln h.</div>
+</div>
+
+<h2 id="s2">2. x를 일정하게 걸으면 높이는 <b class="c">일정한 배수</b>로 뛴다</h2>
+<p>직선은 한 칸 갈 때마다 같은 값을 <b>더해</b>. 지수는 같은 값을 <b>곱해</b>. 걸음 폭과 출발점을 바꿔도 이웃 막대의 배수는 안 변해.</p>
+<div class="card">
+  <canvas id="c2"></canvas>
+  <div class="row">
+    <label>걸음 폭 <input id="d2" type="range" min="0.1" max="1.5" step="0.001" value="1"><output id="d2o"></output></label>
+    <label>출발 x <input id="s2x" type="range" min="-4" max="0" step="0.1" value="-3"><output id="s2o"></output></label>
+  </div>
+  <div class="row"><button id="dbl">폭 = ln2 (두 배씩)</button><button id="one">폭 = 1 (e배씩)</button><button id="ten">폭 = 0.5</button><button id="log2">세로축 로그</button></div>
+  <div class="now" id="n2"></div>
+</div>
+<table>
+  <tr><th>x가 이만큼 늘면</th><th>높이는</th><th>외우는 법</th></tr>
+  <tr><td class="mono">+0.69 (ln 2)</td><td>2배</td><td>0.7 가면 두 배</td></tr>
+  <tr><td class="mono">+1</td><td>2.72배</td><td>e의 정의 그대로</td></tr>
+  <tr><td class="mono">+2.3 (ln 10)</td><td>10배</td><td>2.3 가면 자릿수 하나</td></tr>
+  <tr><td class="mono">−3</td><td>약 1/20</td><td>e⁻³ ≈ 0.05, "3이면 거의 끝"</td></tr>
+</table>
+
+<h2 id="s3">3. 2ˣ, 3ˣ도 비슷한데 왜 e냐. <b class="s">기울기 ÷ 높이</b>가 딱 1이라서</h2>
+<p>어떤 밑 a를 써도 aˣ의 기울기는 높이에 비례해. 다만 비례 상수가 ln a야. a를 움직여서 그 상수를 1로 만들어 봐.</p>
+<div class="card">
+  <canvas id="c3"></canvas>
+  <div class="row">
+    <label>밑 a <input id="a3" type="range" min="1.2" max="5" step="0.001" value="2"><output id="a3o"></output></label>
+    <label>재는 위치 x <input id="x3" type="range" min="-2" max="1.3" step="0.01" value="0.5"><output id="x3o"></output></label>
+  </div>
+  <div class="row"><button data-a="2">a = 2</button><button data-a="e">a = e</button><button data-a="3">a = 3</button></div>
+  <div class="stats">
+    <div class="stat"><span>높이 aˣ</span><strong id="h3" style="color:var(--height)"></strong></div>
+    <div class="stat"><span>기울기</span><strong id="m3" style="color:var(--slope)"></strong></div>
+    <div class="stat"><span>기울기 ÷ 높이 (= ln a)</span><strong id="r3"></strong></div>
+  </div>
+  <div class="now" id="n3"></div>
+</div>
+<p>x를 움직여도 비율은 그대로고 a를 움직일 때만 변해. 2는 모자라고(0.693) 3은 넘쳐(1.099). 그 사이에서 정확히 1이 되는 수가 e야. 점선은 eˣ.</p>
+
+<h2 id="s4">4. "기울기 = 높이"만 따라 걸으면 그 곡선이 저절로 그려진다</h2>
+<p>(0, 1)에서 출발해. 지금 높이를 기울기 삼아 조금 직진하고, 새 높이로 방향을 다시 잡아. 이것만 반복하는 거야. 걸음을 잘게 쪼갤수록 진짜 eˣ에 붙어.</p>
+<div class="card">
+  <canvas id="c4"></canvas>
+  <div class="row"><button id="step4">한 걸음</button><button id="all4">끝까지</button><button id="reset4">처음으로</button>
+    <span>걸음 폭:</span><button data-h="1">1</button><button data-h="0.5">0.5</button><button data-h="0.25">0.25</button><button data-h="0.1">0.1</button><button data-h="0.01">0.01</button></div>
+  <div class="row"><label>기울기 = k × 높이, k <input id="k4" type="range" min="-1.5" max="1.5" step="0.05" value="1"><output id="k4o"></output></label></div>
+  <div class="stats">
+    <div class="stat"><span>지금 위치 (x, y)</span><strong id="p4"></strong></div>
+    <div class="stat"><span>진짜 값 e^(kx)</span><strong id="e4"></strong></div>
+    <div class="stat"><span>모자라거나 남는 양</span><strong id="d4" style="color:var(--bad)"></strong></div>
+  </div>
+  <div class="now" id="n4"></div>
+</div>
+<p>k를 <b>음수</b>로 내려 봐. "남은 게 많을수록 빨리 줄어드는" 감쇠 곡선이 돼. k=0이면 기울기가 없으니 그냥 수평선이야.</p>
+
+<h2 id="s5">5. 식을 바꾸면 그래프는 이렇게 움직인다</h2>
+<div class="formula"><div class="big mono">y = A · e^( k·(x − b) ) + C</div>
+<div>A 세로 늘리기(음수면 위아래 뒤집기) · k 가로 빠르기(음수면 좌우 뒤집기) · b 옆으로 밀기 · C 바닥선 옮기기</div></div>
+<div class="card">
+  <canvas id="c5"></canvas>
+  <div class="row">
+    <label>A <input id="A" type="range" min="-4" max="4" step="0.01" value="1"><output id="Ao"></output></label>
+    <label>k <input id="K" type="range" min="-3" max="3" step="0.001" value="1"><output id="Ko"></output></label>
+    <label>b <input id="B" type="range" min="-3" max="3" step="0.01" value="0"><output id="Bo"></output></label>
+    <label>C <input id="Cc" type="range" min="-3" max="3" step="0.01" value="0"><output id="Co"></output></label>
+  </div>
+  <div class="row">
+    <button data-p="1,1,0,0">eˣ</button><button data-p="1,-1,0,0">e⁻ˣ</button><button data-p="-1,1,0,0">−eˣ</button>
+    <button data-p="-1,-1,0,1">1 − e⁻ˣ</button><button data-p="1,1,0,-1">eˣ − 1</button><button data-p="1,0.693,0,0">2ˣ</button><button data-p="1,1,1,0">e^(x−1)</button>
+  </div>
+  <div class="now" id="n5"></div>
+</div>
+
+<h3>신기한 점: 옆으로 미는 것 = 세로로 늘리는 것</h3>
+<p><code>e^(x+c) = e^c · eˣ</code>라서 그래. 아래에서 세로축을 몇백 배 늘려 봐. x 창을 같이 밀어 주면 <b>그림이 1픽셀도 안 변하고 눈금 숫자만</b> 바뀌어. eˣ는 "여기부터 폭발한다"는 특별한 지점이 없어. 어디를 잘라 봐도 같은 모양이야.</p>
+<div class="card">
+  <canvas id="c5b"></canvas>
+  <div class="row"><label>x 창을 오른쪽으로 <input id="sh" type="range" min="0" max="8" step="0.01" value="0"><output id="sho"></output></label>
+  <button id="follow" class="on">세로축도 e^c배</button></div>
+  <div class="now" id="n5b"></div>
+</div>
+
+<h2 id="s6">6. xⁿ이 아무리 커도 eˣ가 결국 추월한다</h2>
+<p>지수 n을 키우면 xⁿ이 한동안 앞서. 그래도 x를 충분히 보내면 eˣ가 뒤집어. 로그 축으로 보면 eˣ는 <b>직선</b>이고 xⁿ은 점점 눕는 곡선이라 이유가 보여.</p>
+<div class="card">
+  <canvas id="c6"></canvas>
+  <div class="row">
+    <label>n <input id="nn" type="range" min="1" max="10" step="1" value="3"><output id="nno"></output></label>
+    <label>x 끝 <input id="xm" type="range" min="2" max="50" step="0.5" value="7"><output id="xmo"></output></label>
+  </div>
+  <div class="row"><button id="log6">세로축 로그</button></div>
+  <div class="now" id="n6"></div>
+</div>
+
+<h2 id="s7">7. 그래픽스에선 거의 <b class="c">e⁻ˣ</b> 쪽을 쓴다</h2>
+<p>"일정 거리(시간)마다 일정 <b>비율</b>로 줄어든다"가 나오면 exp야. 버튼을 바꾸고 세기를 움직여 봐.</p>
+<div class="card">
+  <canvas id="c7"></canvas>
+  <div class="row"><button data-u="fog">안개</button><button data-u="tone">노출 톤맵</button><button data-u="gauss">가우시안</button></div>
+  <div class="row"><label><span id="ulab"></span> <input id="ku" type="range" min="0.1" max="3" step="0.01" value="0.6"><output id="kuo"></output></label></div>
+  <div class="now" id="n7"></div>
+</div>
+
+<h3>프레임레이트에 안 흔들리는 따라가기</h3>
+<p>카메라나 값이 목표를 부드럽게 따라갈 때 <code>lerp(cur, target, 0.1)</code>을 매 프레임 부르면 144fps가 30fps보다 훨씬 빨리 붙어. 남은 거리를 <code>e^(−속도·dt)</code>배로 줄이면 같은 곡선 위를 밟아. 버튼으로 망가뜨려 봐.</p>
+<div class="card">
+  <canvas id="c8"></canvas>
+  <div class="row"><button id="expBtn" class="on">1 − exp(−speed·dt)</button><button id="naiveBtn">고정 0.1 (망가짐)</button></div>
+  <div class="row"><label>speed <input id="sp" type="range" min="1" max="15" step="0.1" value="5"><output id="spo"></output></label></div>
+  <div class="now" id="n8"></div>
+</div>
+
+<button class="copy" data-copy="#code">복사</button>
+<h3>HLSL</h3>
+<pre id="code">// HLSL의 exp(x)는 e^x, exp2(x)는 2^x
+
+// 안개: 거리 d가 늘수록 원래 색이 같은 비율로 사라짐
+float  T     = exp(-fogDensity * d);          // 1 → 0
+float3 color = lerp(fogColor, sceneColor, T);
+
+// 노출 톤맵: 0은 0, 아무리 밝아도 1을 안 넘음
+float3 mapped = 1.0 - exp(-hdr * exposure);
+
+// 가우시안: 가운데 1, 양옆으로 종 모양
+float w = exp(-(x * x) / (2.0 * sigma * sigma));
+
+// 프레임레이트 독립 보간 (C++에서도 같은 식)
+float a = 1.0 - exp(-speed * dt);
+cur = lerp(cur, target, a);</pre>
+
+<h3>함정</h3>
+<table>
+  <tr><th>증상</th><th>원인</th><th>고치는 법</th></tr>
+  <tr><td>화면에 inf, NaN이 번짐</td><td>float32는 x가 약 88.7을 넘으면 exp(x)가 inf. half(fp16)는 약 11.1을 넘으면 65504 초과</td><td>지수를 min()으로 자르거나, 비율만 필요하면 가장 큰 지수를 빼고 계산</td></tr>
+  <tr><td>가우시안이 엄청 뾰족하거나 뒤집힘</td><td><code>exp(-x*x)</code>의 부호나 괄호 실수. <code>exp((-x)*x)</code>는 맞지만 <code>exp(x*x)</code>는 U자로 폭발</td><td>그래프를 먼저 떠올려: 가운데 1, 양끝 0</td></tr>
+  <tr><td>fps마다 카메라 느낌이 다름</td><td>보간 비율을 고정값이나 <code>speed*dt</code>로 씀. 뒤의 것은 dt가 작을 때만 얼추 맞는 근사</td><td><code>1 - exp(-speed*dt)</code></td></tr>
+</table>
+
+<h2 id="s8">8. 감 테스트</h2>
+<h3>① 높이 찍기: 세로선 위를 눌러서 eˣ 높이를 맞혀 봐</h3>
+<div class="card">
+  <canvas id="q1" style="cursor:crosshair"></canvas>
+  <div class="row"><button id="chk">정답 보기</button><button id="nxt">다음 문제</button><span id="score"></span></div>
+  <div class="now" id="qn"></div>
+</div>
+<h3>② 모양 맞히기: 이 곡선의 식은?</h3>
+<div class="card">
+  <canvas id="q2"></canvas>
+  <div class="row" id="opts"></div>
+  <div class="row"><button id="nxt2">다른 곡선</button><span id="score2"></span></div>
+  <div class="now" id="qn2"></div>
+</div>
+
+<h2>참고</h2>
+<ul>
+  <li><a href="https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-exp">Microsoft Learn: HLSL exp</a></li>
+  <li>더 깊게 보고 싶으면 3Blue1Brown의 "What's so special about Euler's number e?" 영상을 검색해 봐.</li>
+  <li>이 문서의 그래프는 전부 브라우저에서 그 식으로 바로 계산해 그린 거야.</li>
+</ul>
+</main>
+
+<script>
+/* 해설 문서 공통 캔버스 도구. <script> 안에 통째로 붙여 쓴다. */
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FONT = '"Noto Sans KR",system-ui,sans-serif';
+const setText = (sel, t) => { const e = $(sel); if (e && e.textContent !== t) e.textContent = t; };
+
+/* CSS 변수 색을 캔버스에서 쓰기. readColors(['ink','mute','card']) -> C.ink */
+const C = {};
+function readColors(names) {
+  const probe = document.createElement('i'); probe.hidden = true; document.body.append(probe);
+  for (const k of names) { probe.style.color = `var(--${k})`; C[k] = getComputedStyle(probe).color; }
+  probe.remove();
+}
+
+/* 고해상도 맞춤. 이후 좌표는 CSS 픽셀 기준 */
+function fit(cv, h) {
+  const d = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth || 300;
+  cv.style.height = h + 'px'; cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+  return { g, w, h };
+}
+
+/* 배경색 테두리(halo)를 둘러서 선 위에서도 읽히는 글자 */
+function label(g, txt, x, y, color, { align = 'left', size = 14, weight = 600, halo = null } = {}) {
+  g.font = `${weight} ${size}px ${FONT}`; g.textAlign = align; g.textBaseline = 'middle';
+  if (halo) { g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = halo; g.strokeText(txt, x, y); }
+  g.fillStyle = color; g.fillText(txt, x, y);
+}
+
+function arrow(g, x0, y0, x1, y1, color, w = 2.5, dash = null) {
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+  const ux = dx / L, uy = dy / L, hl = Math.min(7 + w * 2, L * .45), hw = hl * .5;
+  g.save(); g.strokeStyle = g.fillStyle = color; g.lineWidth = w; g.lineCap = 'round';
+  g.setLineDash(dash || []); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1 - ux * hl * .7, y1 - uy * hl * .7); g.stroke();
+  g.setLineDash([]); g.beginPath(); g.moveTo(x1, y1);
+  g.lineTo(x1 - ux * hl - uy * hw, y1 - uy * hl + ux * hw);
+  g.lineTo(x1 - ux * hl + uy * hw, y1 - uy * hl - ux * hw);
+  g.closePath(); g.fill(); g.restore();
+}
+
+/* 수학 좌표(y 위쪽) <-> 화면 좌표 */
+function view(w, h, x0, x1, y0, y1, pad = 14) {
+  const s = Math.min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (y1 - y0));
+  const ox = (w - (x1 - x0) * s) / 2 - x0 * s, oy = (h + (y1 - y0) * s) / 2 + y0 * s;
+  return { s, to: p => [ox + p[0] * s, oy - p[1] * s], from: (x, y) => [(x - ox) / s, (oy - y) / s] };
+}
+
+/* 점 끌기. hit(x,y)는 잡힌 대상 또는 null, move(대상,x,y)는 값 갱신.
+   빈 곳 터치는 페이지 스크롤을 막지 않는다 (canvas에 touch-action:pan-y) */
+function draggable(cv, hit, move) {
+  let cur = null;
+  const local = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('pointerdown', e => { cur = hit(...local(e)); if (cur != null) cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (cur != null) move(cur, ...local(e));
+    else cv.style.cursor = hit(...local(e)) != null ? 'grab' : 'default';
+  });
+  for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => { cur = null; });
+  cv.addEventListener('touchstart', e => { if (hit(...local(e.touches[0])) != null) e.preventDefault(); }, { passive: false });
+}
+
+/* 다시 그리기 예약: const redraw = scheduler({a: drawA, b: drawB}); redraw('a') */
+function scheduler(draws) {
+  const need = new Set(); let raf = 0;
+  return (...keys) => {
+    (keys.length ? keys : Object.keys(draws)).forEach(k => need.add(k));
+    if (!raf) raf = requestAnimationFrame(() => {
+      raf = 0; const now = [...need]; need.clear(); now.forEach(k => draws[k]());
+    });
+  };
+}
+
+/* 폭이 바뀐 캔버스만 다시 그리기 */
+function onResize(el, fn) {
+  let last = 0;
+  new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (w !== last) { last = w; fn(); } }).observe(el);
+}
+
+/* <button data-copy="#코드블록id">복사</button> */
+$$('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+  const el = $(b.dataset.copy);
+  try { await navigator.clipboard.writeText(el.textContent); b.textContent = '복사됨'; }
+  catch { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = '선택됨, Ctrl+C'; }
+  setTimeout(() => { b.textContent = '복사'; }, 1800);
+}));
+
+
+readColors(['ink','mute','card','line','grid','axis','curve','height','slope','bad']);
+const E = Math.E;
+const f = (v, n = 3) => (Math.abs(v) >= 1e5 || (v !== 0 && Math.abs(v) < 1e-3)) ? v.toExponential(2) : v.toFixed(n);
+const val = id => +$('#' + id).value;
+
+/* ---------- 공통 그래프판 ---------- */
+function niceStep(span, n) {
+  const raw = span / n, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
+  return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
+}
+function board(sel, h, x0, x1, y0, y1, { log = false, equal = false } = {}) {
+  const cv = $(sel), { g, w } = fit(cv, h);
+  if (equal) x0 = x1 - (y1 - y0) * w / h;
+  const X = x => (x - x0) / (x1 - x0) * w;
+  const Y = log ? y => h - (Math.log10(Math.max(y, 1e-30)) - y0) / (y1 - y0) * h
+                : y => h - (y - y0) / (y1 - y0) * h;
+  const b = { cv, g, w, h, X, Y, x0, x1, y0, y1, ix: px => x0 + px / w * (x1 - x0), iy: py => y0 + (h - py) / h * (y1 - y0) };
+  g.clearRect(0, 0, w, h);
+  g.lineWidth = 1;
+  const line = (a, c, d, e, col) => { g.strokeStyle = col; g.beginPath(); g.moveTo(a, c); g.lineTo(d, e); g.stroke(); };
+  const xs = niceStep(x1 - x0, Math.max(4, w / 80));
+  const ax = clamp(X(0), 0, w), ay = log ? h - 1 : clamp(Y(0), 0, h);
+  for (let x = Math.ceil(x0 / xs) * xs; x <= x1 + 1e-9; x += xs) {
+    line(X(x), 0, X(x), h, C.grid);
+    label(g, String(+x.toFixed(6)), X(x), Math.min(ay + 11, h - 9), C.mute, { align: 'center', size: 11, weight: 400 });
+  }
+  const ys = log ? Math.max(1, Math.ceil((y1 - y0) / 8)) : niceStep(y1 - y0, 6);
+  for (let y = Math.ceil(y0 / ys) * ys; y <= y1 + 1e-9; y += ys) {
+    const py = log ? Y(10 ** y) : Y(y);
+    line(0, py, w, py, C.grid);
+    if (log || Math.abs(y) > 1e-9)
+      label(g, log ? '10^' + y : String(+y.toFixed(6)), clamp(ax + 5, 4, w - 44), clamp(py, 8, h - 22), C.mute, { size: 11, weight: 400 });
+  }
+  line(0, ay, w, ay, C.axis); if (x0 <= 0 && x1 >= 0) line(ax, 0, ax, h, C.axis);
+  return b;
+}
+function curve(b, fn, color, width = 3, dash = []) {
+  const g = b.g; g.save(); g.strokeStyle = color; g.lineWidth = width; g.lineJoin = 'round'; g.setLineDash(dash); g.beginPath();
+  for (let px = 0; px <= b.w; px++) {
+    const py = clamp(b.Y(fn(b.ix(px))), -100, b.h + 100);
+    px ? g.lineTo(px, py) : g.moveTo(px, py);
+  }
+  g.stroke(); g.restore();
+}
+function seg(b, x0, y0, x1, y1, color, w = 2, dash = []) {
+  const g = b.g; g.save(); g.strokeStyle = color; g.lineWidth = w; g.setLineDash(dash);
+  g.beginPath(); g.moveTo(b.X(x0), b.Y(y0)); g.lineTo(b.X(x1), b.Y(y1)); g.stroke(); g.restore();
+}
+function dot(b, x, y, color, r = 7) {
+  const g = b.g; g.beginPath(); g.arc(b.X(x), b.Y(y), r, 0, 7); g.fillStyle = color; g.fill();
+  g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+}
+const tag = (b, t, x, y, color, o = {}) => label(b.g, t, x, y, color, { halo: '#fff', size: 13, ...o });
+
+/* ---------- 1. 끌기 ---------- */
+let B1;
+function d1() {
+  const x = val('x1'), y = Math.exp(x), b = B1 = board('#c1', 440, 0, 3.6, -0.8, 8.4, { equal: true });
+  curve(b, Math.exp, C.curve, 3.5);
+  seg(b, x - 1 - 1.5, -1.5 * y, x + 1.5, y * 2.5, C.slope, 1.5, [6, 4]);
+  seg(b, x - 1, 0, x, 0, C.slope, 4);
+  seg(b, x, 0, x, y, C.height, 4);
+  seg(b, x - 1, 0, x, y, C.slope, 3);
+  dot(b, x - 1, 0, C.slope, 5); dot(b, x, y, C.curve, 8);
+  tag(b, '밑변 1', b.X(x - .5), b.Y(0) - 12, C.slope, { align: 'center' });
+  tag(b, '높이 ' + f(y), b.X(x) + 10, b.Y(y / 2), C.height);
+  setText('#x1o', f(x, 2)); setText('#h1', f(y, 4)); setText('#m1', f(y, 4)); setText('#t1', f(x - 1, 2) + '  (= x − 1)');
+  setText('#n1', x < -2 ? '지금: 바닥에 거의 붙었어. 낮으니까 기울기도 거의 0이라 올라갈 힘이 없어.'
+    : x < -0.3 ? '지금: 슬슬 들리기 시작해. 높이가 1보다 작아서 기울기도 45°보다 완만해.'
+    : x < 0.3 ? '지금: x=0 근처. 높이 1, 기울기 1 (45°). 여기서는 eˣ ≈ 1 + x.'
+    : '지금: 높으니까 가파르고, 가파르니까 더 빨리 높아지는 구간.');
+}
+$('#x1').oninput = d1;
+$$('[data-x]').forEach(e => e.onclick = () => { $('#x1').value = e.dataset.x; d1(); });
+draggable($('#c1'), (px, py) => Math.hypot(px - B1.X(val('x1')), py - B1.Y(Math.exp(val('x1')))) < 28 ? 1 : null,
+  (_, px) => { $('#x1').value = B1.ix(px); d1(); });
+
+/* ---------- 2. 계단 ---------- */
+let log2 = false;
+function d2() {
+  const d = val('d2'), s = val('s2x'), b = board('#c2', 340, -4.3, 3.3, log2 ? -2 : -1.5, log2 ? 1.5 : 24, { log: log2 });
+  curve(b, Math.exp, C.curve, 2);
+  let prev = null, n = 0, lastLabel = -99;
+  for (let x = s; x <= 3.001; x = s + (++n) * d) {
+    const y = Math.exp(x);
+    seg(b, x, log2 ? 0.01 : 0, x, y, C.height, 3); dot(b, x, y, C.height, 4);
+    if (b.X(x) - lastLabel > 44) { tag(b, y < 0.995 ? y.toFixed(2) : y.toFixed(1), b.X(x), b.Y(y) - 13, C.height, { align: 'center', size: 12 }); lastLabel = b.X(x); }
+    if (prev !== null && d * b.w / 7.6 > 40) tag(b, '×' + Math.exp(d).toFixed(2), b.X(x - d / 2), 14, C.curve, { align: 'center', size: 12 });
+    prev = y;
+  }
+  setText('#d2o', f(d, 3)); setText('#s2o', f(s, 1));
+  setText('#n2', `지금: x를 ${f(d, 3)}씩 걸으면 높이는 매번 ×${f(Math.exp(d), 3)}.` + (log2 ? ' 로그 축에선 곱하기가 더하기가 돼서 곡선이 직선으로 펴져.' : ''));
+}
+$('#d2').oninput = $('#s2x').oninput = d2;
+$('#dbl').onclick = () => { $('#d2').value = Math.LN2; d2(); };
+$('#one').onclick = () => { $('#d2').value = 1; d2(); };
+$('#ten').onclick = () => { $('#d2').value = .5; d2(); };
+$('#log2').onclick = e => { log2 = !log2; e.target.classList.toggle('on', log2); d2(); };
+
+/* ---------- 3. 밑 ---------- */
+let aExact = null;
+function d3() {
+  const a = aExact ?? val('a3'), x = val('x3'), y = a ** x, m = y * Math.log(a), b = board('#c3', 340, -3, 2.4, -.5, 6.5);
+  curve(b, Math.exp, C.mute, 1.5, [5, 5]);
+  curve(b, t => a ** t, C.curve, 3.5);
+  seg(b, x - 2, y - 2 * m, x + 2, y + 2 * m, C.slope, 2.5);
+  seg(b, x, 0, x, y, C.height, 3); dot(b, x, y, C.curve);
+  setText('#a3o', f(a, 3)); setText('#x3o', f(x, 2)); setText('#h3', f(y)); setText('#m3', f(m)); setText('#r3', f(Math.log(a)));
+  const r = Math.log(a);
+  setText('#n3', Math.abs(r - 1) < .003 ? '지금: 비율 1. 기울기 = 높이. 이게 e야.' : r < 1 ? '지금: 기울기가 높이보다 작아. a를 더 키워 봐.' : '지금: 기울기가 높이보다 커. a를 줄여 봐.');
+}
+$('#a3').oninput = () => { aExact = null; d3(); };
+$('#x3').oninput = d3;
+$$('[data-a]').forEach(e => e.onclick = () => { aExact = e.dataset.a === 'e' ? E : +e.dataset.a; $('#a3').value = aExact; d3(); });
+
+/* ---------- 4. 직접 그리기 ---------- */
+let h4 = 0.5, pts, timer;
+const END = 3;
+function reset4() { clearInterval(timer); pts = [[0, 1]]; d4(); }
+function step4() {
+  const [x, y] = pts[pts.length - 1];
+  if (x >= END - 1e-9) return false;
+  const k = val('k4'); pts.push([x + h4, y + k * y * h4]); return true;
+}
+function d4() {
+  const k = val('k4'), [x, y] = pts[pts.length - 1], truth = Math.exp(k * x);
+  const top = k > 1 ? Math.exp(3 * k) * 1.08 : k > .5 ? 22 : k > 0 ? 6 : 3.2;
+  const low = Math.min(0, ...pts.map(p => p[1]));
+  const b = board('#c4', 340, -.2, 3.15, low - top * .06, top);
+  curve(b, t => Math.exp(k * t), C.curve, 2);
+  for (let i = 1; i < pts.length; i++) seg(b, ...pts[i - 1], ...pts[i], C.slope, 2.5);
+  if (pts.length < 60) pts.forEach(p => dot(b, p[0], p[1], C.slope, 4));
+  if (x < END - 1e-9) seg(b, x, y, x + h4, y + k * y * h4, C.slope, 2, [4, 4]);
+  dot(b, x, y, C.slope, 6);
+  tag(b, '진짜 e^(kx)', 12, 16, C.curve); tag(b, '걸어간 길', 12, 36, C.slope);
+  setText('#k4o', f(k, 2)); setText('#p4', `(${f(x, 2)}, ${f(y)})`); setText('#e4', f(truth)); setText('#d4', f(y - truth));
+  const at1 = k === 0 ? 1 : (1 + k * h4) ** Math.round(1 / h4);
+  setText('#n4', `걸음 폭 ${h4}로 x=1까지 가면 (1 + ${f(k * h4, 3)})^${Math.round(1 / h4)} = ${f(at1, 4)}. 진짜 값 e^k = ${f(Math.exp(k), 4)}.`);
+  $$('[data-h]').forEach(e => e.classList.toggle('on', +e.dataset.h === h4));
+}
+$('#step4').onclick = () => { clearInterval(timer); step4(); d4(); };
+$('#all4').onclick = () => {
+  clearInterval(timer);
+  if (pts[pts.length - 1][0] >= END - 1e-9) pts = [[0, 1]];
+  const per = Math.max(1, Math.round(.05 / h4));
+  if (REDUCE) { while (step4()); d4(); return; }
+  timer = setInterval(() => { for (let i = 0; i < per; i++) if (!step4()) { clearInterval(timer); break; } d4(); }, 60);
+};
+$('#reset4').onclick = reset4;
+$('#k4').oninput = reset4;
+$$('[data-h]').forEach(e => e.onclick = () => { h4 = +e.dataset.h; reset4(); });
+
+/* ---------- 5. 변형 ---------- */
+function d5() {
+  const A = val('A'), k = val('K'), s = val('B'), c = val('Cc'), b = board('#c5', 380, -5, 5, -4.5, 6.5);
+  curve(b, Math.exp, C.mute, 1.5, [5, 5]);
+  seg(b, -5, c, 5, c, C.height, 1.5, [8, 5]);
+  curve(b, x => A * Math.exp(k * (x - s)) + c, C.curve, 3.5);
+  dot(b, s, A + c, C.slope);
+  tag(b, `(b, A+C) = (${f(s, 2)}, ${f(A + c, 2)})`, b.X(s) + 10, b.Y(A + c) + 14, C.slope);
+  tag(b, '바닥선 y = C', 8, b.Y(c) - 11, C.height);
+  setText('#Ao', f(A, 2)); setText('#Ko', f(k, 2)); setText('#Bo', f(s, 2)); setText('#Co', f(c, 2));
+  let t;
+  if (A === 0 || k === 0) t = '지금: A나 k가 0이면 그냥 수평선.';
+  else t = `지금: ${(A > 0) === (k > 0) ? '오른쪽으로 갈수록 올라가' : '오른쪽으로 갈수록 내려가'}고, ${k > 0 ? '왼쪽' : '오른쪽'} 끝이 y = ${f(c, 2)}에 달라붙어. ${k > 0 ? '오른쪽' : '왼쪽'} 끝은 ${A > 0 ? '+∞' : '−∞'}.`;
+  if (A > 0 && s !== 0 && k !== 0) t += ` b로 민 건 A에 e^(−kb) = ${f(Math.exp(-k * s))}를 곱한 것과 똑같아.`;
+  setText('#n5', t);
+}
+['A', 'K', 'B', 'Cc'].forEach(id => $('#' + id).oninput = d5);
+$$('[data-p]').forEach(e => e.onclick = () => { e.dataset.p.split(',').forEach((v, i) => $('#' + ['A', 'K', 'B', 'Cc'][i]).value = v); d5(); });
+
+let follow = true;
+function d5b() {
+  const c = val('sh'), m = follow ? Math.exp(c) : 1, b = board('#c5b', 260, c - 3, c + 2, -.5 * m, 8 * m);
+  curve(b, Math.exp, C.curve, 3.5);
+  setText('#sho', '+' + f(c, 2));
+  setText('#n5b', follow ? `지금: x 창 +${f(c, 2)}, 세로축 ×${f(m, 1)}. 곡선 모양은 처음과 똑같아.` : '지금: 세로축 고정. 창을 밀면 곡선이 위로 뚫고 나가.');
+}
+$('#sh').oninput = d5b;
+$('#follow').onclick = e => { follow = !follow; e.target.classList.toggle('on', follow); d5b(); };
+
+/* ---------- 6. 경주 ---------- */
+let log6 = false;
+function d6() {
+  const n = val('nn'), xm = val('xm');
+  const top = Math.max(Math.exp(xm), xm ** n);
+  const show = Math.min(Math.exp(xm), xm ** n) * 3 + 1;   // 작은 쪽이 보이게
+  const b = board('#c6', 340, 0, xm, log6 ? 0 : -Math.min(top, show) * .05, log6 ? Math.log10(top) * 1.05 : Math.min(top, show), { log: log6 });
+  curve(b, Math.exp, C.curve, 3.5); curve(b, x => x ** n, C.height, 3);
+  tag(b, 'eˣ', 44, 18, C.curve); tag(b, 'x^' + n, 44, 38, C.height);
+  const cross = [];
+  let prev = Math.sign(.01 - n * Math.log(.01));
+  for (let x = .02; x <= 60; x += .005) { const s = Math.sign(x - n * Math.log(x)); if (s !== prev) cross.push(x); prev = s; }
+  cross.filter(x => x <= xm).forEach(x => dot(b, x, Math.exp(x), C.bad, 6));
+  setText('#nno', n); setText('#xmo', f(xm, 1));
+  const last = cross[cross.length - 1];
+  setText('#n6', !cross.length ? `지금: x^${n}은 x>0에서 한 번도 eˣ를 못 넘어.` : `지금: 마지막 역전은 x ≈ ${f(last, 2)}. 그 뒤로는 영원히 eˣ가 위.` + (last > xm ? ' 아직 화면 밖이니 x 끝을 늘려 봐.' : ''));
+}
+$('#nn').oninput = $('#xm').oninput = d6;
+$('#log6').onclick = e => { log6 = !log6; e.target.classList.toggle('on', log6); d6(); };
+
+/* ---------- 7. 실전 ---------- */
+const USES = {
+  fog:   { lab: '안개 밀도', fn: k => x => Math.exp(-k * x), x0: 0, x1: 10, y1: 1.15, t: 'exp(−밀도 · 거리)', n: k => `지금: 거리 ${f(Math.LN2 / k, 2)}마다 원래 색이 반으로 줄어. 거리 ${f(3 / k, 2)}쯤이면 5%만 남아.` },
+  tone:  { lab: '노출', fn: k => x => 1 - Math.exp(-k * x), x0: 0, x1: 10, y1: 1.15, t: '1 − exp(−HDR · 노출)', n: k => `지금: 0 근처 기울기는 ${f(k, 2)}. 밝아질수록 1에 눕기만 하고 안 넘어. HDR 1.0 → ${f(1 - Math.exp(-k))}` },
+  gauss: { lab: '폭 σ', fn: k => x => Math.exp(-x * x / (2 * k * k)), x0: -6, x1: 6, y1: 1.15, t: 'exp(−x² / 2σ²)', n: k => `지금: x=±σ(${f(k, 2)})에서 0.607, ±3σ(${f(3 * k, 2)})에서 0.011. 지수에 x²를 넣으면 종 모양.` },
+};
+let use = 'fog';
+function d7() {
+  const u = USES[use], k = val('ku'), b = board('#c7', 270, u.x0 - .3, u.x1, -.1, u.y1);
+  seg(b, u.x0, 1, u.x1, 1, C.mute, 1, [4, 4]);
+  curve(b, x => x < u.x0 ? NaN : u.fn(k)(x), C.curve, 3.5);
+  tag(b, u.t, b.w - 10, b.Y(.62), C.curve, { align: 'right' });
+  setText('#ulab', u.lab); setText('#kuo', f(k, 2)); setText('#n7', u.n(k));
+  $$('[data-u]').forEach(e => e.classList.toggle('on', e.dataset.u === use));
+}
+$('#ku').oninput = d7;
+$$('[data-u]').forEach(e => e.onclick = () => { use = e.dataset.u; d7(); });
+
+let naive = false;
+function d8() {
+  const sp = val('sp'), T = 1.2, b = board('#c8', 270, -.04, T, -.1, 1.15);
+  const sim = fps => {
+    const dt = 1 / fps, out = [[0, 0]]; let cur = 0;
+    for (let i = 1; i * dt <= T; i++) { cur += (1 - cur) * (naive ? .1 : 1 - Math.exp(-sp * dt)); out.push([i * dt, cur]); }
+    return out;
+  };
+  seg(b, 0, 1, T, 1, C.mute, 1, [4, 4]);
+  if (!naive) curve(b, t => t < 0 ? NaN : 1 - Math.exp(-sp * t), C.curve, 1.5);
+  const at = [];
+  [[30, C.slope], [144, C.height]].forEach(([fps, col]) => {
+    const p = sim(fps);
+    for (let i = 1; i < p.length; i++) seg(b, ...p[i - 1], ...p[i], col, 2.5);
+    if (fps === 30) p.forEach(q => dot(b, q[0], q[1], col, 3.5));
+    at.push(p[Math.round(.5 * fps)][1]);
+  });
+  tag(b, '30fps (점)', b.w - 10, b.Y(.34), C.slope, { align: 'right' });
+  tag(b, '144fps (선)', b.w - 10, b.Y(.16), C.height, { align: 'right' });
+  setText('#spo', f(sp, 1));
+  setText('#n8', `지금: 0.5초 뒤 목표까지 간 정도는 30fps ${f(at[0] * 100, 1)}%, 144fps ${f(at[1] * 100, 1)}%. ` + (naive ? 'fps 따라 완전히 달라져. speed는 아예 안 쓰여.' : '같아. 30fps 점이 144fps 곡선 위에 앉아.'));
+}
+$('#sp').oninput = d8;
+const setNaive = v => { naive = v; $('#naiveBtn').classList.toggle('on', v); $('#expBtn').classList.toggle('on', !v); d8(); };
+$('#naiveBtn').onclick = () => setNaive(true);
+$('#expBtn').onclick = () => setNaive(false);
+
+/* ---------- 8-1. 높이 찍기 ---------- */
+const XS = [-2, -1, -.5, .5, 1, 1.5, 2, 2.5, 3];
+let qx = 2, guess = null, open = false, good = 0, total = 0, BQ;
+function dq() {
+  const b = BQ = board('#q1', 360, -3.2, 3.4, -1.5, 22);
+  dot(b, 0, 1, C.mute, 5); tag(b, '(0, 1)', b.X(0) - 8, b.Y(1) - 12, C.mute, { align: 'right' });
+  seg(b, qx, 0, qx, 22, C.height, 2, [6, 5]);
+  tag(b, 'x = ' + qx, b.X(qx) - 8, 16, C.height, { align: 'right' });
+  if (guess !== null) { dot(b, qx, guess, C.slope, 8); tag(b, '내 답 ' + guess.toFixed(2), b.X(qx) - 12, b.Y(guess), C.slope, { align: 'right' }); }
+  if (open) { curve(b, Math.exp, C.curve, 2.5); dot(b, qx, Math.exp(qx), C.curve, 6); }
+  setText('#score', total ? `맞힘 ${good} / ${total}` : '');
+  setText('#qn', open ? `정답 e^${qx} = ${f(Math.exp(qx))}. 내 답은 ${f(guess / Math.exp(qx), 2)}배. ` + (ok() ? '감 왔네.' : '±20% 안이면 맞힘으로 쳐.')
+    : guess === null ? '지금: 초록 점선 위를 눌러서 높이를 골라. 눌러서 끌어도 돼.' : '지금: 됐으면 "정답 보기".');
+}
+const ok = () => Math.abs(guess - Math.exp(qx)) <= Math.max(.2 * Math.exp(qx), .35);
+const pick = py => { if (!open) { guess = clamp(BQ.iy(py), 0, 21.5); dq(); } };
+draggable($('#q1'), (px, py) => Math.abs(px - BQ.X(qx)) < 40 ? 1 : null, (_, px, py) => pick(py));
+$('#q1').addEventListener('pointerdown', e => {
+  const r = e.target.getBoundingClientRect();
+  if (Math.abs(e.clientX - r.left - BQ.X(qx)) < 40) pick(e.clientY - r.top);
+});
+$('#chk').onclick = () => { if (guess === null || open) return; open = true; total++; if (ok()) good++; dq(); };
+$('#nxt').onclick = () => { let n; do n = XS[Math.random() * XS.length | 0]; while (n === qx); qx = n; guess = null; open = false; dq(); };
+
+/* ---------- 8-2. 모양 맞히기 ---------- */
+const POOL = [
+  ['eˣ', x => Math.exp(x), '왼쪽은 0, 오른쪽은 솟음. (0,1)'],
+  ['e⁻ˣ', x => Math.exp(-x), 'eˣ 좌우 뒤집기'],
+  ['−eˣ', x => -Math.exp(x), 'eˣ 위아래 뒤집기'],
+  ['1 − e⁻ˣ', x => 1 - Math.exp(-x), '(0,0)에서 올라가 1에 눕기'],
+  ['eˣ − 1', x => Math.exp(x) - 1, '한 칸 내림. 바닥선 −1, (0,0)'],
+  ['eˣ + 2', x => Math.exp(x) + 2, '두 칸 올림. 바닥선 2, (0,3)'],
+  ['e^(2x)', x => Math.exp(2 * x), '두 배 빠름. (0,1)에서 기울기 2'],
+  ['e^(x−2)', x => Math.exp(x - 2), '오른쪽으로 2. (2,1)을 지남'],
+  ['e^(−x²)', x => Math.exp(-x * x), '종 모양, 양끝 0'],
+];
+let ans = 0, opts = [0, 1, 3, 4], done = false, g2 = 0, t2 = 0;
+function dq2() {
+  const b = board('#q2', 300, -4, 4, -3.5, 6);
+  curve(b, POOL[ans][1], C.curve, 3.5);
+}
+function newQ2() {
+  {
+    let n; do n = Math.random() * POOL.length | 0; while (n === ans); ans = n;
+    const set = new Set([ans]); while (set.size < 4) set.add(Math.random() * POOL.length | 0);
+    opts = [...set].sort(() => Math.random() - .5);
+  }
+  done = false;
+  $('#opts').replaceChildren(...opts.map(i => {
+    const e = document.createElement('button'); e.textContent = POOL[i][0];
+    e.onclick = () => {
+      const right = i === ans;
+      if (!done) { t2++; if (right) g2++; done = true; }
+      if (right) e.classList.add('on');
+      setText('#score2', `맞힘 ${g2} / ${t2}`);
+      setText('#qn2', right ? `맞아. ${POOL[i][0]}: ${POOL[i][2]}.` : `아니야. ${POOL[i][0]}라면 "${POOL[i][2]}" 모양이어야 해. 양끝이 어디로 가는지, x=0 높이가 얼만지 봐.`);
+    };
+    return e;
+  }));
+  setText('#qn2', '지금: 양 끝 → x=0의 높이 → 바닥선 순서로 보면 빨라.');
+  dq2();
+}
+$('#nxt2').onclick = () => newQ2();
+
+/* ---------- 시작 ---------- */
+function all() { d1(); d2(); d3(); d4(); d5(); d5b(); d6(); d7(); d8(); dq(); dq2(); }
+pts = [[0, 1]]; while (step4());
+newQ2(); all();
+onResize($('main'), all);
+</script>
+</body>
+</html>
